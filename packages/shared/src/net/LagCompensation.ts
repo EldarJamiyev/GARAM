@@ -1,4 +1,5 @@
 import { TargetCollider } from '../physics/RaycastEngine.js';
+import { computeSkeletalHitboxCenters, evaluatePlayer19Capsules } from '../physics/CapsuleHitboxes.js';
 
 export interface SnapshotTarget {
   id: string;
@@ -12,6 +13,7 @@ export interface SnapshotTarget {
   isDead: boolean;
   isCrouched?: boolean;
   yaw?: number;
+  stridePhase?: number;
 }
 
 export interface TickHistorySnapshot {
@@ -65,7 +67,12 @@ export class LagCompensation {
    * clamped strictly to [64ms, 120ms],
    * with smooth linear interpolation between historical snapshots and posture/yaw fidelity.
    */
-  public getRewoundTargets(serverNow: number, targetServerTime: number, rttMs?: number): TargetCollider[] {
+  public getRewoundTargets(
+    serverNow: number,
+    targetServerTime: number,
+    rttMs?: number,
+    includeCapsules = false
+  ): TargetCollider[] {
     if (this.count === 0) return [];
 
     // Dynamically clamp rewind: half-RTT transit plus 46.875ms interpolation window + 16ms jitter margin
@@ -130,17 +137,24 @@ export class LagCompensation {
       const interpZ = olderTarget.z + (newerTarget.z - olderTarget.z) * alpha;
       const interpYaw = lerpAngle(olderTarget.yaw ?? 0, newerTarget.yaw ?? 0, alpha);
       const isCrouched = alpha >= 0.5 ? Boolean(newerTarget.isCrouched) : Boolean(olderTarget.isCrouched);
+      const center = { x: interpX, y: interpY, z: interpZ };
+      const hitboxes = computeSkeletalHitboxCenters(center, interpYaw, isCrouched);
+      const capsules = includeCapsules
+        ? evaluatePlayer19Capsules(center, interpYaw, isCrouched, olderTarget.stridePhase ?? 0)
+        : undefined;
 
       rewound.push({
         id: olderTarget.id,
         name: olderTarget.name,
         team: olderTarget.team,
-        center: { x: interpX, y: interpY, z: interpZ },
+        center,
         armor: olderTarget.armor,
         hasHelmet: olderTarget.hasHelmet,
         isDead: olderTarget.isDead,
         isCrouched,
         yaw: interpYaw,
+        hitboxes,
+        capsules,
       });
     }
 

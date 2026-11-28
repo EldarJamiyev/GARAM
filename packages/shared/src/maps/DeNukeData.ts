@@ -13,6 +13,7 @@ export interface BreakableBlockSpec {
   health: number;
   material: SurfaceMaterial;
   label: 'GLASS' | 'VENT';
+  onBreakEnable?: string[];
 }
 
 /**

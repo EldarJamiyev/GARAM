@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MapBlockCollider, intersectRayAABB } from '@garam/shared';
+import { MapBlockCollider, SpatialGrid, hasLineOfSight, intersectRayAABB } from '@garam/shared';
 import { ProceduralAudioCS16 } from './ProceduralAudioCS16.js';
 import {
   WEAPON_AUDIO_CATALOG,
@@ -13,6 +13,9 @@ import {
 } from './CS2AudioCatalog.js';
 import { getKutuzaKnifeSpec } from '../render/KutuzaAssetCatalog.js';
 import { settingsStore } from '../core/SettingsStore.js';
+import { NativeAcoustics, SpatialAcousticsEngine, SoundRange } from './SpatialAcoustics.js';
+import { KitMusicPlayer, MusicCueName } from './KitMusicPlayer.js';
+import { fetchGzipped } from '../render/AssetManager.js';
 
 export type SurfaceMaterialType =
   | 'CONCRETE'
@@ -43,10 +46,19 @@ const WEAPON_SAMPLE_MAP: Record<string, { url: string; volume: number }> = {
 export class ProceduralAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private effectsGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private reverbNode: ConvolverNode | null = null;
   private reverbGain: GainNode | null = null;
   private masterVolume = 0.85;
+  private effectsVolume = settingsStore.settings.sfxVolume ?? 1.0;
+  private musicVolume = settingsStore.settings.musicVolume ?? 0.35;
+  public readonly spatialEngine = new SpatialAcousticsEngine();
+  public readonly musicPlayer = new KitMusicPlayer();
+  private acousticsBlocks: MapBlockCollider[] = [];
+  private acousticsGrid?: SpatialGrid;
+  private nativeAcousticsLoaded = false;
   private audioBufferCache: Map<string, AudioBuffer> = new Map();
   private rawSampleCache: Map<string, ArrayBuffer> = new Map();
   private decodingSamples: Set<string> = new Set();
@@ -61,6 +73,8 @@ export class ProceduralAudio {
     filter: BiquadFilterNode;
     dist: number;
     endTime: number;
+    protectedVoice: boolean;
+    unregister: () => void;
   }> = [];
   private activeReloadNodes: Array<{ osc: OscillatorNode; gain: GainNode }> = [];
   private activeReloadBuffers: Array<{ src: AudioBufferSourceNode; gain: GainNode }> = [];
@@ -260,8 +274,10 @@ export class ProceduralAudio {
   }
 
   private initContext() {
+    if (typeof window === 'undefined') return;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
       this.ctx = new AudioCtx();
 
       // Master Chain: Audio Nodes -> masterGain -> compressor -> destination
@@ -274,6 +290,13 @@ export class ProceduralAudio {
 
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.setValueAtTime(this.masterVolume, this.ctx.currentTime);
+
+      this.effectsGain = this.ctx.createGain();
+      this.effectsGain.gain.setValueAtTime(this.effectsVolume, this.ctx.currentTime);
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.setValueAtTime(this.musicVolume, this.ctx.currentTime);
+      this.musicPlayer.setVolume(this.masterVolume, this.musicVolume);
 
       // Procedural synthetic 0.38s concrete room impulse response for enclosed spaces
       const rate = this.ctx.sampleRate;
@@ -291,11 +314,22 @@ export class ProceduralAudio {
       this.reverbGain = this.ctx.createGain();
       this.reverbGain.gain.setValueAtTime(0.05, this.ctx.currentTime); // Default dry outdoor slapback
 
+      this.effectsGain.connect(this.masterGain);
+      this.musicGain.connect(this.masterGain);
       this.masterGain.connect(this.compressor);
       this.masterGain.connect(this.reverbNode);
       this.reverbNode.connect(this.reverbGain);
       this.reverbGain.connect(this.compressor);
       this.compressor.connect(this.ctx.destination);
+
+      this.spatialEngine.obstructed = (from, to) =>
+        !hasLineOfSight(
+          { x: from.x, y: from.y, z: from.z },
+          { x: to.x, y: to.y, z: to.z },
+          this.acousticsBlocks,
+          [],
+          this.acousticsGrid
+        );
 
       // Pre-allocate a single shared 2.0s white noise buffer for zero-allocation audio synthesis
       const noiseRate = this.ctx.sampleRate;
@@ -330,6 +364,45 @@ export class ProceduralAudio {
     if (this.ctx && this.masterGain) {
       this.masterGain.gain.setValueAtTime(this.masterVolume, this.ctx.currentTime);
     }
+    this.musicPlayer.setVolume(this.masterVolume, this.musicVolume);
+  }
+
+  public setEffectsVolume(vol: number): void {
+    this.effectsVolume = Math.max(0, Math.min(1, vol));
+    if (this.ctx && this.effectsGain) {
+      this.effectsGain.gain.setValueAtTime(this.effectsVolume, this.ctx.currentTime);
+    }
+  }
+
+  public setMusicVolume(vol: number): void {
+    this.musicVolume = Math.max(0, Math.min(1, vol));
+    if (this.ctx && this.musicGain) {
+      this.musicGain.gain.setValueAtTime(this.musicVolume, this.ctx.currentTime);
+    }
+    this.musicPlayer.setVolume(this.masterVolume, this.musicVolume);
+  }
+
+  public playMusicCue(cue: MusicCueName | null): void {
+    this.musicPlayer.play(cue);
+  }
+
+  public setMapAcoustics(blocks: MapBlockCollider[], spatialGrid?: SpatialGrid): void {
+    this.acousticsBlocks = blocks;
+    this.acousticsGrid = spatialGrid;
+  }
+
+  public async loadMapAcousticsBinary(url = '/audio/cs2go/acoustics/dust2-pathing.bin.gz'): Promise<boolean> {
+    if (this.nativeAcousticsLoaded) return true;
+    try {
+      const buf = await fetchGzipped(url);
+      if (!buf) return false;
+      this.spatialEngine.native = new NativeAcoustics(buf);
+      this.spatialEngine.useNativeProbes = true;
+      this.nativeAcousticsLoaded = true;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -359,16 +432,14 @@ export class ProceduralAudio {
       listener.setOrientation(_listenerForward.x, _listenerForward.y, _listenerForward.z, up.x, up.y, up.z);
     }
 
+    this.spatialEngine.stepFrame(this.ctx, p);
+
     const now = this.ctx.currentTime;
     for (let i = this.activeSpatialVoices.length - 1; i >= 0; i--) {
       const v = this.activeSpatialVoices[i];
       if (now >= v.endTime) {
         this.activeSpatialVoices.splice(i, 1);
-        try {
-          v.filter.disconnect();
-          v.gain.disconnect();
-          v.panner.disconnect();
-        } catch {}
+        v.unregister();
       }
     }
   }
@@ -409,7 +480,8 @@ export class ProceduralAudio {
   private createSpatialRoute(
     worldPos: THREE.Vector3,
     listenerPos?: THREE.Vector3,
-    blocks: MapBlockCollider[] = []
+    blocks: MapBlockCollider[] = [],
+    options: { protectedVoice?: boolean; range?: SoundRange } = {}
   ): { input: AudioNode; output: AudioNode } {
     this.initContext();
     const ctx = this.ctx!;
@@ -417,32 +489,33 @@ export class ProceduralAudio {
 
     const dist = listenerPos ? worldPos.distanceTo(listenerPos) : 0;
 
-    // Spatial Voice Budget: Cap active 3D voices at 20
+    // Spatial Voice Budget: Cap active 3D voices at 20 while protecting critical tactical cues
     if (this.activeSpatialVoices.length >= 20) {
       let maxDist = -1;
       let maxIdx = -1;
       for (let i = 0; i < this.activeSpatialVoices.length; i++) {
-        if (this.activeSpatialVoices[i].dist > maxDist) {
-          maxDist = this.activeSpatialVoices[i].dist;
+        const candidate = this.activeSpatialVoices[i];
+        if (candidate.protectedVoice) continue;
+        if (candidate.dist > maxDist) {
+          maxDist = candidate.dist;
           maxIdx = i;
         }
       }
+      if (maxIdx < 0 && !options.protectedVoice) {
+        return { input: this.effectsGain ?? this.masterGain!, output: this.effectsGain ?? this.masterGain! };
+      }
       if (maxIdx >= 0) {
         const evicted = this.activeSpatialVoices.splice(maxIdx, 1)[0];
-        try {
-          evicted.filter.disconnect();
-          evicted.gain.disconnect();
-          evicted.panner.disconnect();
-        } catch {}
+        evicted.unregister();
       }
     }
 
     const panner = ctx.createPanner();
-    // Closest voices use realistic HRTF; distant voices use efficient equalpower
     panner.panningModel = dist <= 28.0 ? 'HRTF' : 'equalpower';
     panner.distanceModel = 'inverse';
-    panner.refDistance = 3.0;
-    panner.maxDistance = 85.0;
+    const range = options.range ?? { refDistance: 3.0, maxDistance: 85.0 };
+    panner.refDistance = range.refDistance;
+    panner.maxDistance = range.maxDistance;
     panner.rolloffFactor = 1.15;
     panner.coneInnerAngle = 360;
 
@@ -466,11 +539,34 @@ export class ProceduralAudio {
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(occlusion.gainReduction, t);
 
+    const effectsOutput = this.effectsGain ?? this.masterGain!;
     filter.connect(gain);
     gain.connect(panner);
-    panner.connect(this.masterGain!);
+    panner.connect(effectsOutput);
+    this.spatialEngine.connectRoom(ctx, panner, effectsOutput);
 
-    const voiceEntry = { panner, gain, filter, dist, endTime: t + 3.5 };
+    const unregister = this.spatialEngine.registerVoice({
+      position: worldPos.clone(),
+      filter,
+      gain,
+      panner,
+      nextCheck: 0,
+      sourceProbe: this.spatialEngine.useNativeProbes
+        ? (this.spatialEngine.native?.nearest(worldPos) ?? -1)
+        : -1,
+      range,
+      protectedVoice: options.protectedVoice,
+    });
+
+    const voiceEntry = {
+      panner,
+      gain,
+      filter,
+      dist,
+      endTime: t + 3.5,
+      protectedVoice: !!options.protectedVoice,
+      unregister,
+    };
     this.activeSpatialVoices.push(voiceEntry);
 
     return { input: filter, output: panner };
@@ -1007,7 +1103,10 @@ export class ProceduralAudio {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const dest = worldPos
-      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks, {
+          protectedVoice: true,
+          range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
+        }).input
       : this.masterGain!;
 
     const hitPool = hasArmor ? TACTICAL_AUDIO_POOLS.bodyHitKevlar : TACTICAL_AUDIO_POOLS.bodyHitFlesh;
@@ -1164,7 +1263,10 @@ export class ProceduralAudio {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const dest = worldPos
-      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks, {
+          protectedVoice: true,
+          range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
+        }).input
       : this.masterGain!;
 
     if (surface === 'METAL_SHEET' || surface === 'CONCRETE') {
@@ -1263,7 +1365,10 @@ export class ProceduralAudio {
     this.initContext();
     if (!this.ctx) return;
     const dest = worldPos
-      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks, {
+          protectedVoice: true,
+          range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
+        }).input
       : this.masterGain!;
     const beepPool = isUrgent ? TACTICAL_AUDIO_POOLS.c4BeepUrgent : TACTICAL_AUDIO_POOLS.c4Beep;
     if (this.playSamplePool(beepPool, { volume: 0.58, destination: dest, pitchJitter: 0 })) return;
@@ -1287,7 +1392,10 @@ export class ProceduralAudio {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const dest = worldPos
-      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks, {
+          protectedVoice: true,
+          range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
+        }).input
       : this.masterGain!;
 
     const dist = worldPos && listenerPos ? worldPos.distanceTo(listenerPos) : 0;
@@ -1318,7 +1426,10 @@ export class ProceduralAudio {
     this.initContext();
     if (!this.ctx) return;
     const dest = worldPos
-      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks, {
+          protectedVoice: true,
+          range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
+        }).input
       : this.masterGain!;
     if (isIncendiary) {
       this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovIgnite, { volume: 0.56, destination: dest, pitchJitter: 0.04 });
@@ -1343,7 +1454,10 @@ export class ProceduralAudio {
     this.initContext();
     if (!this.ctx) return;
     const dest = worldPos
-      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks, {
+          protectedVoice: true,
+          range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
+        }).input
       : this.masterGain!;
     this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovExtinguish, { volume: 0.74, destination: dest, pitchJitter: 0.02 });
   }
@@ -1357,7 +1471,10 @@ export class ProceduralAudio {
     this.initContext();
     if (!this.ctx) return;
     const dest = worldPos
-      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks, {
+          protectedVoice: true,
+          range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
+        }).input
       : this.masterGain!;
     const pool =
       type === 'smoke-grenade'

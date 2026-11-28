@@ -62,13 +62,13 @@ export interface BinaryInputData {
 
 const SNAPSHOT_HEADER_BYTES = 36;
 const SNAPSHOT_PLAYER_STRIDE = 29;
-const MAX_SNAPSHOT_PLAYERS = 16;
+const MAX_SNAPSHOT_PLAYERS = 20;
 const INPUT_FRAME_BYTES = 19; // seq(4) + ts(4) + bits(2) + weapon(1) + yaw(4) + pitch(4)
 const MAX_INPUT_BATCH_FRAMES = 4;
 
 export class BinaryCodec {
   // Pre-allocated static scratch buffers to achieve 0 runtime GC allocations during network ticks
-  private static readonly SNAPSHOT_BUFFER = new ArrayBuffer(640);
+  private static readonly SNAPSHOT_BUFFER = new ArrayBuffer(768);
   private static readonly SNAPSHOT_VIEW = new DataView(BinaryCodec.SNAPSHOT_BUFFER);
 
   private static readonly INPUT_BUFFER = new ArrayBuffer(22);

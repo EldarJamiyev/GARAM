@@ -9,6 +9,7 @@ interface BreakableRuntime {
   broken: boolean;
   mesh: THREE.Mesh;
   colliderRef: AABBCollider;
+  remainderTargets: string[];
 }
 
 /**
@@ -66,7 +67,30 @@ export class BreakablePropManager {
       };
       mapColliders.push(col);
 
-      this.entries.push({ spec, hp: spec.health, broken: false, mesh, colliderRef: col });
+      this.entries.push({
+        spec,
+        hp: spec.health,
+        broken: false,
+        mesh,
+        colliderRef: col,
+        remainderTargets: spec.onBreakEnable ? [...spec.onBreakEnable] : [],
+      });
+    }
+    this.syncRemainders();
+  }
+
+  private syncRemainders(): void {
+    const enabledRemainders = new Set<string>();
+    for (const e of this.entries) {
+      if (e.broken) {
+        for (const remId of e.remainderTargets) enabledRemainders.add(remId);
+      }
+    }
+    for (const e of this.entries) {
+      for (const remName of e.remainderTargets) {
+        const remObj = this.scene.getObjectByName(remName);
+        if (remObj) remObj.visible = enabledRemainders.has(remName);
+      }
     }
   }
 
@@ -120,6 +144,7 @@ export class BreakablePropManager {
     } else {
       this.audio.playSurfaceImpact('METAL_SHEET', center);
     }
+    this.syncRemainders();
   }
 
   public resetRound(): void {
@@ -130,6 +155,7 @@ export class BreakablePropManager {
       e.colliderRef.minY = e.spec.minY;
       e.colliderRef.maxY = e.spec.maxY;
     }
+    this.syncRemainders();
   }
 
   public dispose(): void {

@@ -1,5 +1,6 @@
 import { ECONOMY, getLossBonus } from '../constants/economy.js';
 import { Vec3 } from '../physics/RaycastEngine.js';
+import { MatchMode, ModeRules, getModeRules } from './MatchModes.js';
 
 export type MatchPhase = 'FREEZE_TIME' | 'ROUND_LIVE' | 'ROUND_END' | 'MATCH_OVER';
 
@@ -15,6 +16,7 @@ export interface RoundEndResult {
 }
 
 export interface MatchSimulationConfig {
+  mode?: MatchMode;
   maxRounds?: number;
   freezeTimeDuration?: number;
   roundLiveDuration?: number;
@@ -44,6 +46,8 @@ export class MatchSimulation {
   public plantProgress = 0;
   public defuseProgress = 0;
 
+  public readonly mode: MatchMode;
+  public readonly rules: ModeRules;
   public readonly maxRounds: number;
   public readonly roundsToWin: number;
   public readonly freezeTimeDuration: number;
@@ -52,10 +56,14 @@ export class MatchSimulation {
   public readonly bombDetonateDuration: number;
 
   constructor(config: MatchSimulationConfig = {}) {
-    this.maxRounds = config.maxRounds ?? ECONOMY.maxRounds;
-    this.roundsToWin = Math.floor(this.maxRounds / 2) + 1; // MR12: 24/2 + 1 = 13
-    this.freezeTimeDuration = config.freezeTimeDuration ?? ECONOMY.freezeTimeSec;
-    this.roundLiveDuration = config.roundLiveDuration ?? ECONOMY.roundLiveSec; // 1:55
+    this.mode = config.mode ?? 'competitive';
+    this.rules = getModeRules(this.mode);
+    this.maxRounds = config.maxRounds ?? this.rules.maxRounds;
+    this.roundsToWin = Math.floor(this.maxRounds / 2) + 1; // MR12: 24/2 + 1 = 13, Casual MR8: 15/2 + 1 = 8
+    this.freezeTimeDuration =
+      config.freezeTimeDuration ?? (this.mode === 'deathmatch' ? 0 : ECONOMY.freezeTimeSec);
+    this.roundLiveDuration =
+      config.roundLiveDuration ?? (this.mode === 'deathmatch' ? 600 : ECONOMY.roundLiveSec);
     this.roundEndDuration = config.roundEndDuration ?? ECONOMY.roundEndSec;
     this.bombDetonateDuration = config.bombDetonateDuration ?? ECONOMY.bombTimerSec;
     this.phaseTimer = this.freezeTimeDuration;

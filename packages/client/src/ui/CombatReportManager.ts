@@ -26,6 +26,7 @@ export class CombatReportManager {
   }
 
   private createDomElement(): void {
+    if (typeof document === 'undefined') return;
     let el = document.getElementById('combat-report-card');
     if (!el) {
       el = document.createElement('div');
@@ -100,10 +101,16 @@ export class CombatReportManager {
     } else {
       this.damageGiven.forEach((entry) => {
         const hsText = entry.headshots > 0 ? ` (${entry.headshots} HS)` : '';
+        const pct = Math.min(100, Math.max(4, Math.round(entry.damage)));
         html += `
-          <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;">
-            <span style="color: #fff; font-weight: 600;">➔ ${escapeHtml(entry.name)}</span>
-            <span style="color: #00ff88; font-weight: 700;">${entry.damage} in ${entry.hits} hit${entry.hits > 1 ? 's' : ''}${hsText}</span>
+          <div style="margin-bottom: 6px;">
+            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px;">
+              <span style="color: #fff; font-weight: 600;">➔ ${escapeHtml(entry.name)}</span>
+              <span style="color: #00ff88; font-weight: 700;">${entry.damage} in ${entry.hits} hit${entry.hits > 1 ? 's' : ''}${hsText}</span>
+            </div>
+            <div style="height: 3px; width: 100%; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden;">
+              <div style="height: 100%; width: ${pct}%; background: linear-gradient(90deg, #00c46c, #00ff88);"></div>
+            </div>
           </div>
         `;
       });
@@ -117,10 +124,16 @@ export class CombatReportManager {
     } else {
       this.damageTaken.forEach((entry) => {
         const hsText = entry.headshots > 0 ? ` (${entry.headshots} HS)` : '';
+        const pct = Math.min(100, Math.max(4, Math.round(entry.damage)));
         html += `
-          <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;">
-            <span style="color: #fff; font-weight: 600;">← ${escapeHtml(entry.name)}</span>
-            <span style="color: #ff4455; font-weight: 700;">${entry.damage} in ${entry.hits} hit${entry.hits > 1 ? 's' : ''}${hsText}</span>
+          <div style="margin-bottom: 6px;">
+            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 2px;">
+              <span style="color: #fff; font-weight: 600;">← ${escapeHtml(entry.name)}</span>
+              <span style="color: #ff4455; font-weight: 700;">${entry.damage} in ${entry.hits} hit${entry.hits > 1 ? 's' : ''}${hsText}</span>
+            </div>
+            <div style="height: 3px; width: 100%; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden;">
+              <div style="height: 100%; width: ${pct}%; background: linear-gradient(90deg, #dc2626, #ff4455);"></div>
+            </div>
           </div>
         `;
       });

@@ -9,6 +9,10 @@ import {
   TargetCollider,
   Ray,
   computeWeaponSpread,
+  advanceWeaponAccuracyState,
+  applyFiringAccuracyPenalty,
+  KNIFE_PRIMARY_COOLDOWN_MS,
+  KNIFE_SECONDARY_COOLDOWN_MS,
 } from '@garam/shared';
 import { InventoryManager } from './InventoryManager.js';
 import { WeaponViewmodel } from '../viewmodel/WeaponViewmodel.js';
@@ -30,6 +34,7 @@ const _reverseNormal = new THREE.Vector3();
 const _botChest = new THREE.Vector3();
 const _toBot = new THREE.Vector3();
 const _botForward = new THREE.Vector3();
+const _tracerOrigin = new THREE.Vector3();
 
 export interface WeaponCombatCallbacks {
   onKill: (killerName: string, victimBot: BotEntity, headshot: boolean, weaponName: string, reward: number) => void;
@@ -100,9 +105,16 @@ export class WeaponController {
     this.scopeEl = document.getElementById('sniper-scope');
   }
 
-  public update(dt: number, currentSpeed: number, isCrouching: boolean): void {
+  public update(dt: number, currentSpeed: number, isCrouching: boolean, isGrounded = true): void {
     const now = performance.now();
     const weapon = this.inventory.getActiveWeapon();
+    advanceWeaponAccuracyState(
+      this.inventory.getActiveSlotAccuracy(),
+      weapon,
+      dt,
+      isGrounded,
+      isCrouching
+    );
 
     const recoveryTime = isCrouching
       ? weapon.recoveryTimeCrouch || 0.28
@@ -136,6 +148,17 @@ export class WeaponController {
       } else {
         this.burstQueueRemaining = 0;
       }
+    }
+
+    const wasRescoping = this.inventory.pendingRescopeStage > 0 && this.inventory.boltCycleRemaining > 0;
+    if (wasRescoping && this.zoomStage === 0 && !this.inventory.isReloading) {
+      // Bolt cycle finished check handled seamlessly if caller hasn't switched slots
+    }
+
+    if (this.inventory.pendingRescopeStage > 0 && this.inventory.boltCycleRemaining <= 0 && !this.inventory.isReloading && weapon.fireMode === 'bolt') {
+      const stage = this.inventory.pendingRescopeStage;
+      this.inventory.pendingRescopeStage = 0;
+      this.applyZoomStage(stage, weapon);
     }
 
     if (
@@ -234,7 +257,17 @@ export class WeaponController {
       weapon.category === 'shotgun'
     );
 
-    const dynamicSpread = computeWeaponSpread(weapon, currentSpeed, isGrounded, isCrouching, wasScoped, this.consecutiveShots);
+    const activeAccuracy = this.inventory.getActiveSlotAccuracy();
+    const dynamicSpread = computeWeaponSpread(
+      weapon,
+      currentSpeed,
+      isGrounded,
+      isCrouching,
+      wasScoped,
+      this.consecutiveShots,
+      activeAccuracy.penalty
+    );
+    applyFiringAccuracyPenalty(activeAccuracy, weapon, isCrouching);
     const spreadX = (Math.random() - 0.5) * dynamicSpread;
     const spreadY = (Math.random() - 0.5) * dynamicSpread;
 
@@ -334,7 +367,8 @@ export class WeaponController {
             this.effects.spawnImpactBurst(_hitVec, _hitNormal, hit.material);
           }
         }
-        this.effects.spawnTracer(eyePos, _terminalPoint, weapon.id, _right);
+        const tracerOrigin = this.viewmodel.getMuzzleWorldPosition(camera, _tracerOrigin) ?? eyePos;
+        this.effects.spawnTracer(tracerOrigin, _terminalPoint, weapon.id, _right);
       }
 
       damageByBot.forEach((agg, victim) => {
@@ -463,7 +497,8 @@ export class WeaponController {
         }
       }
 
-      this.effects.spawnTracer(eyePos, _terminalPoint, weapon.id, _right);
+      const tracerOrigin = this.viewmodel.getMuzzleWorldPosition(camera, _tracerOrigin) ?? eyePos;
+      this.effects.spawnTracer(tracerOrigin, _terminalPoint, weapon.id, _right);
     }
 
     let sprayPitchDeg = 0;
@@ -503,7 +538,9 @@ export class WeaponController {
     }
 
     if (weapon.fireMode === 'bolt' && wasScoped) {
+      const savedStage = this.zoomStage as 0 | 1 | 2;
       this.resetZoom();
+      this.inventory.pendingRescopeStage = savedStage;
     }
   }
 
@@ -550,7 +587,8 @@ export class WeaponController {
 
     this.audio.playZeusShot(!!hitBot);
     _terminalPoint.copy(eye).addScaledVector(_forward, hitBot ? bestDist : 5.2);
-    this.effects.spawnTracer(eye, _terminalPoint, 'sovereign-awp', _right);
+    const tracerOrigin = this.viewmodel.getMuzzleWorldPosition(camera, _tracerOrigin) ?? eye;
+    this.effects.spawnTracer(tracerOrigin, _terminalPoint, 'sovereign-awp', _right);
     this.viewmodel.fireRecoil(0.06, 0.04);
 
     if (hitBot) {
@@ -608,27 +646,34 @@ export class WeaponController {
 
     if (weapon.secondaryAction === 'scope') {
       const isOptical = weapon.id === 'aug' || weapon.id === 'sg553';
-      this.zoomStage = isOptical ? (this.zoomStage === 0 ? 1 : 0) : (this.zoomStage + 1) % 3;
-      let fov = settingsStore.settings.fov;
-      let sens = settingsStore.settings.mouseSensitivity;
-
-      if (isOptical) {
-        if (this.zoomStage === 1) {
-          fov = 52;
-          sens = settingsStore.settings.mouseSensitivity * 0.62;
-        }
-      } else if (this.zoomStage === 1) {
-        fov = 28;
-        sens = settingsStore.settings.mouseSensitivity * 0.38;
-      } else if (this.zoomStage === 2) {
-        fov = 10;
-        sens = settingsStore.settings.mouseSensitivity * 0.16;
-      }
-
-      this.viewmodel.isScoped = this.zoomStage > 0 && !isOptical;
-      this.audio.playScopeZoom(this.zoomStage > 0, weapon.id);
-      this.callbacks.onScopeChanged(this.zoomStage, fov, sens, !isOptical && this.zoomStage > 0);
+      const nextStage = (isOptical ? (this.zoomStage === 0 ? 1 : 0) : (this.zoomStage + 1) % 3) as 0 | 1 | 2;
+      this.inventory.pendingRescopeStage = 0;
+      this.applyZoomStage(nextStage, weapon);
     }
+  }
+
+  private applyZoomStage(nextStage: 0 | 1 | 2, weapon: WeaponDef): void {
+    const isOptical = weapon.id === 'aug' || weapon.id === 'sg553';
+    this.zoomStage = nextStage;
+    let fov = settingsStore.settings.fov;
+    let sens = settingsStore.settings.mouseSensitivity;
+
+    if (isOptical) {
+      if (this.zoomStage === 1) {
+        fov = 52;
+        sens = settingsStore.settings.mouseSensitivity * 0.62;
+      }
+    } else if (this.zoomStage === 1) {
+      fov = 28;
+      sens = settingsStore.settings.mouseSensitivity * 0.38;
+    } else if (this.zoomStage === 2) {
+      fov = 10;
+      sens = settingsStore.settings.mouseSensitivity * 0.16;
+    }
+
+    this.viewmodel.isScoped = this.zoomStage > 0 && !isOptical;
+    this.audio.playScopeZoom(this.zoomStage > 0, weapon.id);
+    this.callbacks.onScopeChanged(this.zoomStage, fov, sens, !isOptical && this.zoomStage > 0);
   }
 
   public onFireRelease(): void {
@@ -646,7 +691,7 @@ export class WeaponController {
     const now = performance.now();
     if (now < this.nextMeleeTime) return;
 
-    this.nextMeleeTime = now + (isHeavyStab ? 850 : 450);
+    this.nextMeleeTime = now + (isHeavyStab ? KNIFE_SECONDARY_COOLDOWN_MS : KNIFE_PRIMARY_COOLDOWN_MS);
     this.audio.playKnifeSlash(isHeavyStab);
 
     if (isHeavyStab) {

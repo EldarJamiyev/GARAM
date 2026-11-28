@@ -61,6 +61,7 @@ export function stepGrenadePhysics(
   }
 
   const resolveBlock = (b: MapBlockCollider): void => {
+    if (b.collisionMask !== undefined && (b.collisionMask & 4) === 0) return;
     const cx = Math.max(b.minX, Math.min(pos.x, b.maxX));
     const cy = Math.max(b.minY, Math.min(pos.y, b.maxY));
     const cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));

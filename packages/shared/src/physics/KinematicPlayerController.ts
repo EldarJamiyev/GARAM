@@ -41,6 +41,11 @@ export interface PlayerState {
   currentEyeHeight: number;
 }
 
+export const COLLISION_MASK_PLAYER = 1;
+export const COLLISION_MASK_BULLET = 2;
+export const COLLISION_MASK_GRENADE = 4;
+export const COLLISION_MASK_ALL = COLLISION_MASK_PLAYER | COLLISION_MASK_BULLET | COLLISION_MASK_GRENADE;
+
 export interface AABBCollider {
   minX: number;
   maxX: number;
@@ -48,6 +53,7 @@ export interface AABBCollider {
   maxY: number;
   minZ: number;
   maxZ: number;
+  collisionMask?: number;
 }
 
 export interface MapBounds {
@@ -75,6 +81,7 @@ export function testCapsuleAABBOverlap(
   h: number,
   b: AABBCollider
 ): boolean {
+  if (b.collisionMask !== undefined && (b.collisionMask & COLLISION_MASK_PLAYER) === 0) return false;
   // Vertical test
   if (py >= b.maxY || py + h <= b.minY) return false;
 
@@ -167,6 +174,7 @@ export function resolveHorizontalAABB(
         let bestStepY = Infinity;
         let bestStepBox: AABBCollider | null = null;
         for (const b of colliders) {
+          if (b.collisionMask !== undefined && (b.collisionMask & COLLISION_MASK_PLAYER) === 0) continue;
           if (effectiveFeetY >= b.maxY || curY + height <= b.minY) continue;
           const stepDiff = b.maxY - effectiveFeetY;
           if (stepDiff > 0 && stepDiff <= maxStep && b.maxY < bestStepY) {
@@ -189,6 +197,7 @@ export function resolveHorizontalAABB(
       }
 
       for (const b of colliders) {
+        if (b.collisionMask !== undefined && (b.collisionMask & COLLISION_MASK_PLAYER) === 0) continue;
         // Vertical height check with mid-air crouch-jump tuck clearance
         const effectiveFeetY = curY + (isAirTuck ? tuckOffset : 0);
         if (effectiveFeetY >= b.maxY || curY + height <= b.minY) continue;

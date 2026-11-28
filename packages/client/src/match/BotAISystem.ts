@@ -1100,6 +1100,8 @@ export class BotAISystem {
           name: bot.name,
           cameraDistance: camDist,
           isBehindCamera,
+          blocks,
+          spatialGrid,
         });
         continue;
       }

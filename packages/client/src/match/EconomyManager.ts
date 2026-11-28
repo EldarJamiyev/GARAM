@@ -1,4 +1,11 @@
-import { ECONOMY, getLossBonus, SPAWN_ZONES, RebuySnapshot } from '@garam/shared';
+import {
+  ECONOMY,
+  getLossBonus,
+  SPAWN_ZONES,
+  RebuySnapshot,
+  EquipmentReceiptEntry,
+  isEquipmentReceiptRefundable,
+} from '@garam/shared';
 import { settingsStore } from '../core/SettingsStore.js';
 import type { UtilityType } from '../utility/UtilityManager.js';
 
@@ -38,6 +45,7 @@ export class EconomyManager {
   };
   private spawnZones: BuyZonesConfig;
   private roundPurchases: RoundPurchaseRecord[] = [];
+  private equipmentReceipts: EquipmentReceiptEntry[] = [];
 
   public ownedUtilities: Record<UtilityType, number> = {
     'smoke-grenade': 1,
@@ -174,8 +182,35 @@ export class EconomyManager {
     return null;
   }
 
+  public recordEquipmentPurchase(entry: Omit<EquipmentReceiptEntry, 'damagedAfterPurchase'>): void {
+    this.equipmentReceipts.push({ ...entry, damagedAfterPurchase: false });
+  }
+
+  public invalidateEquipmentReceiptsOnDamage(): void {
+    for (const r of this.equipmentReceipts) {
+      if (r.kind === 'kevlar' || r.kind === 'helmet') {
+        r.damagedAfterPurchase = true;
+      }
+    }
+  }
+
+  public isEquipmentRefundable(kind: 'kevlar' | 'helmet' | 'kit', isDefusing = false): boolean {
+    if (this.equipmentReceipts.length === 0) {
+      return this.isRefundable(kind === 'kit' ? 'defuse-kit' : kind === 'kevlar' ? 'kevlar' : 'kevlar-helmet');
+    }
+    return isEquipmentReceiptRefundable(
+      this.equipmentReceipts,
+      kind,
+      this.armor,
+      this.hasHelmet,
+      this.hasDefuseKit,
+      isDefusing
+    );
+  }
+
   public clearRoundPurchases(): void {
     this.roundPurchases = [];
+    this.equipmentReceipts = [];
   }
 
   public devPracticeMoney(): void {

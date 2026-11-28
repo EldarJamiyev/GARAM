@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import {
+  MapBlockCollider,
+  SpatialGrid,
+  evaluateCharacterLocomotion,
+  advanceCharacterPhase,
+} from '@garam/shared';
 import { settingsStore } from '../core/SettingsStore.js';
 import { AssetManager } from './AssetManager.js';
 import {
@@ -7,6 +13,7 @@ import {
   KUTUZA_OPERATOR_ROTATION,
 } from './KutuzaAssetCatalog.js';
 import { OperatorArmIK, WORLD_WEAPON_CATALOG, resolveWorldWeaponSpec } from './OperatorArmIK.js';
+import { OperatorRagdoll, RagdollNodeSpec } from './OperatorRagdoll.js';
 
 const _headWorld = new THREE.Vector3();
 const _chestWorld = new THREE.Vector3();
@@ -30,6 +37,9 @@ export interface OperatorVisualState {
   cameraDistance?: number;
   /** True when the operator sits behind the active camera frustum */
   isBehindCamera?: boolean;
+  /** Optional world colliders + SpatialGrid for 128Hz death ragdoll contacts */
+  blocks?: readonly MapBlockCollider[];
+  spatialGrid?: SpatialGrid;
 }
 
 interface SkeletalBoneBinding {
@@ -82,9 +92,14 @@ const matInvisibleCollider = new THREE.MeshBasicMaterial({ visible: false });
 const geoShadow = new THREE.PlaneGeometry(1.05, 1.05);
 geoShadow.rotateX(-Math.PI / 2);
 
-let sharedShadowTexture: THREE.CanvasTexture | null = null;
-function getSharedShadowTexture(): THREE.CanvasTexture {
+let sharedShadowTexture: THREE.Texture | null = null;
+function getSharedShadowTexture(): THREE.Texture {
   if (!sharedShadowTexture) {
+    if (typeof document === 'undefined') {
+      sharedShadowTexture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 128]), 1, 1);
+      sharedShadowTexture.needsUpdate = true;
+      return sharedShadowTexture;
+    }
     const shadowCanvas = document.createElement('canvas');
     shadowCanvas.width = 128;
     shadowCanvas.height = 128;
@@ -101,9 +116,14 @@ function getSharedShadowTexture(): THREE.CanvasTexture {
   return sharedShadowTexture;
 }
 
-let sharedBotFlashTexture: THREE.CanvasTexture | null = null;
-function getSharedBotFlashTexture(): THREE.CanvasTexture {
+let sharedBotFlashTexture: THREE.Texture | null = null;
+function getSharedBotFlashTexture(): THREE.Texture {
   if (!sharedBotFlashTexture) {
+    if (typeof document === 'undefined') {
+      sharedBotFlashTexture = new THREE.DataTexture(new Uint8Array([255, 220, 120, 200]), 1, 1);
+      sharedBotFlashTexture.needsUpdate = true;
+      return sharedBotFlashTexture;
+    }
     const c = document.createElement('canvas');
     c.width = 128;
     c.height = 128;
@@ -154,9 +174,9 @@ export class OperatorRig {
 
   // UI Billboard
   private uiBillboard: THREE.Sprite;
-  private uiCanvas: HTMLCanvasElement;
-  private uiCtx: CanvasRenderingContext2D;
-  private uiTexture: THREE.CanvasTexture;
+  private uiCanvas: HTMLCanvasElement | null;
+  private uiCtx: CanvasRenderingContext2D | null;
+  private uiTexture: THREE.Texture;
   private lastBillboardKey = '';
   private billboardEnabled = true;
   private ownedMaterials: THREE.Material[] = [];
@@ -164,6 +184,7 @@ export class OperatorRig {
 
   // Natural Locomotion & Combat State Blends
   private walkCycle = Math.random() * Math.PI * 2;
+  private locomotionPhase = Math.random();
   private crouchBlend = 0;
   private sprintBlend = 0;
   private reloadBlend = 0;
@@ -174,7 +195,12 @@ export class OperatorRig {
   private flinchDir = 1;
   private deathProgress = 0;
   private deathKnockback = new THREE.Vector3();
+  private deathIsHeadshot = false;
   private deathStartY = 0;
+  private lastKnownVel = new THREE.Vector3();
+  private ragdoll: OperatorRagdoll | null = null;
+  private ragdollBlocks: readonly MapBlockCollider[] = [];
+  private ragdollGrid?: SpatialGrid;
   private lodTickCounter = 0;
 
   constructor(
@@ -330,12 +356,19 @@ export class OperatorRig {
     this.root.add(this.wireframeGroup);
 
     // 8. Overhead Tactical Health & Nameplate Billboard
-    this.uiCanvas = document.createElement('canvas');
-    this.uiCanvas.width = 256;
-    this.uiCanvas.height = 80;
-    this.uiCtx = this.uiCanvas.getContext('2d')!;
-    this.uiTexture = new THREE.CanvasTexture(this.uiCanvas);
-    this.uiTexture.colorSpace = THREE.SRGBColorSpace;
+    if (typeof document !== 'undefined') {
+      this.uiCanvas = document.createElement('canvas');
+      this.uiCanvas.width = 256;
+      this.uiCanvas.height = 80;
+      this.uiCtx = this.uiCanvas.getContext('2d');
+      this.uiTexture = new THREE.CanvasTexture(this.uiCanvas);
+      this.uiTexture.colorSpace = THREE.SRGBColorSpace;
+    } else {
+      this.uiCanvas = null;
+      this.uiCtx = null;
+      this.uiTexture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+      this.uiTexture.needsUpdate = true;
+    }
 
     const spriteMat = new THREE.SpriteMaterial({
       map: this.uiTexture,
@@ -691,6 +724,8 @@ export class OperatorRig {
 
   public dispose(): void {
     this.isDisposed = true;
+    this.ragdoll?.reset();
+    this.ragdoll = null;
     this.uiTexture.dispose();
     for (const mat of this.ownedMaterials) mat.dispose();
     for (const geo of this.ownedGeometries) geo.dispose();
@@ -705,9 +740,76 @@ export class OperatorRig {
 
   public triggerDeath(hitDir?: THREE.Vector3, isHeadshot?: boolean): void {
     this.deathStartY = this.root.position.y;
+    this.deathIsHeadshot = !!isHeadshot;
     if (hitDir) {
-      this.deathKnockback.copy(hitDir).normalize().multiplyScalar(isHeadshot ? 1.6 : 1.1);
+      this.deathKnockback.copy(hitDir).normalize().multiplyScalar(isHeadshot ? 4.2 : 2.6);
+    } else {
+      this.deathKnockback.set(0, 0.35, -1.2);
     }
+    this.ensureRagdollActive();
+  }
+
+  public getStridePhase(): number {
+    return this.locomotionPhase;
+  }
+
+  public setRagdollWorld(blocks: readonly MapBlockCollider[], spatialGrid?: SpatialGrid): void {
+    this.ragdollBlocks = blocks;
+    this.ragdollGrid = spatialGrid;
+  }
+
+  private ensureRagdollActive(): void {
+    if (this.ragdoll) return;
+    const specs: RagdollNodeSpec[] = [];
+    const jointPairs: Array<{ aId: string; bId: string; maxSwingRad: number }> = [];
+
+    if (this.glbRig) {
+      const r = this.glbRig;
+      if (r.pelvis) specs.push({ id: 'torso', bone: r.pelvis.bone, radius: 0.16, mass: 18, lengthHint: 0.28 });
+      if (r.spine1) specs.push({ id: 'chest', bone: r.spine1.bone, radius: 0.17, mass: 20, lengthHint: 0.32 });
+      if (r.head) specs.push({ id: 'head', bone: r.head.bone, radius: 0.14, mass: 6, lengthHint: 0.24 });
+      if (r.legUpperL) specs.push({ id: 'legUpperL', bone: r.legUpperL.bone, radius: 0.12, mass: 11, lengthHint: 0.44 });
+      if (r.legLowerL) specs.push({ id: 'legLowerL', bone: r.legLowerL.bone, radius: 0.10, mass: 7, lengthHint: 0.42 });
+      if (r.legUpperR) specs.push({ id: 'legUpperR', bone: r.legUpperR.bone, radius: 0.12, mass: 11, lengthHint: 0.44 });
+      if (r.legLowerR) specs.push({ id: 'legLowerR', bone: r.legLowerR.bone, radius: 0.10, mass: 7, lengthHint: 0.42 });
+    }
+
+    if (specs.length < 3) {
+      specs.length = 0;
+      specs.push(
+        { id: 'torso', bone: this.torso, radius: 0.18, mass: 24, lengthHint: 0.45 },
+        { id: 'head', bone: this.head, radius: 0.16, mass: 6, lengthHint: 0.25 },
+        { id: 'leftArm', bone: this.leftArm, radius: 0.08, mass: 5, lengthHint: 0.38 },
+        { id: 'rightArm', bone: this.rightArm, radius: 0.08, mass: 5, lengthHint: 0.38 },
+        { id: 'leftLeg', bone: this.leftLeg, radius: 0.11, mass: 10, lengthHint: 0.55 },
+        { id: 'rightLeg', bone: this.rightLeg, radius: 0.11, mass: 10, lengthHint: 0.55 }
+      );
+      jointPairs.push(
+        { aId: 'torso', bId: 'head', maxSwingRad: 0.85 },
+        { aId: 'torso', bId: 'leftArm', maxSwingRad: 1.65 },
+        { aId: 'torso', bId: 'rightArm', maxSwingRad: 1.65 },
+        { aId: 'torso', bId: 'leftLeg', maxSwingRad: 1.35 },
+        { aId: 'torso', bId: 'rightLeg', maxSwingRad: 1.35 }
+      );
+    } else {
+      jointPairs.push(
+        { aId: 'torso', bId: 'chest', maxSwingRad: 0.65 },
+        { aId: 'chest', bId: 'head', maxSwingRad: 0.85 },
+        { aId: 'torso', bId: 'legUpperL', maxSwingRad: 1.35 },
+        { aId: 'legUpperL', bId: 'legLowerL', maxSwingRad: 1.55 },
+        { aId: 'torso', bId: 'legUpperR', maxSwingRad: 1.35 },
+        { aId: 'legUpperR', bId: 'legLowerR', maxSwingRad: 1.55 }
+      );
+    }
+
+    this.ragdoll = new OperatorRagdoll(
+      specs,
+      jointPairs,
+      this.lastKnownVel,
+      this.deathKnockback,
+      this.deathIsHeadshot,
+      Math.max(0, this.deathStartY)
+    );
   }
 
   private buildLeg(suitColor: number, bootColor: number): THREE.Group {
@@ -762,8 +864,18 @@ export class OperatorRig {
   }
 
   public update(dt: number, state: OperatorVisualState): void {
+    if (state.blocks) this.ragdollBlocks = state.blocks;
+    if (state.spatialGrid) this.ragdollGrid = state.spatialGrid;
+
     if (state.isDead) {
-      if (this.deathProgress < 1.0) {
+      if (!this.ragdoll) {
+        this.deathStartY = this.root.position.y;
+        this.ensureRagdollActive();
+      }
+      if (this.ragdoll) {
+        this.ragdoll.step(dt, this.ragdollBlocks, this.ragdollGrid);
+        this.ragdoll.apply();
+      } else if (this.deathProgress < 1.0) {
         this.deathProgress = Math.min(1.0, this.deathProgress + dt / 0.38);
         const eased = 1 - Math.pow(1 - this.deathProgress, 3);
         this.root.rotation.x = (-Math.PI / 2) * eased;
@@ -778,10 +890,13 @@ export class OperatorRig {
       return;
     }
 
-    if (this.deathProgress > 0) {
+    if (this.ragdoll || this.deathProgress > 0) {
+      this.ragdoll?.reset();
+      this.ragdoll = null;
       this.deathProgress = 0;
       this.root.rotation.x = 0;
       this.deathKnockback.set(0, 0, 0);
+      this.deathIsHeadshot = false;
     }
 
     this.contactShadow.visible = !this.showcaseMode;
@@ -818,12 +933,23 @@ export class OperatorRig {
     let vForward = 0;
     let vStrafe = 0;
     if (state.velocity && (Math.abs(state.velocity.x) > 0.01 || Math.abs(state.velocity.z) > 0.01)) {
+      this.lastKnownVel.set(state.velocity.x, 0, state.velocity.z);
       const yaw = this.root.rotation.y;
       const sinY = Math.sin(yaw);
       const cosY = Math.cos(yaw);
       vForward = state.velocity.x * sinY + state.velocity.z * cosY;
       vStrafe = state.velocity.x * cosY - state.velocity.z * sinY;
+    } else {
+      this.lastKnownVel.set(0, 0, 0);
     }
+
+    const motionSamples = evaluateCharacterLocomotion(
+      state.speed,
+      vStrafe,
+      vForward,
+      this.crouchBlend
+    );
+    this.locomotionPhase = advanceCharacterPhase(this.locomotionPhase, dt, motionSamples);
 
     this.leanForward = damp(this.leanForward, Math.max(-0.08, Math.min(0.11, vForward * 0.018)), 10, dt);
     this.leanLateral = damp(this.leanLateral, Math.max(-0.09, Math.min(0.09, -vStrafe * 0.016)), 10, dt);
@@ -831,8 +957,8 @@ export class OperatorRig {
 
     let legSwing = 0;
     if (state.isMoving && state.speed > 0.15) {
-      // Velocity-driven stride cadence (~2.65 rad/m)
-      this.walkCycle += dt * state.speed * 2.65;
+      // Synchronized CS2 barycentric gait phase + smooth angular leg stride
+      this.walkCycle = this.locomotionPhase * Math.PI * 2;
       const strideAmp = Math.min(0.54, 0.16 + state.speed * 0.068) * (1 - 0.38 * this.crouchBlend);
       legSwing = Math.sin(this.walkCycle) * strideAmp;
       this.leftLeg.rotation.x = legSwing;
@@ -907,6 +1033,7 @@ export class OperatorRig {
     this.lastBillboardKey = key;
 
     const ctx = this.uiCtx;
+    if (!ctx) return;
     ctx.clearRect(0, 0, 256, 80);
 
     const accent = team === 'Vanguard' ? '#38bdf8' : '#f59e0b';

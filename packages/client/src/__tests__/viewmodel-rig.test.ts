@@ -12,6 +12,10 @@ import {
 import {
   WEAPON_SOCKET_CONFIGS,
   VIEWMODEL_NEAR_PLANE,
+  sourceVerticalFov,
+  viewmodelPointToWorld,
+  initForearmTwists,
+  updateForearmTwists,
   computeKarambitInspectSpinAngle,
   computeViewmodelFov,
   computeNarrowAspectOffsetX,
@@ -1179,5 +1183,33 @@ describe('First-Person Viewmodel, ArmIKSolver & Weapon Rig Suite', () => {
         `[inspectProgress=${inspectProgress}] Karambit bladeTip ndcX clipped right of [0.10, 0.85] (${tipNdc.x.toFixed(3)})`
       ).toBeLessThanOrEqual(0.85);
     }
+  });
+
+  it('converts CS2 4:3 horizontal FOV to vertical FOV and unprojects viewmodel points into world space', () => {
+    expect(sourceVerticalFov(60)).toBeCloseTo(46.83, 1);
+    expect(sourceVerticalFov(68)).toBeCloseTo(53.69, 1);
+
+    const vmCam = new THREE.PerspectiveCamera(46.83, 16 / 9, 0.05, 10);
+    const worldCam = new THREE.PerspectiveCamera(90, 16 / 9, 0.1, 500);
+    worldCam.position.set(10, 2, -5);
+    vmCam.updateMatrixWorld(true);
+    worldCam.updateMatrixWorld(true);
+
+    const worldPt = viewmodelPointToWorld(new THREE.Vector3(0.1, -0.05, -0.6), vmCam, worldCam);
+    expect(Number.isFinite(worldPt.x)).toBe(true);
+    expect(worldPt.z).toBeLessThan(worldCam.position.z);
+  });
+
+  it('decomposes hand pronation/supination into forearm twist bones via initForearmTwists/updateForearmTwists', () => {
+    const rig = buildSyntheticFPSArmRig(true);
+    const bindings = initForearmTwists(rig.root);
+    expect(bindings.length).toBe(2);
+
+    rig.handR.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+    updateForearmTwists(bindings);
+
+    // twistsR order: [BoneTwist_03.R (0.25), BoneTwist_02.R (0.50), BoneTwist_01.R (0.75)]
+    expect(extractYTwistAngle(rig.twistsR[0].quaternion)).toBeCloseTo((Math.PI / 2) * 0.25, 2);
+    expect(extractYTwistAngle(rig.twistsR[2].quaternion)).toBeCloseTo((Math.PI / 2) * 0.75, 2);
   });
 });

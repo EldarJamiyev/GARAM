@@ -246,6 +246,38 @@ export class GameRoom {
     };
   }
 
+  public getMode(): 'competitive' | 'casual' | 'deathmatch' {
+    return this.matchSim.mode;
+  }
+
+  public getPhase(): string {
+    return this.phase;
+  }
+
+  public getBotCount(): number {
+    return this.bots.filter((b) => b.active).length;
+  }
+
+  public getMaxPlayers(): number {
+    return this.matchSim.rules.maxPlayers;
+  }
+
+  public getTeamCounts(): { Vanguard: number; Syndicate: number } {
+    let Vanguard = 0;
+    let Syndicate = 0;
+    this.sessions.forEach((s) => {
+      if (s.team === 'Vanguard') Vanguard++;
+      else Syndicate++;
+    });
+    return { Vanguard, Syndicate };
+  }
+
+  public setMode(nextMode: 'competitive' | 'casual' | 'deathmatch'): void {
+    if (this.matchSim.mode === nextMode) return;
+    this.matchSim = new MatchSimulation({ mode: nextMode });
+    this.rebalanceTeamBots();
+  }
+
   private mapId: MapId;
   private mapDescriptor: MapDescriptor;
   private staticColliders: readonly AABBCollider[];
@@ -2159,6 +2191,14 @@ export class GameRoom {
         s.ownedWeapons = new Set(['desert-eagle', 'garam-karambit']);
         s.activeWeaponId = 'desert-eagle';
         s.ownedUtilities.clear();
+      }
+
+      if (this.matchSim.rules.freeArmorAndHelmet) {
+        s.armor = 100;
+        s.hasHelmet = true;
+      }
+      if (this.matchSim.rules.freeDefuseKit && s.team === 'Vanguard') {
+        s.hasDefuseKit = true;
       }
 
       s.isDead = false;

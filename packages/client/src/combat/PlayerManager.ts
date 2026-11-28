@@ -96,6 +96,7 @@ export class PlayerManager {
     if (this.playerHealth <= 0) return;
 
     this.player.applyTagging(0.58);
+    this.economy.invalidateEquipmentReceiptsOnDamage();
 
     if (attackerPos) {
       const angle = computeRelativeAttackerAngleRad(cameraPos, inputYaw, attackerPos);

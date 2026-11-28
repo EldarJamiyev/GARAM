@@ -1,10 +1,20 @@
-import { WEAPONS, WeaponDef } from '@garam/shared';
+import {
+  WEAPONS,
+  WeaponDef,
+  getWeaponReloadCommitMarker,
+  createSuppressorTransition,
+  startSuppressorTransition,
+  stepSuppressorTransition,
+  WeaponAccuracyState,
+  createWeaponAccuracyState,
+} from '@garam/shared';
 import { settingsStore } from '../core/SettingsStore.js';
 
 export interface WeaponSlotState {
   weaponId: string;
   currentAmmo: number;
   reserveAmmo: number;
+  accuracy?: WeaponAccuracyState;
 }
 
 export type SlotNumber = 1 | 2 | 3 | 4 | 5;
@@ -31,11 +41,15 @@ export class InventoryManager {
   public isReloading = false;
   public reloadRemaining = 0;
   public reloadDuration = 0;
+  public reloadCommittedThisCycle = false;
 
   public boltCycleRemaining = 0;
   public isSemiTriggerReleased = true;
+  public pendingRescopeStage: 0 | 1 | 2 = 0;
+  public suppressorTransition = createSuppressorTransition();
 
   public onReloadCancelled?: () => void;
+  public onSilencerCommitted?: (weaponId: string, attached: boolean) => void;
 
   // CS 1.6 weapon secondary mode & utility cycling state
   public burstModeWeapons = new Set<string>();
@@ -128,6 +142,14 @@ export class InventoryManager {
     return slotState;
   }
 
+  public getActiveSlotAccuracy(): WeaponAccuracyState {
+    const st = this.getActiveSlotState();
+    if (!st.accuracy) {
+      st.accuracy = createWeaponAccuracyState();
+    }
+    return st.accuracy;
+  }
+
   public hasSlot(slot: SlotNumber): boolean {
     return this.slots[slot] !== null;
   }
@@ -139,7 +161,16 @@ export class InventoryManager {
     this.activeSlot = slot;
     this.cancelReload();
     this.boltCycleRemaining = 0;
+    this.pendingRescopeStage = 0;
+    this.suppressorTransition.active = false;
     this.isSemiTriggerReleased = true;
+    return true;
+  }
+
+  public beginSuppressorToggle(weaponId: string): boolean {
+    if (this.suppressorTransition.active) return false;
+    const currentlyAttached = this.isSilencerAttached(weaponId);
+    startSuppressorTransition(this.suppressorTransition, currentlyAttached);
     return true;
   }
 
@@ -245,6 +276,10 @@ export class InventoryManager {
       return { canFire: false, reason: 'bolt_cycle' };
     }
 
+    if (this.suppressorTransition.active) {
+      return { canFire: false, reason: 'suppressor_transition' };
+    }
+
     if (weapon.category !== 'melee' && state.currentAmmo <= 0) {
       return { canFire: false, reason: 'out_of_ammo' };
     }
@@ -293,6 +328,8 @@ export class InventoryManager {
     if (state.reserveAmmo <= 0) return false;
 
     this.isReloading = true;
+    this.reloadCommittedThisCycle = false;
+    this.pendingRescopeStage = 0;
     this.reloadDuration = weapon.shellByShellReload ? (weapon.shellInsertTimeSec ?? 0.42) : weapon.reloadTime;
     this.reloadRemaining = this.reloadDuration;
     return true;
@@ -303,24 +340,56 @@ export class InventoryManager {
       this.isReloading = false;
       this.reloadRemaining = 0;
       this.reloadDuration = 0;
+      this.reloadCommittedThisCycle = false;
       if (this.onReloadCancelled) {
         this.onReloadCancelled();
       }
     }
   }
 
-  public update(dt: number): { reloadCompleted: boolean } {
+  public update(dt: number): { reloadCompleted: boolean; reloadCommittedNow: boolean; readyToRescope: boolean } {
     let reloadCompleted = false;
+    let reloadCommittedNow = false;
+    let readyToRescope = false;
 
+    const wasBolting = this.boltCycleRemaining > 0;
     if (this.boltCycleRemaining > 0) {
       this.boltCycleRemaining = Math.max(0, this.boltCycleRemaining - dt);
+      if (wasBolting && this.boltCycleRemaining === 0 && this.pendingRescopeStage > 0) {
+        readyToRescope = true;
+      }
+    }
+
+    if (this.suppressorTransition.active) {
+      const weapon = this.getActiveWeapon();
+      const supRes = stepSuppressorTransition(this.suppressorTransition, dt);
+      if (supRes.justCommitted) {
+        if (supRes.attached) this.detachedSilencers.delete(weapon.id);
+        else this.detachedSilencers.add(weapon.id);
+        this.onSilencerCommitted?.(weapon.id, supRes.attached);
+      }
     }
 
     if (this.isReloading) {
       this.reloadRemaining -= dt;
+      const weapon = this.getActiveWeapon();
+      const state = this.getActiveSlotState();
+      const total = Math.max(0.01, this.reloadDuration);
+      const progress = 1 - Math.max(0, this.reloadRemaining) / total;
+
+      if (!weapon.shellByShellReload && !this.reloadCommittedThisCycle) {
+        const marker = getWeaponReloadCommitMarker(weapon.id);
+        if (progress >= marker) {
+          const needed = weapon.magCapacity - state.currentAmmo;
+          const transfer = Math.min(needed, state.reserveAmmo);
+          state.currentAmmo += transfer;
+          state.reserveAmmo -= transfer;
+          this.reloadCommittedThisCycle = true;
+          reloadCommittedNow = true;
+        }
+      }
+
       if (this.reloadRemaining <= 0) {
-        const weapon = this.getActiveWeapon();
-        const state = this.getActiveSlotState();
         if (weapon.shellByShellReload) {
           if (state.currentAmmo < weapon.magCapacity && state.reserveAmmo > 0) {
             state.currentAmmo += 1;
@@ -334,16 +403,19 @@ export class InventoryManager {
           }
         } else {
           this.isReloading = false;
-          const needed = weapon.magCapacity - state.currentAmmo;
-          const transfer = Math.min(needed, state.reserveAmmo);
-          state.currentAmmo += transfer;
-          state.reserveAmmo -= transfer;
+          if (!this.reloadCommittedThisCycle) {
+            const needed = weapon.magCapacity - state.currentAmmo;
+            const transfer = Math.min(needed, state.reserveAmmo);
+            state.currentAmmo += transfer;
+            state.reserveAmmo -= transfer;
+            this.reloadCommittedThisCycle = true;
+          }
           reloadCompleted = true;
         }
       }
     }
 
-    return { reloadCompleted };
+    return { reloadCompleted, reloadCommittedNow, readyToRescope };
   }
 
   public resetToPistolRound(team: 'Vanguard' | 'Syndicate' = 'Vanguard'): void {

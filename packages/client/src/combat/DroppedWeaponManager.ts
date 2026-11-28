@@ -180,7 +180,8 @@ export class DroppedWeaponManager {
     reserveAmmo: number,
     pos: THREE.Vector3,
     forward: THREE.Vector3,
-    isBomb = false
+    isBomb = false,
+    skipToss = false
   ): DroppedWeaponEntity {
     const assets = getSharedDropAssets();
     const group = new THREE.Group();
@@ -251,8 +252,10 @@ export class DroppedWeaponManager {
       }
     }
 
-    const tossVel = forward.clone().normalize().multiplyScalar(4.5);
-    tossVel.y = 2.4; // Toss upward arc
+    const tossVel = skipToss ? new THREE.Vector3(0, 0, 0) : forward.clone().normalize().multiplyScalar(4.5);
+    if (!skipToss) {
+      tossVel.y = 2.4; // Toss upward arc
+    }
 
     const entity: DroppedWeaponEntity = {
       id: `drop_${this.nextId++}`,
@@ -263,7 +266,7 @@ export class DroppedWeaponManager {
       position: pos.clone(),
       velocity: tossVel,
       mesh: group,
-      isGrounded: false,
+      isGrounded: skipToss,
     };
 
     this.droppedWeapons.push(entity);
@@ -327,6 +330,37 @@ export class DroppedWeaponManager {
           return true;
         }
       }
+    }
+    return false;
+  }
+
+  public getNearbyDroppedWeapons(
+    playerPos: THREE.Vector3,
+    maxDistance = 3.2
+  ): DroppedWeaponEntity[] {
+    const out: DroppedWeaponEntity[] = [];
+    for (const drop of this.droppedWeapons) {
+      if (drop.isBomb) continue;
+      if (drop.position.distanceTo(playerPos) <= maxDistance) {
+        out.push(drop);
+      }
+    }
+    return out;
+  }
+
+  public pickupDroppedById(
+    dropId: string,
+    onLoot: (entity: DroppedWeaponEntity) => boolean
+  ): boolean {
+    for (let i = this.droppedWeapons.length - 1; i >= 0; i--) {
+      const drop = this.droppedWeapons[i];
+      if (drop.id !== dropId) continue;
+      const looted = onLoot(drop);
+      if (looted) {
+        this.removeDrop(i);
+        return true;
+      }
+      return false;
     }
     return false;
   }

@@ -15,6 +15,9 @@ import {
   ECONOMY,
   computeMatchMvp,
   MatchParticipantScore,
+  selectRoundMvp,
+  selectRoundFunFact,
+  type RoundHighlight,
 } from '@garam/shared';
 import {
   settingsStore,
@@ -31,8 +34,16 @@ import {
   BotAISystemCallbacks,
   BotMapConfig,
   DE_DUST2_BOT_MAP_CONFIG,
+  CS_OFFICE_BOT_MAP_CONFIG,
+  DE_NUKE_BOT_MAP_CONFIG,
+  DE_INFERNO_BOT_MAP_CONFIG,
+  FY_SNOW_BOT_MAP_CONFIG,
 } from '../match/BotAISystem.js';
 import { buildDeDust2Map } from '../maps/DeDust2Map.js';
+import { buildCsOfficeMap } from '../maps/CsOfficeMap.js';
+import { buildDeNukeMap } from '../maps/DeNukeMap.js';
+import { buildDeInfernoMap } from '../maps/DeInfernoMap.js';
+import { buildFySnowMap } from '../maps/FySnowMap.js';
 import { ChickenAmbientManager } from '../maps/ChickenAmbientManager.js';
 import { BreakablePropManager } from '../maps/BreakablePropManager.js';
 import { SprayManager, SprayEmblemId } from '../combat/SprayManager.js';
@@ -120,17 +131,39 @@ const _playerFeetScratch = new THREE.Vector3();
 
 const customizerPromises = new WeakMap<GameContext, Promise<CustomizerUI>>();
 
-export function getBotMapConfigForMap(_mapId: ActiveMapId): BotMapConfig {
-  return DE_DUST2_BOT_MAP_CONFIG;
+export function getBotMapConfigForMap(mapId: ActiveMapId): BotMapConfig {
+  switch (mapId) {
+    case 'cs_office':
+      return CS_OFFICE_BOT_MAP_CONFIG;
+    case 'de_nuke':
+      return DE_NUKE_BOT_MAP_CONFIG;
+    case 'de_inferno':
+      return DE_INFERNO_BOT_MAP_CONFIG;
+    case 'fy_snow':
+      return FY_SNOW_BOT_MAP_CONFIG;
+    default:
+      return DE_DUST2_BOT_MAP_CONFIG;
+  }
 }
 
 export function buildArenaMap(
-  _mapId: ActiveMapId,
+  mapId: ActiveMapId,
   worldScene: THREE.Scene,
-  _droppedWeapons: DroppedWeaponManager,
+  droppedWeapons: DroppedWeaponManager,
   onDust2Ready?: () => void
 ): { blocks: MapBlockCollider[]; colliders: AABBCollider[]; bots: BotEntity[] } {
-  return buildDeDust2Map(worldScene, onDust2Ready);
+  switch (mapId) {
+    case 'cs_office':
+      return buildCsOfficeMap(worldScene);
+    case 'de_nuke':
+      return buildDeNukeMap(worldScene);
+    case 'de_inferno':
+      return buildDeInfernoMap(worldScene);
+    case 'fy_snow':
+      return buildFySnowMap(worldScene, droppedWeapons);
+    default:
+      return buildDeDust2Map(worldScene, onDust2Ready);
+  }
 }
 
 const teamChatBoundContexts = new WeakSet<GameContext>();
@@ -460,9 +493,17 @@ export function switchActiveMap(ctx: GameContext, mapId: ActiveMapId): void {
 
   ctx.economy.setSpawnZones(desc.spawnZones);
   ctx.utilityManager.setMapBounds(desc.bounds);
+  ctx.audio.setMapAcoustics(ctx.blocks, ctx.spatialGrid);
+  if (desc.id === 'de_dust2') {
+    void ctx.audio.loadMapAcousticsBinary();
+  }
   ctx.roundManager?.setBombsites(desc.bombsites);
-  ctx.hostageManager?.configure(false, desc.hostageSpawns, desc.rescueZones);
-  ctx.roundManager?.setObjectiveType('bomb');
+  ctx.hostageManager?.configure(
+    desc.objectiveType === 'hostage',
+    desc.hostageSpawns,
+    desc.rescueZones
+  );
+  ctx.roundManager?.setObjectiveType(desc.objectiveType);
   ctx.botAI?.setMapConfig(getBotMapConfigForMap(mapId));
   ctx.networkClient?.setMapColliders(ctx.colliders, ctx.spatialGrid);
 
@@ -577,6 +618,9 @@ export function buildNetworkCallbacks(ctx: GameContext): NetworkClientCallbacks 
       );
     },
     onLocalStateSync: (state) => {
+      if (state.health < ctx.playerManager.playerHealth || state.armor < ctx.economy.armor) {
+        ctx.economy.invalidateEquipmentReceiptsOnDamage();
+      }
       ctx.playerManager.playerHealth = state.health;
       ctx.economy.armor = state.armor;
       if (state.hasHelmet !== undefined) ctx.economy.hasHelmet = state.hasHelmet;
@@ -744,8 +788,9 @@ export function buildWeaponControllerCallbacks(ctx: GameContext): WeaponCombatCa
       ctx.networkClient?.sendSecondaryToggle(weaponId, action);
     },
     onFire: (weapon: WeaponDef, isScoped: boolean, rayDir: THREE.Vector3, isSecondaryMelee: boolean) => {
-      // Alert nearby hostile bots & Dust2 chickens to gunshot acoustic signature
+      // Alert nearby hostile bots & Dust2 chickens to gunshot acoustic signature, and punch dynamic smoke holes
       if (weapon.category !== 'melee') {
+        ctx.utilityManager.punchSmokeHole(ctx.worldCamera.position, rayDir, 60);
         ctx.chickens?.scareNear(ctx.worldCamera.position, 16);
         const isSuppressed =
           (weapon.id === 'vanguard-m4' || weapon.id === 'usp-s') &&
@@ -776,12 +821,15 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
   return {
     onPhaseChanged: (phase: RoundPhase, round: number) => {
       if (phase === 'FREEZE_TIME') {
+        ctx.audio.playMusicCue?.(null);
         ctx.combatReport.resetRound();
         ctx.spectator.stop();
         if (ctx.roundManager) {
           ctx.botAI?.startNewRound(round, ctx.bots, ctx.roundManager.ctLossStreak, ctx.roundManager.tLossStreak);
         }
         ctx.hud.showCenterBanner(`ROUND ${round}`, 'FREEZE TIME — REQUISITION WEAPONS [B]', 3000);
+      } else if (phase === 'BOMB_ARMED') {
+        ctx.audio.playMusicCue?.('bomb');
       } else if (phase === 'ROUND_LIVE') {
         const objType = ctx.roundManager?.objectiveType ?? 'bomb';
         const objective =
@@ -806,21 +854,43 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
       const localTeam = settingsStore.settings.faction;
       const didWin = winner === localTeam;
 
-      // Determine winning-team MVP callsign by top kills
-      let mvpName = settingsStore.settings.callsign || 'Operator';
-      let bestKills = didWin ? ctx.playerManager.kills : -1;
-      for (const b of ctx.bots) {
-        if (b.team === winner && b.kills > bestKills) {
-          bestKills = b.kills;
-          mvpName = b.name;
-        }
-      }
-      if (!didWin && bestKills < 0) {
-        const fallbackBot = ctx.bots.find((b) => b.team === winner);
-        if (fallbackBot) mvpName = fallbackBot.name;
-      }
+      const highlights: RoundHighlight[] = [
+        {
+          id: 'local',
+          name: settingsStore.settings.callsign || 'Operator',
+          team: localTeam,
+          kills: ctx.playerManager.kills,
+          headshots: 0,
+          knives: 0,
+          grenades: 0,
+        },
+        ...ctx.bots.map((b) => ({
+          id: b.id,
+          name: b.name,
+          team: b.team,
+          kills: b.kills,
+          headshots: 0,
+          knives: 0,
+          grenades: 0,
+        })),
+      ];
+      const winningDeaths = ctx.bots.filter((b) => b.team === winner && b.isDead).length +
+        (localTeam === winner && ctx.playerManager.playerHealth <= 0 ? 1 : 0);
+      const factInput = {
+        winner,
+        reason,
+        durationSec: Math.max(1, ECONOMY.roundLiveSec - (ctx.roundManager?.phaseTimer ?? 0)),
+        enemyCount: highlights.filter((p) => p.team !== winner).length,
+        winningDeaths,
+        players: highlights,
+      };
+      const mvpAward = selectRoundMvp(factInput);
+      const funFact = selectRoundFunFact(factInput);
+      const mvpName = mvpAward?.name ?? (settingsStore.settings.callsign || 'Operator');
 
-      ctx.hud.showRoundWinRibbon(winner, reason, mvpName, 4500);
+      ctx.hud.recordRoundOutcome(winner, reason, ctx.roundManager?.matchSim.maxRounds ?? 24);
+      ctx.hud.showRoundWinRibbon(winner, reason, mvpName, 4500, funFact, mvpAward?.reason);
+      ctx.audio.playMusicCue?.(didWin ? 'win' : 'lose');
       ctx.combatReport.show();
 
       const lossStreak =
@@ -879,6 +949,13 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
       ctx.effects.clearAll();
       ctx.radar.clearSpotted();
       ctx.playerManager.reset(ctx.spawnPos, initialYaw);
+      if (ctx.roundManager?.matchSim.rules.freeArmorAndHelmet) {
+        ctx.economy.armor = 100;
+        ctx.economy.hasHelmet = true;
+      }
+      if (ctx.roundManager?.matchSim.rules.freeDefuseKit && faction === 'Vanguard') {
+        ctx.economy.hasDefuseKit = true;
+      }
       if (ctx.inputManager) {
         ctx.inputManager.input.yaw = initialYaw;
         ctx.inputManager.input.pitch = 0;
@@ -895,6 +972,10 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
       ctx.viewmodel.resetMotionState();
       ctx.hud.resetRoundKills();
       ctx.hud.setFactionTheme(faction);
+      ctx.hud.setHudHue?.(settingsStore.settings.hudHue);
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined' && window.location?.protocol !== 'file:') {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
 
       ctx.playerManager.respawnAllBots(ctx.bots);
       for (let s = 1; s <= 3; s++) {
@@ -920,6 +1001,18 @@ export function buildCustomizerCallbacks(ctx: GameContext): CustomizerCallbacks 
         (el as HTMLElement).style.background = cfg.color;
       });
     },
+    onViewmodelChanged: () => {
+      if (typeof window !== 'undefined') {
+        ctx.sceneManager?.updateViewmodelProjection(window.innerWidth, window.innerHeight);
+      }
+    },
+    onAudioHudChanged: (opts) => {
+      ctx.audio.setMasterVolume(opts.masterVolume);
+      ctx.audio.setEffectsVolume(opts.effectsVolume);
+      ctx.audio.setMusicVolume(opts.musicVolume);
+      ctx.hud.setHudHue(opts.hudHue);
+    },
+    getRendererContext: () => ctx.renderer?.getContext() ?? null,
     onGrantCash: () => {
       ctx.economy.devPracticeMoney();
       ctx.hud.addRadioMessage('Practice Mode: $16,000 Cash + Infinite Utility Granted');
@@ -932,6 +1025,15 @@ export function buildCustomizerCallbacks(ctx: GameContext): CustomizerCallbacks 
     onKnifeChanged: (knifeId: string) => {
       void ctx.viewmodel.setKnifeModel(knifeId);
       ctx.hud.addRadioMessage(`Armory: Equipped ${knifeId.replace(/_/g, ' ').toUpperCase()}`);
+    },
+    getActiveWeaponId: () => ctx.inventory.getActiveWeapon().id,
+    onSkinChanged: (weaponId, selection) => {
+      void ctx.viewmodel.setWeaponSkin?.(weaponId, selection);
+      ctx.hud.addRadioMessage(
+        selection?.id
+          ? `Armory Finish Applied: ${selection.id} (${selection.wear.toFixed(2)})`
+          : `Restored Factory Finish on ${weaponId.toUpperCase()}`
+      );
     },
     onAgentChanged: (faction: 'Vanguard' | 'Syndicate', agentId: string) => {
       ctx.sceneManager?.buyPreview.setAgentModel(faction, agentId);
@@ -1137,6 +1239,14 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
       ctx.networkClient?.sendRebuy();
     },
     onToggleRadioMenu: () => ctx.radioComms?.toggleMenu(),
+    onToggleRadarOverview: () => {
+      const ov = ctx.radar.toggleOverview();
+      ctx.hud.addRadioMessage(ov ? 'Radar: Tactical Overview' : 'Radar: Player Follow');
+    },
+    onCycleRadarZoom: () => {
+      const z = ctx.radar.cycleZoom();
+      ctx.hud.addRadioMessage(`Radar Zoom: ${z.toFixed(2)}x`);
+    },
     onRadioCommand: (num: number) => {
       _playerFeetScratch.set(ctx.player.state.x, ctx.player.state.y, ctx.player.state.z);
       const desc = getMapDescriptor(settingsStore.settings.mapId);
@@ -1257,6 +1367,22 @@ export function buildBuyMenuCallbacks(ctx: GameContext): BuyMenuUICallbacks {
       ctx.droppedWeapons.dropWeapon(def.id, def.magCapacity, def.reserveAmmo, _dropOrigin, _dropDir);
       return true;
     },
+    onItemHover: (itemId: string | null) => {
+      ctx.sceneManager?.buyPreview.setHoveredBuyItem(itemId);
+    },
+    getNearbyDroppedWeapons: () => {
+      const feet = _playerFeetScratch.set(ctx.player.state.x, ctx.player.state.y, ctx.player.state.z);
+      return ctx.droppedWeapons.getNearbyDroppedWeapons(feet, 3.2).map((d) => ({
+        id: d.id,
+        weaponId: d.weaponId,
+        name: WEAPONS[d.weaponId]?.name ?? d.weaponId.toUpperCase(),
+      }));
+    },
+    onPickupNearbyWeapon: (dropId: string) => {
+      return ctx.droppedWeapons.pickupDroppedById(dropId, (entity) =>
+        ctx.playerManager.equipDroppedWeapon(entity)
+      );
+    },
   };
 }
 
@@ -1313,6 +1439,11 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
         if (wsUrl === 'ws://localhost:2567' && host !== 'localhost' && host !== '127.0.0.1') {
           wsUrl = defaultWs;
         }
+        const pinInput = document.getElementById('lobby-pin-input') as HTMLInputElement | null;
+        const roomPin = pinInput?.value?.trim();
+        if (roomPin && !wsUrl.includes('room=')) {
+          wsUrl += (wsUrl.includes('?') ? '&' : '?') + `room=${encodeURIComponent(roomPin)}`;
+        }
         const callsign = nameInput?.value?.trim() || settingsStore.settings.callsign || 'Eldar Garamov';
         ctx.networkClient.connect(
           wsUrl,
@@ -1345,6 +1476,10 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
     onFactionChanged: (faction: PlayerFaction) => {
       ctx.viewmodel.setFaction(faction);
       ctx.hud.setFactionTheme(faction);
+      ctx.hud.setHudHue?.(settingsStore.settings.hudHue);
+      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined' && window.location?.protocol !== 'file:') {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
       ctx.buyMenuUI?.refreshCurrentState();
       syncTeamChatTheme(faction);
       ctx.hud.clearTeamChat();
@@ -1450,7 +1585,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     ctx.hud.updateReloadProgress(true, progress);
   }
 
-  wc.update(frameDelta, hozSpeed, inputMgr.input.crouch);
+  wc.update(frameDelta, hozSpeed, inputMgr.input.crouch, ctx.player.state.isGrounded);
   ctx.effects.update(frameDelta);
   ctx.chickens?.update(frameDelta);
   ctx.droppedWeapons.update(frameDelta, ctx.colliders, playerFeet, (dropped) => {
@@ -1514,6 +1649,8 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     );
   }
 
+  const isLocalFlashed =
+    typeof performance !== 'undefined' && performance.now() < ctx.hud.isFlashedUntilMs;
   ctx.radar.update(
     playerFeet,
     inputMgr.input.yaw,
@@ -1522,7 +1659,8 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     smokeOccluders,
     rm.bombPosition,
     rm.isBombPlanted,
-    ctx.spatialGrid
+    ctx.spatialGrid,
+    isLocalFlashed
   );
 
   if (ctx.spectator.isSpectating) {

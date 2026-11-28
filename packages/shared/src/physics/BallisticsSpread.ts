@@ -16,6 +16,58 @@ export function mulberry32(seed: number): () => number {
 }
 
 /**
+ * Retained per-owned-weapon accuracy state (ported from 3kh0/cs2go WeaponAccuracy).
+ * Stores firing/landing inaccuracy penalty across holster/quick-switch so recovery is
+ * never erased prematurely while preserving 0.0 spread once fully recovered and stationary.
+ */
+export interface WeaponAccuracyState {
+  penalty: number;
+}
+
+export function createWeaponAccuracyState(): WeaponAccuracyState {
+  return { penalty: 0 };
+}
+
+export function advanceWeaponAccuracyState(
+  state: WeaponAccuracyState,
+  weapon: WeaponDef,
+  dt: number,
+  isGrounded: boolean,
+  isCrouching: boolean
+): void {
+  if (!(dt > 0) || state.penalty <= 0) return;
+  const baseRecovery = isCrouching
+    ? weapon.recoveryTimeCrouch || 0.28
+    : weapon.recoveryTimeStand || 0.35;
+  const recoverySec = isGrounded ? baseRecovery : baseRecovery * 4;
+  if (recoverySec <= 0) {
+    state.penalty = 0;
+    return;
+  }
+  state.penalty *= Math.exp((-Math.LN10 * dt) / recoverySec);
+  if (state.penalty < 1e-6) state.penalty = 0;
+}
+
+export function applyFiringAccuracyPenalty(
+  state: WeaponAccuracyState,
+  weapon: WeaponDef,
+  isCrouching: boolean
+): void {
+  const scale = isCrouching ? weapon.crouchSpreadMultiplier : 1.0;
+  state.penalty = Math.min(0.25, state.penalty + weapon.inaccuracyFire * scale * 0.65);
+}
+
+export function applyLandingAccuracyPenalty(
+  state: WeaponAccuracyState,
+  weapon: WeaponDef,
+  downwardSpeedMps: number
+): void {
+  if (downwardSpeedMps <= 1.5) return;
+  const landing = Math.min(0.18, ((downwardSpeedMps - 1.5) / 8.0) * weapon.inaccuracyJump * 0.45);
+  state.penalty = Math.min(0.25, state.penalty + landing);
+}
+
+/**
  * Computes exact angular spread radius (in radians) matching CS2 counter-strafing rules.
  * Stationary grounded rifles & scoped snipers have 0.0 first-shot inaccuracy.
  */
@@ -25,9 +77,10 @@ export function computeWeaponSpread(
   isGrounded: boolean,
   isCrouching: boolean,
   isScoped: boolean,
-  consecutiveShots: number
+  consecutiveShots: number,
+  retainedPenalty = 0
 ): number {
-  let spread = weapon.baseSpread;
+  let spread = weapon.baseSpread + Math.max(0, retainedPenalty);
 
   // Unscoped sniper hipfire penalty
   if (weapon.category === 'sniper' && !isScoped) {

@@ -1,4 +1,5 @@
 import { PlayerInput } from '@garam/shared';
+import { settingsStore } from './SettingsStore.js';
 
 export type GameUIState =
   | 'PLAYING'
@@ -30,6 +31,8 @@ export interface InputCallbacks {
   onAutoBuy?: () => void; // F1 key
   onRebuy?: () => void; // F4 key
   onToggleRadioMenu?: () => void; // H key
+  onToggleRadarOverview?: () => void; // M key (radar overview)
+  onCycleRadarZoom?: () => void; // Radar zoom step
   onRadioCommand?: (num: number) => void; // Digit 0-9 when radio menu is open
   onSprayLogo?: () => void; // T key
   onToggleNightVision?: () => void; // N key
@@ -85,6 +88,11 @@ export class InputManager {
     this.bindEvents();
   }
 
+  public matchesBinding(code: string, action: string, fallback: string): boolean {
+    const bound = settingsStore.settings.keyBindings?.[action] || fallback;
+    return code === bound;
+  }
+
   public resetMovementInputs(): void {
     this.input.forward = false;
     this.input.backward = false;
@@ -98,6 +106,10 @@ export class InputManager {
   }
 
   public update(dt: number, isGrounded: boolean): void {
+    if (settingsStore.settings.autoBunnyhop && this.spaceKeyHeld && isGrounded) {
+      this.input.jump = true;
+      return;
+    }
     if (this.jumpBufferRemaining > 0) {
       this.jumpBufferRemaining -= dt;
       if (isGrounded) {
@@ -222,6 +234,13 @@ export class InputManager {
         return;
       }
 
+      // Radar Overview Toggle (M Key or bound radarOverview)
+      if (this.matchesBinding(e.code, 'radarOverview', 'KeyM') && this.uiState === 'PLAYING') {
+        if (e.repeat) return;
+        this.callbacks.onToggleRadarOverview?.();
+        return;
+      }
+
       // If Radio Menu is open, Digit 0-9 issue tactical radio commands
       if (this.callbacks.isRadioMenuOpen?.()) {
         if ((e.code.startsWith('Digit') || e.code.startsWith('Numpad')) && !e.repeat) {
@@ -233,8 +252,8 @@ export class InputManager {
         }
       }
 
-      // Buy Menu (B Key) — prevent modal stacking behind Lobby/Pause blocker
-      if (e.code === 'KeyB') {
+      // Buy Menu (B Key or bound buy) — prevent modal stacking behind Lobby/Pause blocker
+      if (this.matchesBinding(e.code, 'buy', 'KeyB')) {
         if (e.repeat) return;
         const blockerEl = typeof document !== 'undefined' ? document.getElementById('blocker') : null;
         const blockerVisible =
@@ -295,15 +314,15 @@ export class InputManager {
         }
       }
 
-      // Scoreboard (TAB)
-      if (e.code === 'Tab') {
+      // Scoreboard (TAB or bound scoreboard)
+      if (this.matchesBinding(e.code, 'scoreboard', 'Tab')) {
         e.preventDefault();
         const sb = document.getElementById('scoreboard-modal');
         if (sb) sb.style.display = 'block';
         return;
       }
 
-      if (e.code === 'KeyE') {
+      if (this.matchesBinding(e.code, 'interact', 'KeyE')) {
         if (!e.repeat) {
           this.isInteracting = true;
           this.callbacks.onInteractDown();
@@ -312,7 +331,7 @@ export class InputManager {
       }
 
       // Space key: cycle spectator mode if spectating, otherwise 100ms Jump Buffer
-      if (e.code === 'Space') {
+      if (this.matchesBinding(e.code, 'jump', 'Space')) {
         if (!e.repeat) {
           if (this.callbacks.isSpectating?.()) {
             this.callbacks.onCycleSpectatorMode?.();
@@ -328,29 +347,29 @@ export class InputManager {
       const code = e.code;
       const key = e.key ? e.key.toLowerCase() : '';
 
-      // Directional Movement: W/A/S/D + Arrows + International & Cyrillic Layout mapping
-      if (code === 'KeyW' || key === 'w' || key === 'ц' || code === 'ArrowUp') {
+      // Directional Movement: Rebindable W/A/S/D + Arrows + International & Cyrillic Layout mapping
+      if (this.matchesBinding(code, 'forward', 'KeyW') || key === 'w' || key === 'ц' || code === 'ArrowUp') {
         this.input.forward = true;
         return;
       }
-      if (code === 'KeyS' || key === 's' || key === 'ы' || code === 'ArrowDown') {
+      if (this.matchesBinding(code, 'backward', 'KeyS') || key === 's' || key === 'ы' || code === 'ArrowDown') {
         this.input.backward = true;
         return;
       }
-      if (code === 'KeyA' || key === 'a' || key === 'ф' || code === 'ArrowLeft') {
+      if (this.matchesBinding(code, 'left', 'KeyA') || key === 'a' || key === 'ф' || code === 'ArrowLeft') {
         this.input.left = true;
         return;
       }
-      if (code === 'KeyD' || key === 'd' || key === 'в' || code === 'ArrowRight') {
+      if (this.matchesBinding(code, 'right', 'KeyD') || key === 'd' || key === 'в' || code === 'ArrowRight') {
         this.input.right = true;
         return;
       }
 
-      if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+      if (this.matchesBinding(e.code, 'crouch', 'ControlLeft') || e.code === 'ControlRight') {
         this.input.crouch = true;
         return;
       }
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      if (this.matchesBinding(e.code, 'walk', 'ShiftLeft') || e.code === 'ShiftRight') {
         this.input.walk = true;
         return;
       }
@@ -358,11 +377,24 @@ export class InputManager {
       // Suppress auto-repeat on discrete weapon/utility actions
       if (e.repeat) return;
 
+      if (this.matchesBinding(e.code, 'reload', 'KeyR')) {
+        this.callbacks.onReload();
+        return;
+      }
+      if (this.matchesBinding(e.code, 'quickSwitch', 'KeyQ')) {
+        this.callbacks.onQuickSwitch();
+        return;
+      }
+      if (this.matchesBinding(e.code, 'inspect', 'KeyF')) {
+        this.callbacks.onInspectWeapon?.();
+        return;
+      }
+      if (this.matchesBinding(e.code, 'drop', 'KeyG')) {
+        this.callbacks.onDropWeapon?.();
+        return;
+      }
+
       switch (e.code) {
-        case 'KeyR': this.callbacks.onReload(); break;
-        case 'KeyQ': this.callbacks.onQuickSwitch(); break;
-        case 'KeyF': this.callbacks.onInspectWeapon?.(); break;
-        case 'KeyG': this.callbacks.onDropWeapon?.(); break;
         case 'KeyT': this.callbacks.onSprayLogo?.(); break;
         case 'KeyN': this.callbacks.onToggleNightVision?.(); break;
         case 'Comma': this.callbacks.onBuyAmmo?.('primary'); break;
@@ -392,19 +424,19 @@ export class InputManager {
     });
 
     window.addEventListener('keyup', (e) => {
-      if (e.code === 'Tab') {
+      if (this.matchesBinding(e.code, 'scoreboard', 'Tab')) {
         const sb = document.getElementById('scoreboard-modal');
         if (sb) sb.style.display = 'none';
         return;
       }
 
-      if (e.code === 'KeyE') {
+      if (this.matchesBinding(e.code, 'interact', 'KeyE')) {
         this.isInteracting = false;
         this.callbacks.onInteractUp();
         return;
       }
 
-      if (e.code === 'Space') {
+      if (this.matchesBinding(e.code, 'jump', 'Space')) {
         this.spaceKeyHeld = false;
         if (this.jumpBufferRemaining <= 0) {
           this.input.jump = false;
@@ -416,32 +448,30 @@ export class InputManager {
       const key = e.key ? e.key.toLowerCase() : '';
 
       // Directional Movement Release
-      if (code === 'KeyW' || key === 'w' || key === 'ц' || code === 'ArrowUp') {
+      if (this.matchesBinding(code, 'forward', 'KeyW') || key === 'w' || key === 'ц' || code === 'ArrowUp') {
         this.input.forward = false;
         return;
       }
-      if (code === 'KeyS' || key === 's' || key === 'ы' || code === 'ArrowDown') {
+      if (this.matchesBinding(code, 'backward', 'KeyS') || key === 's' || key === 'ы' || code === 'ArrowDown') {
         this.input.backward = false;
         return;
       }
-      if (code === 'KeyA' || key === 'a' || key === 'ф' || code === 'ArrowLeft') {
+      if (this.matchesBinding(code, 'left', 'KeyA') || key === 'a' || key === 'ф' || code === 'ArrowLeft') {
         this.input.left = false;
         return;
       }
-      if (code === 'KeyD' || key === 'd' || key === 'в' || code === 'ArrowRight') {
+      if (this.matchesBinding(code, 'right', 'KeyD') || key === 'd' || key === 'в' || code === 'ArrowRight') {
         this.input.right = false;
         return;
       }
 
-      switch (e.code) {
-        case 'ControlLeft':
-        case 'ControlRight':
-          this.input.crouch = false;
-          break;
-        case 'ShiftLeft':
-        case 'ShiftRight':
-          this.input.walk = false;
-          break;
+      if (this.matchesBinding(e.code, 'crouch', 'ControlLeft') || e.code === 'ControlRight') {
+        this.input.crouch = false;
+        return;
+      }
+      if (this.matchesBinding(e.code, 'walk', 'ShiftLeft') || e.code === 'ShiftRight') {
+        this.input.walk = false;
+        return;
       }
     });
 

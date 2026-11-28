@@ -90,13 +90,43 @@ const roomRegistry = new RoomRegistry();
 const gameRoom = roomRegistry.getOrCreate('GRM-CITADEL').room;
 
 const server = http.createServer((req, res) => {
-  if (req.url === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+  const origin = req.headers.origin;
+  const corsOrigin = origin && isOriginAllowed(origin) ? origin : '*';
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': corsOrigin,
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    });
+    res.end();
+    return;
+  }
+
+  const reqPath = (req.url || '/').split('?')[0];
+  if (reqPath === '/health' || reqPath === '/healthz') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': corsOrigin,
+    });
     res.end(
       JSON.stringify({
         status: 'ok',
         activeClients: wss.clients.size,
         activeRooms: roomRegistry.getRoomCount(),
+      })
+    );
+    return;
+  }
+  if (reqPath === '/lobbies' && req.method === 'GET') {
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': corsOrigin,
+    });
+    res.end(
+      JSON.stringify({
+        version: 17,
+        lobbies: roomRegistry.listPublicLobbies(),
       })
     );
     return;

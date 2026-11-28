@@ -1,6 +1,72 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+
+export function isGzipBuffer(buf: ArrayBuffer | Uint8Array): boolean {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  return bytes.byteLength >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+}
+
+export async function decompressGzipBuffer(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  if (!isGzipBuffer(buf)) return buf;
+  if (typeof DecompressionStream === 'function') {
+    const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).arrayBuffer();
+  }
+  return buf;
+}
+
+export async function fetchGzipped(url: string, init?: RequestInit): Promise<ArrayBuffer> {
+  const res = await fetch(url, init);
+  if (!res.ok) throw new Error(`[AssetManager] ${url} failed (${res.status})`);
+  const buf = await res.arrayBuffer();
+  return decompressGzipBuffer(buf);
+}
+
+/** Cooperative frame-slice yield to keep lobby/HUD responsive during heavy background loads. */
+export function yieldLoadingWork(): Promise<void> {
+  if (typeof requestAnimationFrame === 'function') {
+    return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  return Promise.resolve();
+}
+
+export function createLoadQueue(getConcurrency: () => number) {
+  let active = 0;
+  const pending: Array<{ priority: number; run: () => void }> = [];
+
+  const pump = () => {
+    const limit = Math.max(1, getConcurrency());
+    while (active < limit && pending.length > 0) {
+      let bestIdx = 0;
+      for (let i = 1; i < pending.length; i++) {
+        if (pending[i].priority > pending[bestIdx].priority) bestIdx = i;
+      }
+      const [next] = pending.splice(bestIdx, 1);
+      active++;
+      next.run();
+    }
+  };
+
+  return <T>(task: () => Promise<T>, priority = 0): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      pending.push({
+        priority,
+        run: () => {
+          Promise.resolve()
+            .then(task)
+            .then(resolve, reject)
+            .finally(() => {
+              active--;
+              pump();
+            });
+        },
+      });
+      pump();
+    });
+}
 
 export interface ModelNormalizationOptions {
   targetLength?: number;              // Target dimension on longest axis (for weapons/props)
@@ -38,9 +104,30 @@ export class AssetManager {
   private progressListeners: Set<(pct: number, label: string) => void> = new Set();
   private currentProgressPct = 100;
   private currentProgressLabel = '3D ARENA & VIEWMODELS READY';
+  private ktx2Loader: KTX2Loader | null = null;
+  private fetchQueue = createLoadQueue(() => 6);
+  private parseQueue = createLoadQueue(() => 2);
 
   private constructor() {
     this.loader = new GLTFLoader();
+    try {
+      this.loader.setMeshoptDecoder(MeshoptDecoder);
+    } catch {
+      // Safe fallback in SSR/Vitest environments
+    }
+  }
+
+  public enableTextureTranscoding(renderer: THREE.WebGLRenderer): void {
+    if (this.ktx2Loader || typeof window === 'undefined' || typeof Worker === 'undefined') return;
+    try {
+      const ktx2 = new KTX2Loader();
+      ktx2.setWorkerLimit(2);
+      ktx2.detectSupport(renderer);
+      this.loader.setKTX2Loader(ktx2);
+      this.ktx2Loader = ktx2;
+    } catch {
+      // Safe fallback when WebGL context or worker API is mocked
+    }
   }
 
   public static getInstance(): AssetManager {
@@ -249,47 +336,71 @@ export class AssetManager {
     }
   }
 
-  private async getOrLoadTemplate(path: string): Promise<CachedAssetEntry | null> {
+  private async getOrLoadTemplate(path: string, priority = 0): Promise<CachedAssetEntry | null> {
     const cached = this.cache.get(path);
     if (cached) return cached;
 
     const existingPromise = this.inflight.get(path);
     if (existingPromise) return existingPromise;
 
-    const loadPromise = new Promise<CachedAssetEntry | null>((resolve) => {
-      this.loader.load(
-        path,
-        (gltf) => {
-          const root = gltf.scene;
-          const animations = gltf.animations || [];
+    const handleGltfParsed = (gltf: GLTF): CachedAssetEntry => {
+      const root = gltf.scene;
+      const animations = gltf.animations || [];
 
-          root.traverse((child) => {
-            if ((child as THREE.Mesh).isMesh) {
-              const mesh = child as THREE.Mesh;
-              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-              for (const mat of mats) {
-                if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
-                  const std = mat as THREE.MeshStandardMaterial;
-                  this.applyTextureAnisotropy(std);
-                  std.envMapIntensity = 1.6;
-                }
-              }
+      root.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const mesh = child as THREE.Mesh;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          for (const mat of mats) {
+            if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+              const std = mat as THREE.MeshStandardMaterial;
+              this.applyTextureAnisotropy(std);
+              std.envMapIntensity = 1.6;
             }
-          });
-
-          const entry: CachedAssetEntry = { scene: root, animations };
-          this.cache.set(path, entry);
-          this.inflight.delete(path);
-          resolve(entry);
-        },
-        undefined,
-        () => {
-          this.failedPaths.add(path);
-          this.inflight.delete(path);
-          resolve(null);
+          }
         }
-      );
-    });
+      });
+
+      const entry: CachedAssetEntry = { scene: root, animations };
+      this.cache.set(path, entry);
+      this.inflight.delete(path);
+      return entry;
+    };
+
+    const loadPromise = this.fetchQueue(async (): Promise<CachedAssetEntry | null> => {
+      try {
+        if (path.endsWith('.glb.gz') || path.endsWith('.gltf.gz')) {
+          const buf = await fetchGzipped(path, priority > 0 ? ({ priority: 'high' } as RequestInit) : undefined);
+          return await this.parseQueue(async () => {
+            await yieldLoadingWork();
+            const base = path.slice(0, path.lastIndexOf('/') + 1);
+            const gltf = await this.loader.parseAsync(buf, base);
+            return handleGltfParsed(gltf);
+          }, priority);
+        }
+
+        return await this.parseQueue(
+          () =>
+            new Promise<CachedAssetEntry | null>((resolve) => {
+              this.loader.load(
+                path,
+                (gltf) => resolve(handleGltfParsed(gltf)),
+                undefined,
+                () => {
+                  this.failedPaths.add(path);
+                  this.inflight.delete(path);
+                  resolve(null);
+                }
+              );
+            }),
+          priority
+        );
+      } catch {
+        this.failedPaths.add(path);
+        this.inflight.delete(path);
+        return null;
+      }
+    }, priority);
 
     this.inflight.set(path, loadPromise);
     return loadPromise;

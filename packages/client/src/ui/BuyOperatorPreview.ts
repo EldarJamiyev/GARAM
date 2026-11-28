@@ -262,6 +262,17 @@ export class BuyOperatorPreview {
     }
   }
 
+  public setHoveredBuyItem(itemId: string | null): void {
+    if (!itemId) return;
+    if (resolveWorldWeaponSpec(itemId)) {
+      const rig = this.rigs[this.currentFaction];
+      if (rig && this.currentWeaponByFaction[this.currentFaction] !== itemId) {
+        this.currentWeaponByFaction[this.currentFaction] = itemId;
+        void rig.setWeapon(itemId);
+      }
+    }
+  }
+
   public getLobbyWeaponId(): string | null {
     return this.lobbyWeaponOverride;
   }

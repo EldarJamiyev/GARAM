@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import {
-  MapBlockCollider,
   BOMBSITES,
   CS_OFFICE_BOUNDS,
+  MapBlockCollider,
   MapBounds,
+  RadarContacts,
   SmokeOccluder,
   SpatialGrid,
   hasLineOfSight,
@@ -39,6 +40,39 @@ export class RadarRenderer {
   private bakedFloorCanvas: HTMLCanvasElement | null = null;
   private hideVoxelOverlayWhenBaked = false;
   private bombsites: RadarBombsitesConfig = BOMBSITES;
+  public overviewMode = false;
+  private contacts = new RadarContacts({ enemySeconds: 3, deathSeconds: 5, fadeSeconds: 1, altitudeMeters: 2 });
+  private lastContactSampleMs = -Infinity;
+  private nukeUpperImg: HTMLImageElement | null = null;
+  private nukeLowerImg: HTMLImageElement | null = null;
+
+  public toggleOverview(): boolean {
+    this.overviewMode = !this.overviewMode;
+    return this.overviewMode;
+  }
+
+  public setOverviewMode(enabled: boolean): void {
+    this.overviewMode = enabled;
+  }
+
+  public cycleZoom(): number {
+    const levels = [0.55, 0.70, 0.95];
+    const current = settingsStore.settings.radarZoom ?? 0.7;
+    const idx = levels.findIndex((v) => Math.abs(v - current) < 0.05);
+    const next = levels[(idx + 1) % levels.length];
+    settingsStore.update('radarZoom', next);
+    return next;
+  }
+
+  private ensureNukeRadarImages(): void {
+    if (typeof Image === 'undefined' || this.nukeUpperImg) return;
+    const upper = new Image();
+    upper.src = '/maps/cs2go/nuke-radar.png';
+    const lower = new Image();
+    lower.src = '/maps/cs2go/nuke-lower-radar.png';
+    this.nukeUpperImg = upper;
+    this.nukeLowerImg = lower;
+  }
   private bakeBounds = {
     minX: CS_OFFICE_BOUNDS.minX - 2,
     maxX: CS_OFFICE_BOUNDS.maxX + 2,
@@ -174,14 +208,62 @@ export class RadarRenderer {
     smokeOccluders: SmokeOccluder[],
     bombPos: THREE.Vector3 | null,
     isBombPlanted: boolean,
-    spatialGrid?: SpatialGrid
+    spatialGrid?: SpatialGrid,
+    isObserverFlashed = false
   ): void {
     const ctx = this.ctx;
     const half = this.size / 2;
-    const now = performance.now();
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const playerX = playerPos.x;
     const playerZ = playerPos.z;
     const playerTeam = settingsStore.settings.faction;
+
+    // 16Hz RadarContacts sample & occlusion policy (ported from cs2go game-radar.ts)
+    if (now - this.lastContactSampleMs >= 1000 / 16 || now < this.lastContactSampleMs) {
+      this.lastContactSampleMs = now;
+      const eyeA = { x: playerPos.x, y: playerPos.y + 1.65, z: playerPos.z };
+      const sightings: { id: string; position: { x: number; y: number; z: number }; yaw: number; at: number }[] = [];
+      const deaths: { id: string; position: { x: number; y: number; z: number } }[] = [];
+      for (const b of bots) {
+        if (b.team === playerTeam) continue;
+        if (b.isDead) {
+          deaths.push({ id: b.id, position: { x: b.mesh.position.x, y: b.mesh.position.y, z: b.mesh.position.z } });
+          continue;
+        }
+        if (isObserverFlashed) continue;
+        const eyeB = { x: b.mesh.position.x, y: b.mesh.position.y + 1.45, z: b.mesh.position.z };
+        if (hasLineOfSight(eyeA, eyeB, blocks, smokeOccluders, spatialGrid)) {
+          this.markEnemySpotted(b.id, b.mesh.position.x, b.mesh.position.z);
+          sightings.push({
+            id: b.id,
+            position: { x: b.mesh.position.x, y: b.mesh.position.y, z: b.mesh.position.z },
+            yaw: b.mesh.rotation.y,
+            at: now / 1000,
+          });
+        }
+      }
+      this.contacts.update({
+        now: now / 1000,
+        round: settingsStore.settings.mapId,
+        observer: { id: 'player', team: playerTeam, position: eyeA, yaw: playerYaw, alive: true },
+        players: bots.map((b) => ({
+          id: b.id,
+          team: b.team,
+          alive: !b.isDead,
+          position: { x: b.mesh.position.x, y: b.mesh.position.y, z: b.mesh.position.z },
+          yaw: b.mesh.rotation.y,
+        })),
+        sightings,
+        deaths,
+        bomb: bombPos
+          ? {
+              state: isBombPlanted ? 'planted' : 'dropped',
+              position: { x: bombPos.x, y: bombPos.y, z: bombPos.z },
+            }
+          : undefined,
+        mode: 'team',
+      });
+    }
 
     ctx.clearRect(0, 0, this.size, this.size);
 
@@ -194,19 +276,45 @@ export class RadarRenderer {
     ctx.fillStyle = 'rgba(10, 15, 24, 0.94)';
     ctx.fillRect(0, 0, this.size, this.size);
 
-    // Rotate map relative to player facing direction (player always looks UP)
+    // Rotate map relative to player facing direction unless overview/north-locked mode is enabled
     ctx.save();
     ctx.translate(half, half);
-    const radarRot = computeRadarRotationRad(playerYaw);
+    const shouldRotate = !this.overviewMode && (settingsStore.settings.radarRotate ?? true);
+    const radarRot = shouldRotate ? computeRadarRotationRad(playerYaw) : 0;
     ctx.rotate(radarRot);
 
-    const s = this.mapScale;
+    const spanX = Math.max(20, this.bakeBounds.maxX - this.bakeBounds.minX);
+    const spanZ = Math.max(20, this.bakeBounds.maxZ - this.bakeBounds.minZ);
+    const overviewScale = Math.min((this.size * 0.86) / spanX, (this.size * 0.86) / spanZ);
+    const zoomMult = (settingsStore.settings.radarZoom ?? 0.7) / 0.7;
+    const s = this.overviewMode ? overviewScale : this.mapScale * zoomMult;
+    const focusX = this.overviewMode ? (this.bakeBounds.minX + this.bakeBounds.maxX) * 0.5 : playerX;
+    const focusZ = this.overviewMode ? (this.bakeBounds.minZ + this.bakeBounds.maxZ) * 0.5 : playerZ;
+
+    // Elevation-aware Nuke multi-floor overlay or baked top-down floorplan
+    if (settingsStore.settings.mapId === 'de_nuke') {
+      this.ensureNukeRadarImages();
+      const activeNukeImg = playerPos.y < -1.5 ? this.nukeLowerImg : this.nukeUpperImg;
+      if (activeNukeImg && activeNukeImg.complete && activeNukeImg.naturalWidth > 0) {
+        const { minX, maxX, minZ, maxZ } = this.bakeBounds;
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+        ctx.drawImage(
+          activeNukeImg,
+          (minX - focusX) * s,
+          (minZ - focusZ) * s,
+          (maxX - minX) * s,
+          (maxZ - minZ) * s
+        );
+        ctx.restore();
+      }
+    }
 
     // 0. Composite Baked Top-Down Floorplan (if available)
     if (this.bakedFloorCanvas) {
       const { minX, maxX, minZ, maxZ } = this.bakeBounds;
-      const dx = (minX - playerX) * s;
-      const dy = (minZ - playerZ) * s;
+      const dx = (minX - focusX) * s;
+      const dy = (minZ - focusZ) * s;
       const dw = (maxX - minX) * s;
       const dh = (maxZ - minZ) * s;
       ctx.save();
@@ -217,7 +325,7 @@ export class RadarRenderer {
       // Crisp vector fallback: arena footprint
       const { minX, maxX, minZ, maxZ } = this.bakeBounds;
       ctx.fillStyle = 'rgba(66, 82, 102, 0.35)';
-      ctx.fillRect((minX - playerX) * s, (minZ - playerZ) * s, (maxX - minX) * s, (maxZ - minZ) * s);
+      ctx.fillRect((minX - focusX) * s, (minZ - focusZ) * s, (maxX - minX) * s, (maxZ - minZ) * s);
     }
 
     // 1. Tactical Wall / Cover Outlines (skipped on GLB maps once crisp top-down PBR bake is ready)
@@ -226,8 +334,8 @@ export class RadarRenderer {
         if (b.id.startsWith('deck_')) continue;
         if (this.hideVoxelOverlayWhenBaked && b.maxY - b.minY < 0.8) continue;
 
-        const rx = (b.minX - playerX) * s;
-        const ry = (b.minZ - playerZ) * s;
+        const rx = (b.minX - focusX) * s;
+        const ry = (b.minZ - focusZ) * s;
         const rw = (b.maxX - b.minX) * s;
         const rh = (b.maxZ - b.minZ) * s;
 

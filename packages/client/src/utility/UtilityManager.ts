@@ -5,6 +5,8 @@ import {
   MapBounds,
   SmokeOccluder,
   SpatialGrid,
+  SMOKE_CELL_RADIUS,
+  smokeCellDensity,
   hasLineOfSight,
   stepGrenadePhysics,
 } from '@garam/shared';
@@ -12,6 +14,8 @@ import { ProceduralAudio } from '../audio/ProceduralAudio.js';
 import { BotEntity } from '../maps/DeCitadelMap.js';
 import { AssetManager } from '../render/AssetManager.js';
 import { kutuzaCatalog, getKutuzaUrls } from '../render/KutuzaAssetCatalog.js';
+import { SmokeRenderer, smokeSampleBudget } from './SmokeRenderer.js';
+import { FireBillboardVisual } from './FireBillboardVisual.js';
 
 export type UtilityType =
   | 'smoke-grenade'
@@ -65,19 +69,14 @@ interface ThrownGrenade {
   bounces: number;
 }
 
-interface SmokePuffData {
-  offset: THREE.Vector3;
-  targetScale: number;
-  rotSpeed: number;
-  rotationZ: number;
-}
-
 export interface ActiveSmokeCloud {
   id: string;
   center: THREE.Vector3;
   radius: number;
-  puffs: SmokePuffData[];
-  instancedMesh: THREE.InstancedMesh;
+  cells: THREE.Vector3[];
+  holesUntilSec: Float32Array;
+  clearedUntilSec: number;
+  renderer: SmokeRenderer;
   spawnTime: number;
   duration: number;
   clearedHoleUntil: number;
@@ -88,10 +87,17 @@ interface MolotovFireZone {
   center: THREE.Vector3;
   radius: number;
   mesh: THREE.Object3D;
+  visual?: FireBillboardVisual;
   light: THREE.PointLight | null;
   spawnTime: number;
   duration: number;
   burnAccum: number;
+}
+
+interface BlastPlumeVisual {
+  visual: FireBillboardVisual;
+  spawnTimeSec: number;
+  durationSec: number;
 }
 
 interface ActiveDecoy {
@@ -125,6 +131,7 @@ export class UtilityManager {
   private activeSmokeClouds: ActiveSmokeCloud[] = [];
   private activeFireZones: MolotovFireZone[] = [];
   private activeDecoys: ActiveDecoy[] = [];
+  private activeBlastPlumes: BlastPlumeVisual[] = [];
 
   // Reusable materials, geometries & pooled PointLights (max 3 active fire lights to avoid shader stalls)
   private smokeMaterial: THREE.MeshStandardMaterial;
@@ -132,6 +139,7 @@ export class UtilityManager {
   private fireMat: THREE.MeshBasicMaterial;
   private flameTongueMat: THREE.MeshBasicMaterial;
   private sharedPuffGeo: THREE.SphereGeometry;
+  private sharedVolumetricCellGeo: THREE.SphereGeometry;
   private sharedGrenadeGeo: THREE.CylinderGeometry;
   private sharedFireGeo: THREE.CircleGeometry;
   private dummyPuff: THREE.Object3D = new THREE.Object3D();
@@ -143,6 +151,7 @@ export class UtilityManager {
     this.audio = audio;
     this.callbacks = callbacks;
     this.sharedPuffGeo = new THREE.SphereGeometry(1.2, 10, 8);
+    this.sharedVolumetricCellGeo = new THREE.SphereGeometry(SMOKE_CELL_RADIUS, 16, 12);
     this.sharedGrenadeGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.16, 12);
     this.sharedFireGeo = new THREE.CircleGeometry(3.4, 24);
 
@@ -243,17 +252,26 @@ export class UtilityManager {
     this.thrownGrenades = [];
 
     for (const smoke of this.activeSmokeClouds) {
-      this.scene.remove(smoke.instancedMesh);
-      (smoke.instancedMesh.material as THREE.Material).dispose();
-      smoke.instancedMesh.dispose();
+      this.scene.remove(smoke.renderer.batch);
+      smoke.renderer.dispose();
     }
     this.activeSmokeClouds = [];
 
     for (const fire of this.activeFireZones) {
+      if (fire.visual) {
+        fire.mesh.remove(fire.visual.mesh);
+        fire.visual.dispose();
+      }
       this.scene.remove(fire.mesh);
       this.releaseFireLight(fire.light);
     }
     this.activeFireZones = [];
+
+    for (const plume of this.activeBlastPlumes) {
+      this.scene.remove(plume.visual.mesh);
+      plume.visual.dispose();
+    }
+    this.activeBlastPlumes = [];
 
     for (const decoy of this.activeDecoys) {
       this.scene.remove(decoy.mesh);
@@ -378,36 +396,45 @@ export class UtilityManager {
       }
     }
 
-    // 2. Update Volumetric Smoke Clouds
+    // 2. Update Volumetric Raymarched Smoke Clouds
+    const nowSec = now / 1000;
+    const sampleBudget = smokeSampleBudget(this.activeSmokeClouds.length, false);
     for (let i = this.activeSmokeClouds.length - 1; i >= 0; i--) {
       const smoke = this.activeSmokeClouds[i];
       const age = (now - smoke.spawnTime) / 1000;
 
       if (age > smoke.duration) {
-        this.scene.remove(smoke.instancedMesh);
-        (smoke.instancedMesh.material as THREE.Material).dispose();
-        smoke.instancedMesh.dispose();
+        this.scene.remove(smoke.renderer.batch);
+        smoke.renderer.dispose();
         this.activeSmokeClouds.splice(i, 1);
         continue;
       }
 
-      const scale = age < 0.8 ? age / 0.8 : 1.0;
-      const opacity = age > smoke.duration - 2.0 ? 0.92 * ((smoke.duration - age) / 2.0) : 0.92;
-      const isCleared = now < smoke.clearedHoleUntil;
-      smoke.instancedMesh.visible = !isCleared;
+      const bloomFade = Math.min(1.0, age / 0.55);
+      const tailFade = age > smoke.duration - 2.0 ? Math.max(0, (smoke.duration - age) / 2.0) : 1.0;
+      const fade = bloomFade * tailFade;
+      const clearedDelta = smoke.clearedUntilSec > 0 ? smoke.clearedUntilSec - nowSec : -1;
+      smoke.renderer.update(
+        age,
+        fade,
+        nowSec,
+        smoke.holesUntilSec,
+        clearedDelta,
+        sampleBudget
+      );
+    }
 
-      if (!isCleared) {
-        (smoke.instancedMesh.material as THREE.MeshStandardMaterial).opacity = opacity;
-        for (let p = 0; p < smoke.puffs.length; p++) {
-          const puff = smoke.puffs[p];
-          puff.rotationZ += puff.rotSpeed * dt;
-          this.dummyPuff.position.copy(puff.offset);
-          this.dummyPuff.rotation.set(0, 0, puff.rotationZ);
-          this.dummyPuff.scale.setScalar(puff.targetScale * scale);
-          this.dummyPuff.updateMatrix();
-          smoke.instancedMesh.setMatrixAt(p, this.dummyPuff.matrix);
-        }
-        smoke.instancedMesh.instanceMatrix.needsUpdate = true;
+    // 2b. Update HE Blast Plume Billboards
+    for (let i = this.activeBlastPlumes.length - 1; i >= 0; i--) {
+      const plume = this.activeBlastPlumes[i];
+      const pAge = nowSec - plume.spawnTimeSec;
+      if (pAge >= plume.durationSec) {
+        this.scene.remove(plume.visual.mesh);
+        plume.visual.dispose();
+        this.activeBlastPlumes.splice(i, 1);
+      } else {
+        const pFade = Math.max(0, 1 - pAge / plume.durationSec);
+        plume.visual.update(pAge, pFade);
       }
     }
 
@@ -417,10 +444,19 @@ export class UtilityManager {
       const age = (now - fire.spawnTime) / 1000;
 
       if (age > fire.duration) {
+        if (fire.visual) {
+          fire.mesh.remove(fire.visual.mesh);
+          fire.visual.dispose();
+        }
         this.scene.remove(fire.mesh);
         this.releaseFireLight(fire.light);
         this.activeFireZones.splice(i, 1);
         continue;
+      }
+
+      if (fire.visual) {
+        const fireFade = age > fire.duration - 0.8 ? Math.max(0, (fire.duration - age) / 0.8) : 1.0;
+        fire.visual.update(age, fireFade);
       }
 
       if (fire.light) {
@@ -513,6 +549,10 @@ export class UtilityManager {
       const f = this.activeFireZones[i];
       if (pos.distanceTo(f.center) <= 4.8) {
         this.audio.playMolotovExtinguish(f.center);
+        if (f.visual) {
+          f.mesh.remove(f.visual.mesh);
+          f.visual.dispose();
+        }
         this.scene.remove(f.mesh);
         this.releaseFireLight(f.light);
         this.activeFireZones.splice(i, 1);
@@ -520,49 +560,68 @@ export class UtilityManager {
       }
     }
 
-    const puffs: SmokePuffData[] = [];
-    const mat = this.smokeMaterial.clone();
-    const instancedMesh = new THREE.InstancedMesh(this.sharedPuffGeo, mat, 48);
-    instancedMesh.position.copy(pos);
-
+    const cells: THREE.Vector3[] = [];
     for (let p = 0; p < 48; p++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = (Math.random() - 0.2) * Math.PI;
-      const r = Math.random() * 3.6;
-
-      const offset = new THREE.Vector3(
-        r * Math.sin(phi) * Math.cos(theta),
-        Math.max(0.4, Math.abs(r * Math.cos(phi))),
-        r * Math.sin(phi) * Math.sin(theta)
+      const theta = p * 2.3999632; // Golden-angle deterministic volume packing
+      const ring = Math.sqrt((p + 0.5) / 48);
+      const layer = p < 16 ? 0.45 : p < 36 ? 1.35 : 2.25;
+      const radial = ring * (p < 16 ? 3.5 : p < 36 ? 2.9 : 1.75);
+      cells.push(
+        new THREE.Vector3(
+          pos.x + Math.cos(theta) * radial,
+          pos.y + layer + Math.sin(p * 1.7) * 0.22,
+          pos.z + Math.sin(theta) * radial
+        )
       );
-
-      this.dummyPuff.position.copy(offset);
-      this.dummyPuff.rotation.set(0, 0, Math.random() * Math.PI * 2);
-      this.dummyPuff.scale.setScalar(0.001);
-      this.dummyPuff.updateMatrix();
-      instancedMesh.setMatrixAt(p, this.dummyPuff.matrix);
-
-      puffs.push({
-        offset,
-        targetScale: 1.4 + Math.random() * 0.6,
-        rotSpeed: (Math.random() - 0.5) * 0.6,
-        rotationZ: Math.random() * Math.PI * 2,
-      });
     }
 
-    instancedMesh.instanceMatrix.needsUpdate = true;
-    this.scene.add(instancedMesh);
+    const renderer = new SmokeRenderer(cells, this.sharedVolumetricCellGeo);
+    const now = performance.now();
+    const holesUntilSec = new Float32Array(cells.length);
+    renderer.update(0, 0.05, now / 1000, holesUntilSec, -1, 4);
+    this.scene.add(renderer.batch);
 
     this.activeSmokeClouds.push({
       id: Math.random().toString(36).substring(2, 9),
       center: pos.clone(),
       radius: 4.6,
-      puffs,
-      instancedMesh,
-      spawnTime: performance.now(),
+      cells,
+      holesUntilSec,
+      clearedUntilSec: -1,
+      renderer,
+      spawnTime: now,
       duration: 18.0,
       clearedHoleUntil: 0,
     });
+  }
+
+  /**
+   * Punches temporary CS2-style bullet peepholes through any smoke cell intersected
+   * by a fired bullet ray, synchronized identically between SmokeRenderer & hasLineOfSight.
+   */
+  public punchSmokeHole(origin: THREE.Vector3, dir: THREE.Vector3, maxDist = 60): number {
+    if (this.activeSmokeClouds.length === 0) return 0;
+    const nowSec = performance.now() / 1000;
+    const hitRadius = SMOKE_CELL_RADIUS * 0.92;
+    const hitRadiusSq = hitRadius * hitRadius;
+    let punched = 0;
+
+    for (const smoke of this.activeSmokeClouds) {
+      for (let i = 0; i < smoke.cells.length; i++) {
+        const c = smoke.cells[i];
+        const ocx = c.x - origin.x;
+        const ocy = c.y - origin.y;
+        const ocz = c.z - origin.z;
+        const proj = ocx * dir.x + ocy * dir.y + ocz * dir.z;
+        if (proj < 0 || proj > maxDist) continue;
+        const perpSq = ocx * ocx + ocy * ocy + ocz * ocz - proj * proj;
+        if (perpSq <= hitRadiusSq) {
+          smoke.holesUntilSec[i] = nowSec + 0.14;
+          punched++;
+        }
+      }
+    }
+    return punched;
   }
 
   private detonateFlashbang(
@@ -616,9 +675,15 @@ export class UtilityManager {
     this.audio.playGrenadeExplosion();
 
     const now = performance.now();
+    const nowSec = now / 1000;
+    const plume = new FireBillboardVisual('blast', [pos]);
+    this.scene.add(plume.mesh);
+    this.activeBlastPlumes.push({ visual: plume, spawnTimeSec: nowSec, durationSec: 0.75 });
+
     for (const smoke of this.activeSmokeClouds) {
       if (pos.distanceTo(smoke.center) <= 5.8) {
         smoke.clearedHoleUntil = now + 2600;
+        smoke.clearedUntilSec = nowSec + 2.6;
         this.callbacks.onKillfeed('💥 HE Grenade dispersed tactical smoke');
       }
     }
@@ -661,17 +726,15 @@ export class UtilityManager {
     fireDecal.rotation.x = -Math.PI / 2;
     fireGroup.add(fireDecal);
 
-    // Multi-tongue vertical animated flame billboards
-    const flameGeo = new THREE.PlaneGeometry(1.4, 2.2);
-    flameGeo.translate(0, 1.1, 0);
+    // Bounded single-draw crossed billboard flame shader (zero clipping near frustum edges)
+    const flamePositions: THREE.Vector3[] = [];
     for (let f = 0; f < 14; f++) {
       const angle = (f / 14) * Math.PI * 2;
-      const r = 0.5 + Math.random() * (radius - 0.9);
-      const tongue = new THREE.Mesh(flameGeo, this.flameTongueMat);
-      tongue.position.set(Math.cos(angle) * r, 0, Math.sin(angle) * r);
-      tongue.rotation.y = Math.random() * Math.PI;
-      fireGroup.add(tongue);
+      const r = 0.5 + (f % 3) * ((radius - 0.9) * 0.42);
+      flamePositions.push(new THREE.Vector3(Math.cos(angle) * r, 0, Math.sin(angle) * r));
     }
+    const visual = new FireBillboardVisual('fire', flamePositions);
+    fireGroup.add(visual.mesh);
 
     this.scene.add(fireGroup);
 
@@ -682,6 +745,7 @@ export class UtilityManager {
       center: pos.clone(),
       radius,
       mesh: fireGroup,
+      visual,
       light,
       spawnTime: performance.now(),
       duration: 7.0,
@@ -691,6 +755,7 @@ export class UtilityManager {
 
   public getActiveSmokeOccluders(): SmokeOccluder[] {
     const now = performance.now();
+    const nowSec = now / 1000;
     const occluders: SmokeOccluder[] = [];
 
     for (const smoke of this.activeSmokeClouds) {
@@ -698,6 +763,11 @@ export class UtilityManager {
       occluders.push({
         center: { x: smoke.center.x, y: smoke.center.y, z: smoke.center.z },
         radius: smoke.radius,
+        cells: smoke.cells,
+        cellRadius: SMOKE_CELL_RADIUS,
+        holesUntilSec: smoke.holesUntilSec,
+        clearedDeltaSec: smoke.clearedUntilSec > 0 ? smoke.clearedUntilSec - nowSec : -1,
+        clockSec: nowSec,
       });
     }
 

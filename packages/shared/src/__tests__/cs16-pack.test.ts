@@ -34,11 +34,12 @@ describe('CS 1.6 Master Integration Pack Verification', () => {
     expect(WEAPONS['schmidt-scout'].movementSpeed).toBeGreaterThanOrEqual(6.5);
   });
 
-  it('registers exclusively de_dust2 in MapRegistry and rejects removed maps', () => {
-    expect(isValidMapId('de_dust2')).toBe(true);
-    for (const removed of ['cs_office', 'de_nuke', 'de_inferno', 'fy_snow']) {
-      expect(isValidMapId(removed)).toBe(false);
+  it('registers all 5 tactical maps in MapRegistry and rejects unknown maps', () => {
+    for (const valid of ['de_dust2', 'cs_office', 'de_nuke', 'de_inferno', 'fy_snow']) {
+      expect(isValidMapId(valid), valid).toBe(true);
+      expect(getMapDescriptor(valid).id).toBe(valid);
     }
+    expect(isValidMapId('de_unknown_map')).toBe(false);
     const desc = getMapDescriptor('de_dust2');
     expect(desc.id).toBe('de_dust2');
     expect(desc.colliders.length).toBeGreaterThan(5);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AssetManager } from '../render/AssetManager.js';
+import { SkinBaker, type SkinSelection } from '../render/SkinBaker.js';
 import {
   kutuzaCatalog,
   getKutuzaUrls,
@@ -19,6 +20,10 @@ import {
   computeNarrowAspectOffsetX,
   getWeaponSocketConfig,
   resolveWeaponClipName,
+  initForearmTwists,
+  updateForearmTwists,
+  ForearmTwistBinding,
+  viewmodelPointToWorld,
   captureBindPose,
   restoreBindPose,
   buildCS2AnimationClips,
@@ -844,6 +849,8 @@ export class WeaponViewmodel {
   public armsLoaded = false;
   private activeOneShotTimer = 0;
   private wasReloading = false;
+  private forearmTwists: ForearmTwistBinding[] = [];
+  private vmCamera: THREE.PerspectiveCamera | null = null;
 
   // Animation triggers & timers
   private slideKick = 0;
@@ -1265,6 +1272,7 @@ export class WeaponViewmodel {
         this.armsRoot = armsModel;
         this.bindPoseSnapshot = captureBindPose(armsModel);
         initCS2FingerRestRig(armsModel, this.bindPoseSnapshot);
+        this.forearmTwists = initForearmTwists(armsModel);
 
         // Detect CS2 Rigify sockets (weapon_hand_r_5, DEF-handR_357, DEF-handL_233, clip bone)
         this.cs2WeaponSocket = armsModel.getObjectByName('weapon_hand_r_5') || null;
@@ -2106,11 +2114,32 @@ export class WeaponViewmodel {
     this.applyArmsContainerTransform(cfg);
     this.syncArmVisibility();
     this.attachStatTrakToActiveWeapon();
+    const savedSkin = settingsStore.settings.equippedSkins?.[weaponId];
+    if (savedSkin?.id) {
+      void this.setWeaponSkin(weaponId, savedSkin);
+    }
     const drawScale = this.isCS2ArmsRig ? 1.35 : 1.8;
     this.playWeaponAnimation(cfg.clips.draw ? 'draw' : 'idle', drawScale);
     if (this.proceduralFallbackWeapons.has(weaponId)) {
       void this.tryUpgradeWeaponWithKutuzaGLB(weaponId);
     }
+  }
+
+  public setViewmodelCamera(vmCamera: THREE.PerspectiveCamera): void {
+    this.vmCamera = vmCamera;
+  }
+
+  public getMuzzleWorldPosition(
+    worldCamera: THREE.PerspectiveCamera,
+    out = new THREE.Vector3(),
+    vmCamera: THREE.PerspectiveCamera | null = this.vmCamera
+  ): THREE.Vector3 | null {
+    if (this.isScoped || !this.armsLoaded || !vmCamera) return null;
+    const helper = this.muzzleHelpers.get(this.currentWeaponId);
+    if (!helper) return null;
+    this.armsContainer.updateMatrixWorld(true);
+    helper.getWorldPosition(_muzzleWorld);
+    return viewmodelPointToWorld(_muzzleWorld, vmCamera, worldCamera, out);
   }
 
   private syncMuzzleTipPosition(): void {
@@ -2568,6 +2597,7 @@ export class WeaponViewmodel {
           narrowOffsetX: computeNarrowAspectOffsetX(this.viewportAspect),
           bindPoseSnapshot: this.bindPoseSnapshot,
         });
+        updateForearmTwists(this.forearmTwists);
       } else {
         if (this.currentWeaponId === 'garam-karambit') {
           const armL = this.armsRoot?.getObjectByName('Arm_L');
@@ -2657,6 +2687,7 @@ export class WeaponViewmodel {
         }
 
         this.armIKSolver?.solve(this.currentWeaponId === 'garam-karambit');
+        updateForearmTwists(this.forearmTwists);
       }
     } else {
       this.wasReloading = this.isReloading;
@@ -2926,10 +2957,20 @@ export class WeaponViewmodel {
     this.mesh.rotation.copy(this.currentRot);
   }
 
+  public async setWeaponSkin(weaponId: string, selection: SkinSelection | null): Promise<void> {
+    const baked = selection?.id ? await SkinBaker.getInstance().bakeFinish(selection) : null;
+    const roots = [this.glbWeaponRoots.get(weaponId), this.weaponMeshes.get(weaponId)];
+    for (const root of roots) {
+      if (root) SkinBaker.getInstance().applyFinishToObject3D(root, baked);
+    }
+  }
+
   public dispose(): void {
     this.armsMixer?.stopAllAction();
     this.armsMixer = null;
     this.armsActions.clear();
+    this.forearmTwists = [];
+    this.vmCamera = null;
     this.weaponMeshes.forEach((mesh) => {
       AssetManager.disposeObject3D(mesh);
     });

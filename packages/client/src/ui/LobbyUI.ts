@@ -9,6 +9,8 @@ import {
   FpsLimit,
 } from '../core/SettingsStore.js';
 import { AssetManager } from '../render/AssetManager.js';
+import { setupHeaderParticles } from './LobbyParticleOverlay.js';
+import { fetchPublicLobbies, mapDisplayLabel, normalizeServerUrl } from './ServerBrowser.js';
 import {
   KUTUZA_KNIFE_CATALOG,
   KUTUZA_OPERATOR_POOLS,
@@ -794,6 +796,71 @@ export class LobbyUI {
         if (hairline) {
           hairline.style.opacity = pct >= 100 ? '0' : '1';
         }
+      });
+    }
+
+    // 12. Panorama Topbar Particles & Public Server Browser
+    setupHeaderParticles(document.getElementById('blocker'));
+    this.bindPublicLobbyBrowser();
+  }
+
+  private bindPublicLobbyBrowser(): void {
+    const refreshBtn = document.getElementById('lobby-refresh-btn') as HTMLButtonElement | null;
+    const listEl = document.getElementById('public-lobby-list');
+    const statusEl = document.getElementById('public-lobby-status');
+    const serverInput = document.getElementById('server-url-input') as HTMLInputElement | null;
+    const pinInput = document.getElementById('lobby-pin-input') as HTMLInputElement | null;
+
+    if (serverInput && typeof serverInput.addEventListener === 'function') {
+      serverInput.addEventListener('change', () => {
+        const res = normalizeServerUrl(serverInput.value);
+        if ('url' in res) {
+          serverInput.value = res.url;
+          settingsStore.update('multiplayerHost', res.url);
+          if (statusEl) statusEl.textContent = `Server verified: ${res.url}`;
+        } else if (statusEl) {
+          statusEl.textContent = res.error;
+        }
+      });
+    }
+
+    if (!refreshBtn || !listEl || !statusEl) return;
+
+    const refresh = async () => {
+      const rawHost = serverInput?.value || settingsStore.settings.multiplayerHost || 'ws://localhost:2567';
+      statusEl.textContent = 'Querying public lobbies...';
+      refreshBtn.disabled = true;
+      try {
+        const lobbies = await fetchPublicLobbies(rawHost);
+        listEl.replaceChildren();
+        statusEl.textContent =
+          lobbies.length > 0
+            ? `${lobbies.length} live public ${lobbies.length === 1 ? 'lobby' : 'lobbies'}`
+            : 'No public lobbies active. Deploy to create one.';
+        for (const lobby of lobbies) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lobby-btn public-lobby-row';
+          btn.disabled = lobby.players >= lobby.capacity;
+          btn.innerHTML =
+            `<span><strong>${lobby.name}</strong> <small>${mapDisplayLabel(lobby.map)} · ${lobby.mode.toUpperCase()}</small></span>` +
+            `<span>${lobby.players}/${lobby.capacity}</span>`;
+          btn.addEventListener('click', () => {
+            if (pinInput) pinInput.value = lobby.room;
+            this.callbacks.onDeploy();
+          });
+          listEl.appendChild(btn);
+        }
+      } catch (err) {
+        statusEl.textContent = err instanceof Error ? err.message : 'Unable to reach /lobbies.';
+      } finally {
+        refreshBtn.disabled = false;
+      }
+    };
+
+    if (typeof refreshBtn.addEventListener === 'function') {
+      refreshBtn.addEventListener('click', () => {
+        void refresh();
       });
     }
   }

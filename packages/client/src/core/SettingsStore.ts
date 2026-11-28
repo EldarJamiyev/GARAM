@@ -3,7 +3,7 @@ import type { SprayEmblemId } from '../combat/SprayManager.js';
 export type BotDifficulty = 'Recruit' | 'Veteran' | 'Elite' | 'Sovereign';
 export type PlayerFaction = 'Vanguard' | 'Syndicate';
 export type GameMode = 'offline' | 'multiplayer';
-export type ActiveMapId = 'de_dust2';
+export type ActiveMapId = 'de_dust2' | 'cs_office' | 'de_nuke' | 'de_inferno' | 'fy_snow';
 export type GraphicsQuality = 'AUTO' | 'POTATO' | 'LOW' | 'MEDIUM' | 'HIGH';
 export type QualityTier = 'POTATO' | 'LOW' | 'MEDIUM' | 'HIGH';
 export type FpsLimit = 'VSYNC' | '120' | '240' | 'UNLIMITED';
@@ -43,7 +43,39 @@ export interface UserSettings {
   preferredAgentVanguard: string;
   preferredAgentSyndicate: string;
   statTrakEnabled: boolean;
+  equippedSkins: Record<string, { id: string; wear: number; seed: number }>;
+  viewmodelFov: number;
+  viewmodelOffsetX: number;
+  viewmodelOffsetY: number;
+  viewmodelOffsetZ: number;
+  viewmodelPreset: 'Desktop' | 'Couch' | 'Classic';
+  occlusionCulling: boolean;
+  hudHue: number;
+  musicVolume: number;
+  sfxVolume: number;
+  radarZoom: number;
+  radarRotate: boolean;
+  autoBunnyhop: boolean;
+  keyBindings: Record<string, string>;
 }
+
+export const DEFAULT_KEY_BINDINGS: Readonly<Record<string, string>> = {
+  forward: 'KeyW',
+  backward: 'KeyS',
+  left: 'KeyA',
+  right: 'KeyD',
+  jump: 'Space',
+  crouch: 'ControlLeft',
+  walk: 'ShiftLeft',
+  reload: 'KeyR',
+  drop: 'KeyG',
+  inspect: 'KeyF',
+  interact: 'KeyE',
+  buy: 'KeyB',
+  scoreboard: 'Tab',
+  quickSwitch: 'KeyQ',
+  radarOverview: 'KeyM',
+};
 
 const DEFAULT_SETTINGS: UserSettings = {
   callsign: 'SOVEREIGN-1',
@@ -69,6 +101,20 @@ const DEFAULT_SETTINGS: UserSettings = {
   preferredAgentVanguard: 'ct_sas_ctm_sas',
   preferredAgentSyndicate: 't_phoenix_tm_phoenix',
   statTrakEnabled: true,
+  equippedSkins: {},
+  viewmodelFov: 60,
+  viewmodelOffsetX: 0.0,
+  viewmodelOffsetY: 0.0,
+  viewmodelOffsetZ: 0.0,
+  viewmodelPreset: 'Desktop',
+  occlusionCulling: true,
+  hudHue: 198,
+  musicVolume: 0.25,
+  sfxVolume: 1.0,
+  radarZoom: 0.7,
+  radarRotate: true,
+  autoBunnyhop: false,
+  keyBindings: { ...DEFAULT_KEY_BINDINGS },
   crosshair: {
     thickness: 2,
     length: 8,
@@ -97,6 +143,10 @@ const VALID_FPS_LIMITS: ReadonlySet<FpsLimit> = new Set([
 ]);
 const VALID_MAP_IDS: ReadonlySet<ActiveMapId> = new Set([
   'de_dust2',
+  'cs_office',
+  'de_nuke',
+  'de_inferno',
+  'fy_snow',
 ]);
 
 export class SettingsStore {
@@ -140,13 +190,20 @@ export class SettingsStore {
             graphicsQuality,
             fpsLimit,
             crosshair: { ...DEFAULT_SETTINGS.crosshair, ...(parsed.crosshair ?? {}) },
+            keyBindings: { ...DEFAULT_KEY_BINDINGS, ...(parsed.keyBindings ?? {}) },
+            equippedSkins: { ...(parsed.equippedSkins ?? {}) },
           };
         }
       }
     } catch {
       // Fallback to defaults when storage is blocked or unavailable
     }
-    return { ...DEFAULT_SETTINGS, crosshair: { ...DEFAULT_SETTINGS.crosshair } };
+    return {
+      ...DEFAULT_SETTINGS,
+      crosshair: { ...DEFAULT_SETTINGS.crosshair },
+      keyBindings: { ...DEFAULT_KEY_BINDINGS },
+      equippedSkins: {},
+    };
   }
 
   public save(): void {

@@ -6,8 +6,9 @@ import { PostProcessPipeline } from './PostProcessPipeline.js';
 import { ViewmodelLighting } from './ViewmodelLighting.js';
 import { computeViewmodelFov, VIEWMODEL_NEAR_PLANE } from '../viewmodel/ViewmodelRig.js';
 import { BuyOperatorPreview } from '../ui/BuyOperatorPreview.js';
+import { MapVisibilityCuller } from './MapVisibilityCuller.js';
 
-import { QualityTier, FpsLimit } from '../core/SettingsStore.js';
+import { QualityTier, FpsLimit, settingsStore } from '../core/SettingsStore.js';
 
 const _renderSizeScratch = new THREE.Vector2();
 
@@ -59,6 +60,10 @@ export class SceneManager {
   private vmEnvRenderTarget: THREE.WebGLRenderTarget | null = null;
   private renderer: THREE.WebGLRenderer;
   public isSoftwareGl = false;
+  public readonly supportsBptc: boolean;
+  public readonly supportsS3tc: boolean;
+  public readonly isFallbackReflect: boolean;
+  private mapVisibility: MapVisibilityCuller | null = null;
   public activeQualityTier: QualityTier = 'HIGH';
   public currentDpr = 1;
   public fpsLimit: FpsLimit = 'VSYNC';
@@ -80,6 +85,9 @@ export class SceneManager {
       ? String(gl.getParameter(dbgInfo.UNMASKED_RENDERER_WEBGL) || '')
       : String(gl.getParameter(gl.RENDERER) || '');
     this.isSoftwareGl = isSoftwareRendererString(rendererStr);
+    this.supportsBptc = Boolean(gl.getExtension('EXT_texture_compression_bptc'));
+    this.supportsS3tc = Boolean(gl.getExtension('WEBGL_compressed_texture_s3tc'));
+    this.isFallbackReflect = this.isSoftwareGl || !this.supportsBptc;
 
     renderer.info.autoReset = true;
     renderer.shadowMap.autoUpdate = false;
@@ -93,6 +101,7 @@ export class SceneManager {
     AssetManager.getInstance().setMaxAnisotropy(
       this.isSoftwareGl ? 4 : renderer.capabilities.getMaxAnisotropy()
     );
+    AssetManager.getInstance().enableTextureTranscoding(renderer);
 
     // 1. World Scene & Camera with crisp CS_OFFICE winter daylight atmospheric perspective
     this.worldScene = new THREE.Scene();
@@ -700,9 +709,17 @@ export class SceneManager {
 
   public updateViewmodelProjection(w: number, h: number): void {
     const aspect = w / Math.max(1, h);
+    const s = settingsStore.settings;
     this.viewmodelCamera.aspect = aspect;
     this.viewmodelCamera.near = VIEWMODEL_NEAR_PLANE;
-    this.viewmodelCamera.fov = computeViewmodelFov(aspect);
+    this.viewmodelCamera.fov = computeViewmodelFov(aspect, s.viewmodelFov);
+    // Negative Source-inch translation shift matching cs2go applyViewmodelCamera()
+    const unit = 0.0254;
+    this.viewmodelCamera.position.set(
+      -(s.viewmodelOffsetX || 0) * unit,
+      -(s.viewmodelOffsetY || 0) * unit,
+      (s.viewmodelOffsetZ || 0) * unit
+    );
     this.viewmodelCamera.updateProjectionMatrix();
   }
 
@@ -711,14 +728,25 @@ export class SceneManager {
     this.postProcess.setSize(w, h);
   }
 
+  public setMapVisibility(culler: MapVisibilityCuller | null): void {
+    this.mapVisibility = culler;
+  }
+
   public render(renderViewmodel: boolean): void {
-    this.postProcess.render(
-      this.worldScene,
-      this.worldCamera,
-      this.viewmodelScene,
-      this.viewmodelCamera,
-      renderViewmodel
-    );
+    const drawFrame = () => {
+      this.postProcess.render(
+        this.worldScene,
+        this.worldCamera,
+        this.viewmodelScene,
+        this.viewmodelCamera,
+        renderViewmodel
+      );
+    };
+    if (this.mapVisibility && settingsStore.settings.occlusionCulling) {
+      this.mapVisibility.render(this.worldCamera.position, true, drawFrame);
+    } else {
+      drawFrame();
+    }
     if (this.buyPreview.active) {
       this.renderer.getSize(_renderSizeScratch);
       this.buyPreview.render(this.renderer, _renderSizeScratch.x, _renderSizeScratch.y);

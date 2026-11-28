@@ -2,6 +2,7 @@ import { MapBlockCollider, SurfaceMaterial, SURFACE_MATERIALS, Vec3 } from '../m
 export type { Vec3 } from '../maps/DeCitadelData.js';
 import { HITBOX } from '../constants/kinematics.js';
 import { SpatialGrid } from './SpatialGrid.js';
+import { rayCapsuleInterval, WorldCapsule } from './CapsuleHitboxes.js';
 
 export interface Ray {
   origin: Vec3;
@@ -70,11 +71,42 @@ export interface TargetCollider {
   isCrouched?: boolean;
   yaw?: number;
   hitboxes?: TargetHitboxes;
+  capsules?: readonly WorldCapsule[];
+}
+
+export const SMOKE_CELL_RADIUS = 1.05;
+export const SMOKE_RECOVERY_SEC = 0.35;
+export const MAX_PENETRATION_BARRIERS = 4;
+
+/**
+ * Optical density shared symmetrically between volumetric SmokeRenderer and bot/LoS queries.
+ * When a bullet punches a hole or an HE blast clears the volume, density dips to 0 and
+ * recovers linearly over SMOKE_RECOVERY_SEC (0.35s).
+ */
+export function smokeCellDensity(
+  clockSec: number,
+  holeUntilSec = 0,
+  clearedDeltaSec = -1
+): number {
+  const bullet =
+    holeUntilSec > 0
+      ? Math.max(0, Math.min(1, (clockSec - holeUntilSec) / SMOKE_RECOVERY_SEC))
+      : 1;
+  const blast =
+    clearedDeltaSec > -SMOKE_RECOVERY_SEC
+      ? Math.max(0, Math.min(1, -clearedDeltaSec / SMOKE_RECOVERY_SEC))
+      : 1;
+  return Math.min(bullet, blast);
 }
 
 export interface SmokeOccluder {
   center: Vec3;
   radius: number;
+  cells?: readonly Vec3[];
+  cellRadius?: number;
+  holesUntilSec?: ArrayLike<number>;
+  clearedDeltaSec?: number;
+  clockSec?: number;
 }
 
 /**
@@ -361,6 +393,7 @@ export function executeTacticalRaycast(
   if (spatialGrid) {
     spatialGrid.queryRay(ray, maxRange, (idx) => {
       const block = blocks[idx];
+      if (block.collisionMask !== undefined && (block.collisionMask & 2) === 0) return;
       if (
         intersectRayAABBInto(
           ray,
@@ -384,6 +417,7 @@ export function executeTacticalRaycast(
   } else {
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i];
+      if (block.collisionMask !== undefined && (block.collisionMask & 2) === 0) continue;
       if (
         intersectRayAABBInto(
           ray,
@@ -424,6 +458,25 @@ export function executeTacticalRaycast(
     const boundRadius = isCrouched ? 1.05 : 1.30;
     const boundCheck = intersectRaySphere(ray, opCenter, boundRadius);
     if (!boundCheck.hit || boundCheck.t > maxRange) {
+      continue;
+    }
+
+    // Precision 19-capsule CS2 skeletal hitbox tracing when capsules are supplied
+    if (t.capsules && t.capsules.length > 0) {
+      const ivScratch = { entry: 0, exit: 0 };
+      for (const cap of t.capsules) {
+        const iv = rayCapsuleInterval(ray, cap.start, cap.end, cap.radius, ivScratch);
+        if (!iv || iv.entry > maxRange) continue;
+        candidates.push({
+          type: 'target',
+          distance: iv.entry,
+          normal: { x: 0, y: 0, z: 1 },
+          target: t,
+          hitZone: cap.zone,
+          tNear: iv.entry,
+          tFar: iv.exit,
+        });
+      }
       continue;
     }
 
@@ -549,6 +602,7 @@ export function executeTacticalRaycast(
   const processedTargetIds = new Set<string>();
   let currentDamage = baseDamage;
   let wallsPenetrated = 0;
+  let solidExit = 0;
 
   for (const c of candidates) {
     if (currentDamage <= 1) break;
@@ -560,6 +614,11 @@ export function executeTacticalRaycast(
     };
 
     if (c.type === 'block' && c.block) {
+      // Skip overlapping or coplanar solid geometry already spanned by the previous exit plane
+      if (wallsPenetrated > 0 && c.distance < solidExit - 0.001) {
+        continue;
+      }
+
       const mat = c.block.material;
       const matProps = SURFACE_MATERIALS[mat];
 
@@ -588,6 +647,12 @@ export function executeTacticalRaycast(
         break;
       }
 
+      // Enforce CS2 4-barrier wallbang limit
+      if (wallsPenetrated >= MAX_PENETRATION_BARRIERS) {
+        currentDamage = 0;
+        break;
+      }
+
       // Wall thickness
       const thickness = Math.max(0.05, c.tFar - c.tNear);
       if (thickness > matProps.maxThickness) {
@@ -599,6 +664,7 @@ export function executeTacticalRaycast(
       const penFactor = Math.max(0.5, 200 / Math.max(100, penetrationPower));
       currentDamage = currentDamage * matProps.mu - thickness * matProps.cost * penFactor;
       wallsPenetrated++;
+      solidExit = Math.max(solidExit, c.tFar);
 
       if (currentDamage <= 2) {
         currentDamage = 0;
@@ -734,6 +800,7 @@ export function hasLineOfSight(
     let obstructed = false;
     spatialGrid.queryRay(ray, dist, (idx) => {
       const b = blocks[idx];
+      if (b.collisionMask !== undefined && (b.collisionMask & 2) === 0) return;
       if (
         intersectRayAABBInto(ray, b.minX, b.maxX, b.minY, b.maxY, b.minZ, b.maxZ, _aabbScratch) &&
         _aabbScratch.tNear < dist &&
@@ -747,6 +814,7 @@ export function hasLineOfSight(
   } else {
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
+      if (b.collisionMask !== undefined && (b.collisionMask & 2) === 0) continue;
       if (
         intersectRayAABBInto(ray, b.minX, b.maxX, b.minY, b.maxY, b.minZ, b.maxZ, _aabbScratch) &&
         _aabbScratch.tNear < dist &&
@@ -757,8 +825,37 @@ export function hasLineOfSight(
     }
   }
 
-  // Check smoke occluders (blocks sightlines passing through OR originating/terminating inside smoke)
+  // Check smoke occluders (blocks sightlines passing through OR originating/terminating inside dense smoke cells)
   for (const s of smokeOccluders) {
+    if (s.cells && s.cells.length > 0) {
+      const r = s.cellRadius ?? SMOKE_CELL_RADIUS;
+      const rSq = r * r;
+      const clock = s.clockSec ?? 0;
+      const cleared = s.clearedDeltaSec ?? -1;
+      for (let i = 0; i < s.cells.length; i++) {
+        if (smokeCellDensity(clock, s.holesUntilSec?.[i] ?? 0, cleared) < 0.35) {
+          continue;
+        }
+        const cell = s.cells[i];
+        const dASq =
+          (eyeA.x - cell.x) ** 2 +
+          (eyeA.y - cell.y) ** 2 +
+          (eyeA.z - cell.z) ** 2;
+        const dBSq =
+          (eyeB.x - cell.x) ** 2 +
+          (eyeB.y - cell.y) ** 2 +
+          (eyeB.z - cell.z) ** 2;
+        if (dASq < rSq || dBSq < rSq) {
+          return false;
+        }
+        const hit = intersectRaySphere(ray, cell, r);
+        if (hit.hit && hit.t < dist && hit.t > 0) {
+          return false;
+        }
+      }
+      continue;
+    }
+
     const rSq = s.radius * s.radius;
     const dASq =
       (eyeA.x - s.center.x) ** 2 +

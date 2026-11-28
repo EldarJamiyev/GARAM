@@ -126,6 +126,7 @@ function escapeHtml(str: string): string {
 }
 
 export class HUDManager {
+  public isFlashedUntilMs = 0;
   // Cached static DOM elements
   private hpEl = document.getElementById('hud-hp');
   private hpFillEl = document.getElementById('hud-hp-fill');
@@ -661,7 +662,7 @@ export class HUDManager {
     }
   }
 
-  public addKillEntry(data: KillFeedEntryData): void {
+  public addKillEntry(data: KillFeedEntryData & { isNoScope?: boolean }): void {
     if (!this.killfeedEl) this.killfeedEl = document.getElementById('killfeed');
     if (!this.killfeedEl) return;
     while (this.killfeedEl.children.length >= 5) {
@@ -673,12 +674,20 @@ export class HUDManager {
     const killerClass = data.killerTeam === 'Vanguard' ? 'ct' : 't';
     const victimClass = data.victimTeam === 'Vanguard' ? 'ct' : 't';
     const weaponSvg = getWeaponSilhouetteSvg(data.weaponId);
-    const wbHtml = data.isWallbang ? `<span class="kill-wb-icon">${WALLBANG_SVG}</span>` : '';
-    const hsHtml = data.isHeadshot ? `<span class="kill-hs-icon">${HEADSHOT_SKULL_SVG}</span>` : '';
+    const nsHtml = data.isNoScope
+      ? `<span class="kill-ns-icon" title="No-scope"><img src="/icons/noscope.png" alt="No-scope" style="height:14px;width:auto;vertical-align:middle;" onerror="this.style.display='none'"></span>`
+      : '';
+    const wbHtml = data.isWallbang
+      ? `<span class="kill-wb-icon" title="Wallbang"><img src="/icons/wallbang.png" alt="Wallbang" style="height:14px;width:auto;vertical-align:middle;" onerror="this.replaceWith(document.createTextNode('🧱'))">${''}</span>`
+      : '';
+    const hsHtml = data.isHeadshot
+      ? `<span class="kill-hs-icon" title="Headshot"><img src="/icons/headshot.png" alt="Headshot" style="height:14px;width:auto;vertical-align:middle;" onerror="this.style.display='none'"></span>`
+      : '';
 
     entry.innerHTML =
       `<span class="kill-name ${killerClass}">${escapeHtml(data.killer)}</span>` +
       `<span class="kill-weapon-icon">${weaponSvg}</span>` +
+      nsHtml +
       wbHtml +
       hsHtml +
       `<span class="kill-name ${victimClass}">${escapeHtml(data.victim)}</span>`;
@@ -700,17 +709,91 @@ export class HUDManager {
     setTimeout(() => entry.remove(), 5000);
   }
 
+  private roundHistory: { winner: 'Vanguard' | 'Syndicate'; reason: string }[] = [];
+
+  public setHudHue(hueDeg: number): void {
+    if (typeof document === 'undefined') return;
+    const clamped = Math.max(0, Math.min(360, Math.round(hueDeg)));
+    document.documentElement.style.setProperty('--hud-hue', `${clamped}deg`);
+    const hueOffset = clamped - 198;
+    const bottom = document.getElementById('hud-bottom');
+    if (bottom) {
+      bottom.style.filter = hueOffset === 0 ? '' : `hue-rotate(${hueOffset}deg)`;
+    }
+  }
+
+  public recordRoundOutcome(
+    winner: 'Vanguard' | 'Syndicate',
+    reason: string,
+    maxRounds = 24
+  ): void {
+    this.roundHistory.push({ winner, reason });
+    if (this.roundHistory.length > maxRounds) {
+      this.roundHistory = this.roundHistory.slice(-maxRounds);
+    }
+    this.renderScoreboardRoundHistory(maxRounds);
+  }
+
+  public clearRoundHistory(maxRounds = 24): void {
+    this.roundHistory = [];
+    this.renderScoreboardRoundHistory(maxRounds);
+  }
+
+  public renderScoreboardRoundHistory(maxRounds = 24): void {
+    if (typeof document === 'undefined') return;
+    const modal = document.getElementById('scoreboard-modal');
+    if (!modal) return;
+    let strip = document.getElementById('scoreboard-round-history');
+    if (!strip) {
+      strip = document.createElement('div');
+      strip.id = 'scoreboard-round-history';
+      strip.className = 'scoreboard-round-history';
+      const table = modal.querySelector('.score-table');
+      if (table) modal.insertBefore(strip, table);
+      else modal.appendChild(strip);
+    }
+    const halfIdx = maxRounds === 24 ? 12 : 8;
+    let html = '';
+    for (let i = 0; i < maxRounds; i++) {
+      const entry = this.roundHistory[i];
+      const cls = entry ? (entry.winner === 'Vanguard' ? 'ct' : 't') : '';
+      const ht = i === halfIdx ? ' halftime' : '';
+      const low = (entry?.reason ?? '').toLowerCase();
+      const iconPath = entry
+        ? low.includes('defused')
+          ? '/icons/buy/defuser.svg'
+          : low.includes('detonated')
+            ? '/icons/buy/c4.svg'
+            : low.includes('time')
+              ? '/ui/match/timer.svg'
+              : '/ui/match/dead.svg'
+        : '';
+      const imgHtml = iconPath ? `<img src="${iconPath}" alt="" width="12" height="12">` : '';
+      html += `<span class="sb-round-pip ${cls}${ht}" title="Round ${i + 1}${entry ? ': ' + escapeHtml(entry.winner + ' - ' + entry.reason) : ''}">${imgHtml}<b>${i + 1}</b></span>`;
+    }
+    strip.innerHTML = html;
+  }
+
   public showRoundWinRibbon(
     winner: 'Vanguard' | 'Syndicate',
     reason: string,
     mvpName?: string,
-    durationMs = 4500
+    durationMs = 4500,
+    funFact?: string,
+    mvpReason?: string
   ): void {
+    if (typeof document === 'undefined') return;
     const existing = document.getElementById('round-banner');
     if (existing) existing.remove();
 
     const accent = winner === 'Vanguard' ? '#68a8e8' : '#e8b85a';
     const label = winner === 'Vanguard' ? 'VANGUARD WINS' : 'SYNDICATE WINS';
+    const mvpText = mvpName
+      ? `<div class="cs2-round-ribbon-mvp"><img src="/ui/match/star.svg" alt="" width="14" height="14" style="vertical-align:-2px;margin-right:5px;">MVP &bull; ${escapeHtml(mvpName)}${mvpReason ? ` <small style="opacity:0.8;">(${escapeHtml(mvpReason)})</small>` : ''}</div>`
+      : '';
+    const factText = funFact
+      ? `<div class="cs2-round-ribbon-fact" style="font-size:11px;color:#cbd5e1;margin-top:4px;letter-spacing:0.6px;">${escapeHtml(funFact)}</div>`
+      : '';
 
     const ribbon = document.createElement('div');
     ribbon.id = 'round-banner';
@@ -719,7 +802,8 @@ export class HUDManager {
     ribbon.innerHTML =
       `<div class="cs2-round-ribbon-title">${escapeHtml(label)}</div>` +
       `<div class="cs2-round-ribbon-sub">${escapeHtml(reason)}</div>` +
-      (mvpName ? `<div class="cs2-round-ribbon-mvp">MVP &bull; ${escapeHtml(mvpName)}</div>` : '');
+      factText +
+      mvpText;
 
     const overlay = document.getElementById('ui-overlay');
     if (overlay) {
@@ -775,6 +859,9 @@ export class HUDManager {
   }
 
   public triggerFlashEffect(durationSec: number): void {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.isFlashedUntilMs = Math.max(this.isFlashedUntilMs, nowMs + durationSec * 1000);
+    if (typeof document === 'undefined') return;
     const whiteout = document.createElement('div');
     whiteout.style.position = 'fixed';
     whiteout.style.inset = '0';

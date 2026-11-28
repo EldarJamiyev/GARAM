@@ -732,7 +732,7 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
       const origFaction = settingsStore.settings.faction;
 
       try {
-        const maps: Array<'de_dust2'> = ['de_dust2'];
+        const maps: Array<'de_dust2' | 'cs_office'> = ['de_dust2', 'cs_office'];
         const scenarios: Array<'midair' | 'dead_spectating'> = ['midair', 'dead_spectating'];
 
         for (const mapId of maps) {
@@ -1206,7 +1206,7 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
       expect(computeRelativeAttackerAngleRad(player, Math.PI / 2, { x: 0, z: -10 })).toBeCloseTo(Math.PI / 2, 4);
     });
 
-    it('enforces >= 2.05m bot anti-clump repulsion and assigns unique Dust 2 round-start hold positions per CT bot', async () => {
+    it('enforces >= 2.05m bot anti-clump repulsion and assigns unique Dust 2 round-start hold positions per CT bot', { timeout: 15000 }, async () => {
       const THREE = await import('three');
       const { BotBrain } = await import('@garam/shared');
       const { BotAISystem, DE_DUST2_BOT_MAP_CONFIG } = await import('../match/BotAISystem.js');

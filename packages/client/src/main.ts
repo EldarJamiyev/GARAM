@@ -69,6 +69,7 @@ export class GaramGame {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const viewmodel = new WeaponViewmodel();
+    viewmodel.setViewmodelCamera(this.sceneManager.viewmodelCamera);
     viewmodel.setFaction(settingsStore.settings.faction);
     viewmodel.setLeftHanded(!settingsStore.settings.rightHanded);
     viewmodel.setViewportAspect(window.innerWidth / Math.max(1, window.innerHeight));

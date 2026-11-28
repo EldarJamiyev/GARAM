@@ -588,7 +588,21 @@ export class BotBrain {
       const pushZ = dz / dist;
       const weight = (MIN_SPACING - dist) / MIN_SPACING;
 
-      // Always add a deterministic right-hand passing tangent so head-on bots smoothly pass
+      // Symmetrical right-hand corridor passing deflection (ported from cs2go steerAroundTeammate):
+      // Keeps forward progression along desiredDir while both oncoming bots veer to their right.
+      const ox = -dx;
+      const oz = -dz;
+      const ahead = ox * desiredDirX + oz * desiredDirZ;
+      const side = ox * desiredDirZ - oz * desiredDirX;
+      if (ahead >= 0 && ahead < 1.8 && Math.abs(side) < 0.9) {
+        const influence = (1 - ahead / 1.8) * (1 - Math.abs(side) / 0.9);
+        const fwdWeight = 1 - influence * 0.75;
+        const rightWeight = influence * 1.5;
+        dirX += (desiredDirX * fwdWeight + desiredDirZ * rightWeight) * 0.85;
+        dirZ += (desiredDirZ * fwdWeight - desiredDirX * rightWeight) * 0.85;
+      }
+
+      // Personal-space separation + parity tie-break
       const passSign = (botIndex % 2 === 0 ? 1 : -1);
       const tanX = -pushZ * passSign;
       const tanZ = pushX * passSign;
@@ -597,9 +611,7 @@ export class BotBrain {
       dirZ += (pushZ * 1.25 + tanZ * 0.72) * weight;
 
       // Gently yield speed when directly behind a teammate without ever freezing to 0.0
-      const toOtherX = -pushX;
-      const toOtherZ = -pushZ;
-      const dotHeading = toOtherX * desiredDirX + toOtherZ * desiredDirZ;
+      const dotHeading = (-pushX) * desiredDirX + (-pushZ) * desiredDirZ;
       if (dotHeading > 0.72 && dist < 1.55) {
         speedMultiplier = Math.min(speedMultiplier, Math.max(0.45, dist / 1.55));
       }

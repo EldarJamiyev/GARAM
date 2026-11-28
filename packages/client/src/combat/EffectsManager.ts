@@ -25,6 +25,8 @@ interface TracerInstance {
   endZ: number;
   lifetime: number;
   maxLifetime: number;
+  speedScale: number;
+  widthScale: number;
   active: boolean;
 }
 
@@ -78,12 +80,18 @@ export class EffectsManager {
   private shellLife: Float32Array;
   private shellBounces: Uint8Array;
 
-  // Pooled Instanced Volumetric Tracers (Max 24 = 1 draw call, Zero-GC)
+  // Pooled Instanced Volumetric Tracers (Max 24 = 1 draw call, Zero-GC, dual-texture core+glow ribbon)
   private tracerPool: TracerInstance[] = [];
   private tracerIndex = 0;
   private readonly MAX_TRACERS = 24;
   private tracerInstancedMesh: THREE.InstancedMesh;
-  private tracerMat: THREE.MeshBasicMaterial;
+  private tracerMat: THREE.ShaderMaterial;
+  private tracerStartsAttr!: THREE.InstancedBufferAttribute;
+  private tracerEndsAttr!: THREE.InstancedBufferAttribute;
+  private tracerOpacityAttr!: THREE.InstancedBufferAttribute;
+  private tracerWidthAttr!: THREE.InstancedBufferAttribute;
+  private tracerCoreTex: THREE.Texture | null = null;
+  private tracerGlowTex: THREE.Texture | null = null;
 
   // Instanced Impact Sparks & Dust Plumes (96 particles = 1 draw call, zero GC)
   private readonly MAX_PARTICLES = 96;
@@ -268,17 +276,109 @@ export class EffectsManager {
     this.shellLife = new Float32Array(this.MAX_SHELLS);
     this.shellBounces = new Uint8Array(this.MAX_SHELLS);
 
-    // 4. Initialize Razor-Thin Golden-Amber Instanced Tracer Pool (1 draw call, strictly clamped ahead of camera near-plane)
-    const tracerGeo = new THREE.BoxGeometry(0.010, 0.010, 1.0);
-    this.tracerMat = new THREE.MeshBasicMaterial({
-      color: 0xffd27a,
+    // 4. Dual-Layer Core + Glow Instanced CS2 Ribbon Tracers (1 draw call, clip-space clamped)
+    const tracerGeo = new THREE.PlaneGeometry(1, 1);
+    const tracerStarts = new Float32Array(this.MAX_TRACERS * 3);
+    const tracerEnds = new Float32Array(this.MAX_TRACERS * 3);
+    const tracerOpacities = new Float32Array(this.MAX_TRACERS);
+    const tracerWidths = new Float32Array(this.MAX_TRACERS);
+    this.tracerStartsAttr = new THREE.InstancedBufferAttribute(tracerStarts, 3);
+    this.tracerEndsAttr = new THREE.InstancedBufferAttribute(tracerEnds, 3);
+    this.tracerOpacityAttr = new THREE.InstancedBufferAttribute(tracerOpacities, 1);
+    this.tracerWidthAttr = new THREE.InstancedBufferAttribute(tracerWidths, 1);
+    this.tracerStartsAttr.setUsage(THREE.DynamicDrawUsage);
+    this.tracerEndsAttr.setUsage(THREE.DynamicDrawUsage);
+    this.tracerOpacityAttr.setUsage(THREE.DynamicDrawUsage);
+    this.tracerWidthAttr.setUsage(THREE.DynamicDrawUsage);
+    tracerGeo.setAttribute('aTracerStart', this.tracerStartsAttr);
+    tracerGeo.setAttribute('aTracerEnd', this.tracerEndsAttr);
+    tracerGeo.setAttribute('aTracerOpacity', this.tracerOpacityAttr);
+    tracerGeo.setAttribute('aTracerWidth', this.tracerWidthAttr);
+
+    this.tracerCoreTex = this.createProceduralTracerTex(true);
+    this.tracerGlowTex = this.createProceduralTracerTex(false);
+
+    this.tracerMat = new THREE.ShaderMaterial({
+      uniforms: {
+        coreMap: { value: this.tracerCoreTex },
+        glowMap: { value: this.tracerGlowTex },
+      },
+      vertexShader: `
+        attribute vec3 aTracerStart;
+        attribute vec3 aTracerEnd;
+        attribute float aTracerOpacity;
+        attribute float aTracerWidth;
+        varying vec2 vTexCoord;
+        varying float vOpacity;
+        void main() {
+          vOpacity = aTracerOpacity;
+          vTexCoord = vec2(uv.x, 1.0 - uv.y);
+          if (aTracerOpacity <= 0.001) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            return;
+          }
+          vec3 a = (viewMatrix * vec4(aTracerStart, 1.0)).xyz;
+          vec3 b = (viewMatrix * vec4(aTracerEnd, 1.0)).xyz;
+          vec3 axis = b - a;
+          vec2 lateral = vec2(-axis.y, axis.x);
+          if (dot(lateral, lateral) < 0.000001) lateral = vec2(1.0, 0.0);
+          vec3 point = mix(a, b, uv.y);
+          float radius = clamp(0.0254 * 0.78 * aTracerWidth, max(0.0012, -point.z * 0.0008), max(0.0024, -point.z * 0.0022));
+          point.xy += normalize(lateral) * position.x * radius * 2.0;
+          gl_Position = projectionMatrix * vec4(point, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D coreMap;
+        uniform sampler2D glowMap;
+        varying vec2 vTexCoord;
+        varying float vOpacity;
+        void main() {
+          if (vOpacity <= 0.001) discard;
+          vec4 sharp = texture2D(coreMap, vTexCoord);
+          vec4 soft = texture2D(glowMap, vTexCoord);
+          vec3 light = sharp.rgb * sharp.a + soft.rgb * soft.a * vec3(1.0, 0.48, 0.12) * 0.30;
+          gl_FragColor = vec4(light, vOpacity);
+          #include <colorspace_fragment>
+        }
+      `,
       transparent: true,
-      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      toneMapped: false,
     });
+
+    if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
+      const texLoader = new THREE.TextureLoader();
+      texLoader.load(
+        '/effects/tracer-core.png',
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          this.tracerCoreTex?.dispose();
+          this.tracerCoreTex = tex;
+          this.tracerMat.uniforms.coreMap.value = tex;
+        },
+        undefined,
+        () => {}
+      );
+      texLoader.load(
+        '/effects/tracer-glow.png',
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          this.tracerGlowTex?.dispose();
+          this.tracerGlowTex = tex;
+          this.tracerMat.uniforms.glowMap.value = tex;
+        },
+        undefined,
+        () => {}
+      );
+    }
+
     this.tracerInstancedMesh = new THREE.InstancedMesh(tracerGeo, this.tracerMat, this.MAX_TRACERS);
     this.tracerInstancedMesh.frustumCulled = false;
+    _dummy.matrix.identity();
     for (let i = 0; i < this.MAX_TRACERS; i++) {
       this.tracerInstancedMesh.setMatrixAt(i, _dummy.matrix);
       this.tracerPool.push({
@@ -290,6 +390,8 @@ export class EffectsManager {
         endZ: 0,
         lifetime: 0,
         maxLifetime: 0.065,
+        speedScale: 1.0,
+        widthScale: 1.0,
         active: false,
       });
     }
@@ -544,8 +646,13 @@ export class EffectsManager {
     tracer.endX = to.x;
     tracer.endY = to.y;
     tracer.endZ = to.z;
-    tracer.maxLifetime = weaponId === 'sovereign-awp' ? 0.075 : 0.065;
+    const isSniper = weaponId === 'sovereign-awp' || weaponId === 'schmidt-scout' || weaponId === 'scar20' || weaponId === 'g3sg1';
+    const isShotgun = weaponId === 'leone-m3' || weaponId === 'xm1014' || weaponId === 'nova' || weaponId === 'mag7' || weaponId === 'sawedoff';
+    const maxBoltLen = isSniper ? 14.0 : isShotgun ? 6.0 : 8.5;
+    tracer.maxLifetime = isSniper ? 0.095 : isShotgun ? 0.070 : 0.080;
     tracer.lifetime = tracer.maxLifetime;
+    tracer.speedScale = isSniper ? 1.35 : 1.0;
+    tracer.widthScale = isSniper ? 1.35 : 0.95;
     tracer.active = true;
 
     const segDx = tracer.endX - tracer.startX;
@@ -554,29 +661,61 @@ export class EffectsManager {
     const segDist = Math.hypot(segDx, segDy, segDz);
     if (segDist < 0.25) {
       tracer.active = false;
+      this.tracerOpacityAttr.setX(idx, 0);
+      this.tracerOpacityAttr.needsUpdate = true;
       return;
     }
 
-    // Clamp bolt tail strictly >= 0.0 along [start..end] (which is already >= 1.35m ahead of camera)
-    const maxBoltLen = weaponId === 'sovereign-awp' ? 7.5 : 4.2;
-    const headDist = Math.min(segDist, Math.max(0.8, segDist * 0.35));
+    const headDist = Math.min(segDist, Math.max(1.2, segDist * 0.42));
     const tailDist = Math.max(0, headDist - maxBoltLen);
-    const boltLen = Math.max(0.12, headDist - tailDist);
-    const midFrac = ((headDist + tailDist) * 0.5) / segDist;
+    const invSeg = 1 / segDist;
 
-    _tracerMid.set(
-      tracer.startX + segDx * midFrac,
-      tracer.startY + segDy * midFrac,
-      tracer.startZ + segDz * midFrac
+    this.tracerStartsAttr.setXYZ(
+      idx,
+      tracer.startX + segDx * tailDist * invSeg,
+      tracer.startY + segDy * tailDist * invSeg,
+      tracer.startZ + segDz * tailDist * invSeg
     );
-    _tracerTarget.set(tracer.endX, tracer.endY, tracer.endZ);
-    _dummy.position.copy(_tracerMid);
-    _dummy.lookAt(_tracerTarget);
-    const widthScale = weaponId === 'sovereign-awp' ? 1.35 : 0.95;
-    _dummy.scale.set(widthScale, widthScale, boltLen);
-    _dummy.updateMatrix();
-    this.tracerInstancedMesh.setMatrixAt(idx, _dummy.matrix);
-    this.tracerInstancedMesh.instanceMatrix.needsUpdate = true;
+    this.tracerEndsAttr.setXYZ(
+      idx,
+      tracer.startX + segDx * headDist * invSeg,
+      tracer.startY + segDy * headDist * invSeg,
+      tracer.startZ + segDz * headDist * invSeg
+    );
+    this.tracerOpacityAttr.setX(idx, 0.95);
+    this.tracerWidthAttr.setX(idx, tracer.widthScale);
+    this.tracerStartsAttr.needsUpdate = true;
+    this.tracerEndsAttr.needsUpdate = true;
+    this.tracerOpacityAttr.needsUpdate = true;
+    this.tracerWidthAttr.needsUpdate = true;
+  }
+
+  private createProceduralTracerTex(isCore: boolean): THREE.CanvasTexture | THREE.DataTexture {
+    if (typeof document === 'undefined') {
+      const data = new Uint8Array([255, isCore ? 245 : 180, isCore ? 200 : 80, 255]);
+      const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d')!;
+    const grad = ctx.createLinearGradient(0, 0, 0, 64);
+    if (isCore) {
+      grad.addColorStop(0, 'rgba(255,255,235,1.0)');
+      grad.addColorStop(0.55, 'rgba(255,220,145,0.8)');
+      grad.addColorStop(1, 'rgba(255,160,60,0.0)');
+    } else {
+      grad.addColorStop(0, 'rgba(255,180,80,0.75)');
+      grad.addColorStop(0.65, 'rgba(255,120,30,0.35)');
+      grad.addColorStop(1, 'rgba(255,80,10,0.0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
   }
 
   private emitParticle(
@@ -863,7 +1002,7 @@ export class EffectsManager {
   }
 
   public update(dt: number): void {
-    // 1. Tick volumetric instanced tracers along trajectory
+    // 1. Tick dual-layer instanced CS2 ribbon tracers along trajectory
     let tracersUpdated = false;
     for (let i = 0; i < this.MAX_TRACERS; i++) {
       const tracer = this.tracerPool[i];
@@ -871,10 +1010,7 @@ export class EffectsManager {
       tracer.lifetime -= dt;
       if (tracer.lifetime <= 0) {
         tracer.active = false;
-        _dummy.position.set(0, -500, 0);
-        _dummy.scale.set(0, 0, 0);
-        _dummy.updateMatrix();
-        this.tracerInstancedMesh.setMatrixAt(i, _dummy.matrix);
+        this.tracerOpacityAttr.setX(i, 0);
         tracersUpdated = true;
       } else {
         const progress = 1.0 - tracer.lifetime / Math.max(0.01, tracer.maxLifetime);
@@ -884,36 +1020,34 @@ export class EffectsManager {
         const dist = Math.hypot(dx, dy, dz);
         if (dist < 0.15) {
           tracer.active = false;
-          _dummy.position.set(0, -500, 0);
-          _dummy.scale.set(0, 0, 0);
-          _dummy.updateMatrix();
-          this.tracerInstancedMesh.setMatrixAt(i, _dummy.matrix);
+          this.tracerOpacityAttr.setX(i, 0);
           tracersUpdated = true;
           continue;
         }
-        // Advance head smoothly to impact while clamping tail >= 0.0 (always >= 1.35m in front of camera)
-        const headDist = Math.min(dist, Math.max(0.8, dist * (0.35 + progress * 0.72)));
-        const maxLen = Math.min(dist, 4.4 * (1.0 - progress * 0.45));
+        const invDist = 1 / dist;
+        const headDist = Math.min(dist, Math.max(1.2, dist * (0.42 + progress * 0.58 * tracer.speedScale)));
+        const maxLen = Math.min(dist, 9.5 * (1.0 - progress * 0.35));
         const tailDist = Math.max(0, headDist - maxLen);
-        const boltLen = Math.max(0.08, headDist - tailDist);
-        const midFrac = ((headDist + tailDist) * 0.5) / dist;
-        _tracerMid.set(
-          tracer.startX + dx * midFrac,
-          tracer.startY + dy * midFrac,
-          tracer.startZ + dz * midFrac
+        this.tracerStartsAttr.setXYZ(
+          i,
+          tracer.startX + dx * tailDist * invDist,
+          tracer.startY + dy * tailDist * invDist,
+          tracer.startZ + dz * tailDist * invDist
         );
-        _tracerTarget.set(tracer.endX, tracer.endY, tracer.endZ);
-        _dummy.position.copy(_tracerMid);
-        _dummy.lookAt(_tracerTarget);
-        const fade = Math.max(0.18, 1.0 - progress * 0.75);
-        _dummy.scale.set(fade, fade, boltLen);
-        _dummy.updateMatrix();
-        this.tracerInstancedMesh.setMatrixAt(i, _dummy.matrix);
+        this.tracerEndsAttr.setXYZ(
+          i,
+          tracer.startX + dx * headDist * invDist,
+          tracer.startY + dy * headDist * invDist,
+          tracer.startZ + dz * headDist * invDist
+        );
+        this.tracerOpacityAttr.setX(i, Math.max(0, (1.0 - progress) * 0.95));
         tracersUpdated = true;
       }
     }
     if (tracersUpdated) {
-      this.tracerInstancedMesh.instanceMatrix.needsUpdate = true;
+      this.tracerStartsAttr.needsUpdate = true;
+      this.tracerEndsAttr.needsUpdate = true;
+      this.tracerOpacityAttr.needsUpdate = true;
     }
 
     // 2. Tick caliber-matched instanced shell casings physics
@@ -1171,6 +1305,10 @@ export class EffectsManager {
     this.tracerInstancedMesh.geometry.dispose();
     this.tracerPool.length = 0;
     this.tracerMat.dispose();
+    this.tracerCoreTex?.dispose();
+    this.tracerGlowTex?.dispose();
+    this.tracerCoreTex = null;
+    this.tracerGlowTex = null;
 
     for (const slot of this.popupPool) {
       slot.el.remove();

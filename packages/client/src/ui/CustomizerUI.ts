@@ -1,5 +1,12 @@
 import { WEAPONS, WeaponDef } from '@garam/shared';
-import { settingsStore, CrosshairConfig } from '../core/SettingsStore.js';
+import {
+  settingsStore,
+  CrosshairConfig,
+  DEFAULT_KEY_BINDINGS,
+  type GraphicsQuality,
+} from '../core/SettingsStore.js';
+import { inspectRendererDiagnostics } from '../render/RendererDiagnostics.js';
+import { SkinBaker, wearConditionLabel, type SkinSelection } from '../render/SkinBaker.js';
 import {
   KUTUZA_KNIFE_CATALOG,
   KUTUZA_OPERATOR_POOLS,
@@ -8,6 +15,27 @@ import {
 
 export interface CustomizerCallbacks {
   onCrosshairChanged: (config: CrosshairConfig) => void;
+  onViewmodelChanged?: (opts: {
+    viewmodelFov: number;
+    viewmodelOffsetX: number;
+    viewmodelOffsetY: number;
+    viewmodelOffsetZ: number;
+    viewmodelPreset: 'Desktop' | 'Couch' | 'Classic';
+  }) => void;
+  onGraphicsChanged?: (quality: GraphicsQuality, occlusionCulling: boolean) => void;
+  onAudioHudChanged?: (opts: {
+    masterVolume: number;
+    effectsVolume: number;
+    musicVolume: number;
+    hudHue: number;
+    radarRotate: boolean;
+    radarZoom: number;
+    autoBunnyhop: boolean;
+  }) => void;
+  onKeyBindingsChanged?: (bindings: Record<string, string>) => void;
+  onSkinChanged?: (weaponId: string, selection: SkinSelection | null) => void;
+  getActiveWeaponId?: () => string;
+  getRendererContext?: () => WebGLRenderingContext | WebGL2RenderingContext | null;
   onGrantCash: () => void;
   onToggleInfiniteAmmo: (enabled: boolean) => void;
   onToggleShowImpacts: (enabled: boolean) => void;
@@ -79,10 +107,13 @@ export class CustomizerUI {
       </div>
 
       <div style="display: flex; gap: 6px; padding: 12px 24px 0; border-bottom: 1px solid rgba(255,255,255,0.08); flex-wrap: nowrap;">
-        <button class="cust-tab-btn active" data-tab="tab-crosshair" style="white-space: nowrap;">CROSSHAIR</button>
-        <button class="cust-tab-btn" data-tab="tab-weapons" style="white-space: nowrap;">WEAPON LAB</button>
-        <button class="cust-tab-btn" data-tab="tab-armory" style="white-space: nowrap;">CS2 ARMORY</button>
-        <button class="cust-tab-btn" data-tab="tab-sandbox" style="white-space: nowrap;">SANDBOX</button>
+        <button class="cust-tab-btn active" role="tab" aria-selected="true" data-tab="tab-crosshair" style="white-space: nowrap;">CROSSHAIR</button>
+        <button class="cust-tab-btn" role="tab" aria-selected="false" data-tab="tab-viewmodel" style="white-space: nowrap;">VIEWMODEL [F2]</button>
+        <button class="cust-tab-btn" role="tab" aria-selected="false" data-tab="tab-controls" style="white-space: nowrap;">CONTROLS</button>
+        <button class="cust-tab-btn" role="tab" aria-selected="false" data-tab="tab-video" style="white-space: nowrap;">VIDEO</button>
+        <button class="cust-tab-btn" role="tab" aria-selected="false" data-tab="tab-audio" style="white-space: nowrap;">AUDIO &amp; HUD</button>
+        <button class="cust-tab-btn" role="tab" aria-selected="false" data-tab="tab-armory" style="white-space: nowrap;">CS2 ARMORY</button>
+        <button class="cust-tab-btn" role="tab" aria-selected="false" data-tab="tab-sandbox" style="white-space: nowrap;">SANDBOX &amp; LAB</button>
       </div>
 
       <div style="padding: 20px 24px; overflow-y: auto; flex: 1;">
@@ -110,7 +141,78 @@ export class CustomizerUI {
           </div>
         </div>
 
-        <!-- TAB 2: WEAPONS LAB -->
+        <!-- TAB 2: VIEWMODEL [F2] -->
+        <div id="tab-viewmodel" class="cust-tab-content" role="tabpanel" style="display: none;">
+          <div style="display: flex; flex-direction: column; gap: 10px; font-size: 12px;">
+            <div class="cust-row">
+              <span>VIEWMODEL PRESET</span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="cust-btn vm-preset-btn" data-preset="Desktop">DESKTOP</button>
+                <button type="button" class="cust-btn vm-preset-btn" data-preset="Couch">COUCH</button>
+                <button type="button" class="cust-btn vm-preset-btn" data-preset="Classic">CLASSIC</button>
+              </div>
+            </div>
+            <div class="cust-row"><span>VIEWMODEL FOV</span><input type="range" id="vm-fov" min="54" max="68" step="1"><span id="vm-fov-v">60°</span></div>
+            <div class="cust-row"><span>OFFSET X</span><input type="range" id="vm-x" min="-2" max="2.5" step="0.1"><span id="vm-x-v">0.0</span></div>
+            <div class="cust-row"><span>OFFSET Y</span><input type="range" id="vm-y" min="-2" max="2" step="0.1"><span id="vm-y-v">0.0</span></div>
+            <div class="cust-row"><span>OFFSET Z</span><input type="range" id="vm-z" min="-2" max="2" step="0.1"><span id="vm-z-v">0.0</span></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: CONTROLS & KEYBINDINGS -->
+        <div id="tab-controls" class="cust-tab-content" role="tabpanel" style="display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span id="ctrl-rebind-status" style="font-size: 11px; color: #94a3b8;">Click any action to rebind. Press Escape to cancel.</span>
+            <button type="button" class="cust-btn" id="ctrl-reset-binds">RESET DEFAULTS</button>
+          </div>
+          <div id="ctrl-bindings-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px;">
+            ${Object.entries(DEFAULT_KEY_BINDINGS)
+              .map(
+                ([action, code]) =>
+                  `<div class="cust-row"><span>${action.toUpperCase()}</span><button type="button" class="cust-btn ctrl-bind-btn" data-bind-action="${action}">${code}</button></div>`
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <!-- TAB 4: VIDEO & PVS CULLING -->
+        <div id="tab-video" class="cust-tab-content" role="tabpanel" style="display: none;">
+          <div style="display: flex; flex-direction: column; gap: 10px; font-size: 12px;">
+            <div class="cust-row">
+              <span>RENDER QUALITY</span>
+              <select id="vid-quality" style="background: #11141a; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 5px 10px; border-radius: 4px;">
+                <option value="AUTO">AUTO</option>
+                <option value="POTATO">POTATO</option>
+                <option value="LOW">LOW</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="HIGH">HIGH</option>
+              </select>
+            </div>
+            <div class="cust-row">
+              <span>PVS OCCLUSION CULLING</span>
+              <input type="checkbox" id="vid-pvs-toggle" checked style="width: 18px; height: 18px; cursor: pointer;">
+            </div>
+            <div class="cust-row">
+              <span>ACTIVE GPU / ADAPTER</span>
+              <span id="vid-gpu-diag" style="color: #68a8e8; font-weight: 600;">Inspecting...</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: AUDIO, RADAR & HUD HUE -->
+        <div id="tab-audio" class="cust-tab-content" role="tabpanel" style="display: none;">
+          <div style="display: flex; flex-direction: column; gap: 10px; font-size: 12px;">
+            <div class="cust-row"><span>MASTER VOLUME</span><input type="range" id="aud-master" min="0" max="1" step="0.02"><span id="aud-master-v">85%</span></div>
+            <div class="cust-row"><span>EFFECTS VOLUME</span><input type="range" id="aud-sfx" min="0" max="1" step="0.02"><span id="aud-sfx-v">100%</span></div>
+            <div class="cust-row"><span>MUSIC KIT VOLUME</span><input type="range" id="aud-music" min="0" max="1" step="0.02"><span id="aud-music-v">25%</span></div>
+            <div class="cust-row"><span>HUD ACCENT HUE</span><input type="range" id="aud-hud-hue" min="0" max="360" step="1"><span id="aud-hud-hue-v">198°</span></div>
+            <div class="cust-row"><span>RADAR ZOOM</span><input type="range" id="aud-radar-zoom" min="0.4" max="1.2" step="0.05"><span id="aud-radar-zoom-v">0.70</span></div>
+            <div class="cust-row"><span>RADAR ROTATES WITH VIEW</span><input type="checkbox" id="aud-radar-rot" checked style="width:18px;height:18px;cursor:pointer;"></div>
+            <div class="cust-row"><span>AUTO BUNNYHOP (SANDBOX/CASUAL)</span><input type="checkbox" id="aud-autobhop" style="width:18px;height:18px;cursor:pointer;"></div>
+          </div>
+        </div>
+
+        <!-- WEAPON LAB (embedded inside Sandbox & Lab below for backward compatibility) -->
         <div id="tab-weapons" class="cust-tab-content" style="display: none;">
           <div style="margin-bottom: 14px; display: flex; gap: 8px;">
             <select id="cust-wp-select" style="background: #11141a; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 6px 12px; border-radius: 4px; font-size: 13px; flex: 1;">
@@ -171,6 +273,33 @@ export class CustomizerUI {
                 <div style="font-size: 11px; color: #8892a0;">Mounts the 3D StatTrak™ LED counter onto first-person firearms</div>
               </div>
               <input type="checkbox" id="armory-stattrak-toggle" style="width: 18px; height: 18px; cursor: pointer;">
+            </div>
+
+            <div class="cust-row" style="flex-direction: column; align-items: stretch; gap: 8px; margin-top: 4px; border-color: rgba(228,174,57,0.35);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-weight: 700; color: #e4ae39;">WEAPON FINISH STUDIO (2,005 SKINS · WEAR · SEED)</span>
+                <span id="armory-skin-backend" style="font-size: 10px; color: #38bdf8;">WEBGL2 PROCEDURAL</span>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <select id="armory-skin-select" style="flex:1; background: #11141a; border: 1px solid rgba(228,174,57,0.4); color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 12px;">
+                  <option value="">Factory Standard (Stock PBR)</option>
+                </select>
+                <button type="button" class="cust-btn" id="armory-skin-apply">APPLY FINISH</button>
+                <button type="button" class="cust-btn" id="armory-skin-reset">RESET</button>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;">
+                <label style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span>WEAR <small id="armory-skin-cond" style="color:#00ff88;">Factory New (0.01)</small></span>
+                  <input type="range" id="armory-skin-wear" min="0" max="1" step="0.005" value="0.01">
+                </label>
+                <label style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span>PATTERN SEED</span>
+                  <div style="display:flex;gap:4px;">
+                    <input type="number" id="armory-skin-seed" min="0" max="1000" value="1" style="width:64px;">
+                    <button type="button" class="cust-btn" id="armory-skin-rng">🎲</button>
+                  </div>
+                </label>
+              </div>
             </div>
           </div>
         </div>
@@ -264,6 +393,304 @@ export class CustomizerUI {
     return el;
   }
 
+  private bindExtendedSettingsTabs(): void {
+    // 1. Viewmodel Tab
+    const vmFov = this.modal.querySelector('#vm-fov') as HTMLInputElement | null;
+    const vmX = this.modal.querySelector('#vm-x') as HTMLInputElement | null;
+    const vmY = this.modal.querySelector('#vm-y') as HTMLInputElement | null;
+    const vmZ = this.modal.querySelector('#vm-z') as HTMLInputElement | null;
+    const syncVmOutputs = () => {
+      const s = settingsStore.settings;
+      if (vmFov) vmFov.value = String(s.viewmodelFov);
+      if (vmX) vmX.value = String(s.viewmodelOffsetX);
+      if (vmY) vmY.value = String(s.viewmodelOffsetY);
+      if (vmZ) vmZ.value = String(s.viewmodelOffsetZ);
+      const setOut = (id: string, txt: string) => {
+        const node = this.modal.querySelector(id);
+        if (node) node.textContent = txt;
+      };
+      setOut('#vm-fov-v', `${Math.round(s.viewmodelFov)}°`);
+      setOut('#vm-x-v', s.viewmodelOffsetX.toFixed(1));
+      setOut('#vm-y-v', s.viewmodelOffsetY.toFixed(1));
+      setOut('#vm-z-v', s.viewmodelOffsetZ.toFixed(1));
+    };
+    const emitVm = () => {
+      const s = settingsStore.settings;
+      this.callbacks.onViewmodelChanged?.({
+        viewmodelFov: s.viewmodelFov,
+        viewmodelOffsetX: s.viewmodelOffsetX,
+        viewmodelOffsetY: s.viewmodelOffsetY,
+        viewmodelOffsetZ: s.viewmodelOffsetZ,
+        viewmodelPreset: s.viewmodelPreset,
+      });
+    };
+    syncVmOutputs();
+    vmFov?.addEventListener('input', () => {
+      settingsStore.update('viewmodelFov', parseFloat(vmFov.value) || 60);
+      syncVmOutputs();
+      emitVm();
+    });
+    vmX?.addEventListener('input', () => {
+      settingsStore.update('viewmodelOffsetX', parseFloat(vmX.value) || 0);
+      syncVmOutputs();
+      emitVm();
+    });
+    vmY?.addEventListener('input', () => {
+      settingsStore.update('viewmodelOffsetY', parseFloat(vmY.value) || 0);
+      syncVmOutputs();
+      emitVm();
+    });
+    vmZ?.addEventListener('input', () => {
+      settingsStore.update('viewmodelOffsetZ', parseFloat(vmZ.value) || 0);
+      syncVmOutputs();
+      emitVm();
+    });
+    const VM_PRESETS: Record<'Desktop' | 'Couch' | 'Classic', [number, number, number, number]> = {
+      Desktop: [60, 0, 0, 0],
+      Couch: [54, 0, -0.5, 1.0],
+      Classic: [68, 2.5, 0, -1.5],
+    };
+    this.modal.querySelectorAll<HTMLButtonElement>('.vm-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.preset as 'Desktop' | 'Couch' | 'Classic';
+        const tuple = VM_PRESETS[preset];
+        if (!tuple) return;
+        settingsStore.update('viewmodelPreset', preset);
+        settingsStore.update('viewmodelFov', tuple[0]);
+        settingsStore.update('viewmodelOffsetX', tuple[1]);
+        settingsStore.update('viewmodelOffsetY', tuple[2]);
+        settingsStore.update('viewmodelOffsetZ', tuple[3]);
+        syncVmOutputs();
+        emitVm();
+        this.showStatusToast(`VIEWMODEL PRESET: ${preset.toUpperCase()}`);
+      });
+    });
+
+    // 2. Controls Keybindings Tab
+    let listeningBtn: HTMLButtonElement | null = null;
+    const statusEl = this.modal.querySelector('#ctrl-rebind-status') as HTMLElement | null;
+    const renderBindings = () => {
+      const map = settingsStore.settings.keyBindings || DEFAULT_KEY_BINDINGS;
+      this.modal.querySelectorAll<HTMLButtonElement>('.ctrl-bind-btn').forEach((btn) => {
+        const act = btn.dataset.bindAction || '';
+        btn.textContent = btn === listeningBtn ? 'PRESS KEY...' : map[act] || DEFAULT_KEY_BINDINGS[act] || '—';
+      });
+    };
+    renderBindings();
+    this.modal.querySelectorAll<HTMLButtonElement>('.ctrl-bind-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        listeningBtn = btn;
+        if (statusEl) statusEl.textContent = `Listening for ${btn.dataset.bindAction?.toUpperCase()}... Escape cancels.`;
+        renderBindings();
+      });
+    });
+    if (typeof document !== 'undefined') {
+      document.addEventListener(
+        'keydown',
+        (ev) => {
+          if (!listeningBtn) return;
+          if (!this.isOpen) {
+            listeningBtn = null;
+            renderBindings();
+            return;
+          }
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (ev.code === 'Escape') {
+            listeningBtn = null;
+            if (statusEl) statusEl.textContent = 'Binding unchanged.';
+            renderBindings();
+            return;
+          }
+          if (ev.metaKey || ev.code === 'F5' || ev.code === 'F12') {
+            if (statusEl) statusEl.textContent = 'Reserved browser key — choose another.';
+            return;
+          }
+          const action = listeningBtn.dataset.bindAction!;
+          const next = { ...(settingsStore.settings.keyBindings || DEFAULT_KEY_BINDINGS) };
+          const dup = Object.entries(next).find(([k, v]) => k !== action && v === ev.code);
+          if (dup) {
+            if (statusEl) statusEl.textContent = `${ev.code} already bound to ${dup[0].toUpperCase()}.`;
+            return;
+          }
+          next[action] = ev.code;
+          settingsStore.update('keyBindings', next);
+          this.callbacks.onKeyBindingsChanged?.(next);
+          listeningBtn = null;
+          if (statusEl) statusEl.textContent = `Bound ${action.toUpperCase()} -> ${ev.code}`;
+          renderBindings();
+        },
+        true
+      );
+    }
+    this.modal.querySelector('#ctrl-reset-binds')?.addEventListener('click', () => {
+      const next = { ...DEFAULT_KEY_BINDINGS };
+      settingsStore.update('keyBindings', next);
+      this.callbacks.onKeyBindingsChanged?.(next);
+      listeningBtn = null;
+      renderBindings();
+      this.showStatusToast('DEFAULT KEYBINDINGS RESTORED');
+    });
+
+    // 3. Video & PVS Diagnostics Tab
+    const vidQual = this.modal.querySelector('#vid-quality') as HTMLSelectElement | null;
+    const vidPvs = this.modal.querySelector('#vid-pvs-toggle') as HTMLInputElement | null;
+    const gpuEl = this.modal.querySelector('#vid-gpu-diag') as HTMLElement | null;
+    if (vidQual) {
+      vidQual.value = settingsStore.settings.graphicsQuality;
+      vidQual.addEventListener('change', () => {
+        const q = vidQual.value as GraphicsQuality;
+        settingsStore.update('graphicsQuality', q);
+        this.callbacks.onGraphicsChanged?.(q, settingsStore.settings.occlusionCulling);
+      });
+    }
+    if (vidPvs) {
+      vidPvs.checked = settingsStore.settings.occlusionCulling;
+      vidPvs.addEventListener('change', () => {
+        settingsStore.update('occlusionCulling', vidPvs.checked);
+        this.callbacks.onGraphicsChanged?.(settingsStore.settings.graphicsQuality, vidPvs.checked);
+      });
+    }
+    if (gpuEl) {
+      const diag = inspectRendererDiagnostics(this.callbacks.getRendererContext?.() ?? null);
+      gpuEl.textContent = diag.software ? `${diag.name} (SOFTWARE)` : diag.name;
+      gpuEl.style.color = diag.software ? '#ffaa00' : '#00ff88';
+    }
+
+    // 4. Audio, Radar & HUD Hue Tab
+    const audMaster = this.modal.querySelector('#aud-master') as HTMLInputElement | null;
+    const audSfx = this.modal.querySelector('#aud-sfx') as HTMLInputElement | null;
+    const audMusic = this.modal.querySelector('#aud-music') as HTMLInputElement | null;
+    const audHue = this.modal.querySelector('#aud-hud-hue') as HTMLInputElement | null;
+    const audZoom = this.modal.querySelector('#aud-radar-zoom') as HTMLInputElement | null;
+    const audRot = this.modal.querySelector('#aud-radar-rot') as HTMLInputElement | null;
+    const audBhop = this.modal.querySelector('#aud-autobhop') as HTMLInputElement | null;
+
+    const syncAudioUi = () => {
+      const s = settingsStore.settings;
+      if (audMaster) audMaster.value = String(s.masterVolume);
+      if (audSfx) audSfx.value = String(s.sfxVolume);
+      if (audMusic) audMusic.value = String(s.musicVolume);
+      if (audHue) audHue.value = String(s.hudHue);
+      if (audZoom) audZoom.value = String(s.radarZoom);
+      if (audRot) audRot.checked = s.radarRotate;
+      if (audBhop) audBhop.checked = s.autoBunnyhop;
+      const setOut = (id: string, txt: string) => {
+        const node = this.modal.querySelector(id);
+        if (node) node.textContent = txt;
+      };
+      setOut('#aud-master-v', `${Math.round(s.masterVolume * 100)}%`);
+      setOut('#aud-sfx-v', `${Math.round(s.sfxVolume * 100)}%`);
+      setOut('#aud-music-v', `${Math.round(s.musicVolume * 100)}%`);
+      setOut('#aud-hud-hue-v', `${Math.round(s.hudHue)}°`);
+      setOut('#aud-radar-zoom-v', s.radarZoom.toFixed(2));
+    };
+    const emitAudio = () => {
+      const s = settingsStore.settings;
+      this.callbacks.onAudioHudChanged?.({
+        masterVolume: s.masterVolume,
+        effectsVolume: s.sfxVolume,
+        musicVolume: s.musicVolume,
+        hudHue: s.hudHue,
+        radarRotate: s.radarRotate,
+        radarZoom: s.radarZoom,
+        autoBunnyhop: s.autoBunnyhop,
+      });
+    };
+    syncAudioUi();
+    audMaster?.addEventListener('input', () => {
+      settingsStore.update('masterVolume', parseFloat(audMaster.value));
+      syncAudioUi();
+      emitAudio();
+    });
+    audSfx?.addEventListener('input', () => {
+      settingsStore.update('sfxVolume', parseFloat(audSfx.value));
+      syncAudioUi();
+      emitAudio();
+    });
+    audMusic?.addEventListener('input', () => {
+      settingsStore.update('musicVolume', parseFloat(audMusic.value));
+      syncAudioUi();
+      emitAudio();
+    });
+    audHue?.addEventListener('input', () => {
+      settingsStore.update('hudHue', parseFloat(audHue.value));
+      syncAudioUi();
+      emitAudio();
+    });
+    audZoom?.addEventListener('input', () => {
+      settingsStore.update('radarZoom', parseFloat(audZoom.value));
+      syncAudioUi();
+      emitAudio();
+    });
+    audRot?.addEventListener('change', () => {
+      settingsStore.update('radarRotate', audRot.checked);
+      emitAudio();
+    });
+    audBhop?.addEventListener('change', () => {
+      settingsStore.update('autoBunnyhop', audBhop.checked);
+      emitAudio();
+    });
+
+    // 5. P4 Armory Finish / Wear / Pattern Seed Controls
+    const skinSel = this.modal.querySelector('#armory-skin-select') as HTMLSelectElement | null;
+    const skinWear = this.modal.querySelector('#armory-skin-wear') as HTMLInputElement | null;
+    const skinSeed = this.modal.querySelector('#armory-skin-seed') as HTMLInputElement | null;
+    const skinCond = this.modal.querySelector('#armory-skin-cond') as HTMLElement | null;
+    const skinBackend = this.modal.querySelector('#armory-skin-backend') as HTMLElement | null;
+    if (skinBackend) {
+      skinBackend.textContent = SkinBaker.getInstance().supportsWebGpu()
+        ? 'WEBGPU WGSL / WEBGL2 READY'
+        : 'WEBGL2 PROCEDURAL BAKER';
+    }
+    const updateWearBadge = () => {
+      const w = parseFloat(skinWear?.value || '0.01') || 0.01;
+      if (skinCond) skinCond.textContent = `${wearConditionLabel(w)} (${w.toFixed(2)})`;
+    };
+    updateWearBadge();
+    skinWear?.addEventListener('input', updateWearBadge);
+    this.modal.querySelector('#armory-skin-rng')?.addEventListener('click', () => {
+      if (skinSeed) skinSeed.value = String(Math.floor(Math.random() * 1001));
+    });
+    if (skinSel) {
+      void SkinBaker.getInstance()
+        .loadCatalog()
+        .then((catalog) => {
+          for (const entry of catalog.slice(0, 120)) {
+            if (skinSel.querySelector(`option[value="${entry.id}"]`)) continue;
+            const opt = document.createElement('option');
+            opt.value = entry.id;
+            opt.textContent = `${entry.name} (${entry.rarity})`;
+            skinSel.appendChild(opt);
+          }
+        });
+    }
+    this.modal.querySelector('#armory-skin-apply')?.addEventListener('click', () => {
+      const activeId = this.callbacks.getActiveWeaponId?.() || 'garam-47';
+      const id = skinSel?.value || '';
+      const wear = parseFloat(skinWear?.value || '0.01') || 0.01;
+      const seed = parseInt(skinSeed?.value || '1', 10) || 1;
+      if (!id) {
+        this.callbacks.onSkinChanged?.(activeId, null);
+        this.showStatusToast(`RESTORED STOCK ${activeId.toUpperCase()}`);
+        return;
+      }
+      const nextMap = { ...settingsStore.settings.equippedSkins, [activeId]: { id, wear, seed } };
+      settingsStore.update('equippedSkins', nextMap);
+      this.callbacks.onSkinChanged?.(activeId, { id, wear, seed });
+      this.showStatusToast(`EQUIPPED ${skinSel?.selectedOptions[0]?.textContent || id}`);
+    });
+    this.modal.querySelector('#armory-skin-reset')?.addEventListener('click', () => {
+      const activeId = this.callbacks.getActiveWeaponId?.() || 'garam-47';
+      const nextMap = { ...settingsStore.settings.equippedSkins };
+      delete nextMap[activeId];
+      settingsStore.update('equippedSkins', nextMap);
+      if (skinSel) skinSel.value = '';
+      this.callbacks.onSkinChanged?.(activeId, null);
+      this.showStatusToast(`CLEARED FINISH ON ${activeId.toUpperCase()}`);
+    });
+  }
+
   private showStatusToast(message: string, isError = false): void {
     const toast = this.modal.querySelector('#cust-status-toast') as HTMLElement | null;
     if (!toast) return;
@@ -279,18 +706,39 @@ export class CustomizerUI {
     // Close button
     this.modal.querySelector('#cust-close-btn')?.addEventListener('click', () => this.toggle(false));
 
-    // Tab switching
-    const tabBtns = this.modal.querySelectorAll('.cust-tab-btn');
-    tabBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        tabBtns.forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        const targetId = btn.getAttribute('data-tab');
-        this.modal.querySelectorAll('.cust-tab-content').forEach((c) => {
-          (c as HTMLElement).style.display = c.id === targetId ? 'block' : 'none';
-        });
+    // ARIA Tab switching + Left/Right/Home/End keyboard navigation
+    const tabBtns = Array.from(this.modal.querySelectorAll<HTMLButtonElement>('.cust-tab-btn'));
+    const activateTab = (btn: HTMLButtonElement) => {
+      tabBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+        b.tabIndex = active ? 0 : -1;
+      });
+      const targetId = btn.getAttribute('data-tab');
+      this.modal.querySelectorAll('.cust-tab-content').forEach((c) => {
+        const showWeaponsWithSandbox = targetId === 'tab-sandbox' && c.id === 'tab-weapons';
+        (c as HTMLElement).style.display = c.id === targetId || showWeaponsWithSandbox ? 'block' : 'none';
+      });
+    };
+    tabBtns.forEach((btn, index) => {
+      btn.addEventListener('click', () => activateTab(btn));
+      btn.addEventListener('keydown', (e) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        const nextIdx =
+          e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? tabBtns.length - 1
+              : (index + (e.key === 'ArrowRight' ? 1 : -1) + tabBtns.length) % tabBtns.length;
+        const nextBtn = tabBtns[nextIdx];
+        activateTab(nextBtn);
+        nextBtn.focus();
       });
     });
+
+    this.bindExtendedSettingsTabs();
 
     // Crosshair inputs
     const lenInput = this.modal.querySelector('#ch-len') as HTMLInputElement;

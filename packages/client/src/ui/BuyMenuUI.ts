@@ -24,6 +24,12 @@ export interface BuyMenuStateSnapshot {
   playerPos: THREE.Vector3;
 }
 
+export interface NearbyDroppedWeaponInfo {
+  id: string;
+  weaponId: string;
+  name: string;
+}
+
 export interface BuyMenuUICallbacks {
   onTogglePointerLock: (lock: boolean) => void;
   onWeaponEquipped: (slot: SlotNumber) => void;
@@ -31,6 +37,18 @@ export interface BuyMenuUICallbacks {
   onOnlineBuy?: (itemId: string) => boolean;
   getTeammateOwners?: () => Record<string, string[]>;
   onDropForTeammate?: (weaponId: string) => boolean;
+  onItemHover?: (itemId: string | null) => void;
+  getNearbyDroppedWeapons?: () => NearbyDroppedWeaponInfo[];
+  onPickupNearbyWeapon?: (dropId: string) => boolean;
+}
+
+/** Idempotent DOM property updater (ported from cs2go buy-menu.ts). */
+export function setBuyProperty<Target, Key extends keyof Target>(
+  target: Target,
+  key: Key,
+  value: Target[Key]
+): void {
+  if (target[key] !== value) target[key] = value;
 }
 
 const UTILITY_PRICES: Record<UtilityType, {
@@ -410,6 +428,29 @@ export class BuyMenuUI {
     if (key === this.lastLoadoutKey) return;
     this.lastLoadoutKey = key;
 
+    const dropStrip = document.getElementById('buy-dropped-strip');
+    if (dropStrip && this.callbacks.getNearbyDroppedWeapons) {
+      const nearby = this.callbacks.getNearbyDroppedWeapons();
+      if (nearby.length === 0) {
+        setBuyProperty(dropStrip, 'innerHTML', '');
+        dropStrip.style.display = 'none';
+      } else {
+        dropStrip.style.display = 'flex';
+        setBuyProperty(
+          dropStrip,
+          'innerHTML',
+          `<span class="buy-drop-label">GROUND:</span>` +
+            nearby
+              .slice(0, 4)
+              .map(
+                (d) =>
+                  `<button type="button" class="buy-drop-pick" data-pickup-id="${d.id}">${d.name}</button>`
+              )
+              .join('')
+        );
+      }
+    }
+
     const armorBadge =
       this.economy.armor > 0
         ? `<div class="buy-loadout-gear" title="Armor">${getBuyItemSilhouetteSvg(this.economy.hasHelmet ? 'kevlar-helmet' : 'kevlar')}</div>`
@@ -549,6 +590,16 @@ export class BuyMenuUI {
           previousArmor: prevArmor,
           previousHasHelmet: prevHelmet,
         });
+        this.economy.recordEquipmentPurchase?.({
+          kind: 'kevlar',
+          price: 650,
+          beforeArmor: prevArmor,
+          beforeHelmet: prevHelmet,
+          beforeKit: this.economy.hasDefuseKit,
+          afterArmor: 100,
+          afterHelmet: prevHelmet,
+          afterKit: this.economy.hasDefuseKit,
+        });
         this.captureRebuy();
         this.hud.addRadioMessage('Purchased Kevlar Vest ($650)');
         this.audio.playReload();
@@ -575,6 +626,16 @@ export class BuyMenuUI {
           previousArmor: prevArmor,
           previousHasHelmet: prevHelmet,
         });
+        this.economy.recordEquipmentPurchase?.({
+          kind: 'helmet',
+          price: 1000,
+          beforeArmor: prevArmor,
+          beforeHelmet: prevHelmet,
+          beforeKit: this.economy.hasDefuseKit,
+          afterArmor: 100,
+          afterHelmet: true,
+          afterKit: this.economy.hasDefuseKit,
+        });
         this.captureRebuy();
         this.hud.addRadioMessage('Purchased Kevlar + Tactical Helmet ($1,000)');
         this.audio.playReload();
@@ -592,8 +653,19 @@ export class BuyMenuUI {
       }
       const kitPrice = ECONOMY.prices.defuseKit;
       if (this.economy.spendCash(kitPrice)) {
+        const prevKit = this.economy.hasDefuseKit;
         this.economy.hasDefuseKit = true;
         this.economy.recordRoundPurchase?.({ itemId: 'defuse-kit', price: kitPrice });
+        this.economy.recordEquipmentPurchase?.({
+          kind: 'kit',
+          price: kitPrice,
+          beforeArmor: this.economy.armor,
+          beforeHelmet: this.economy.hasHelmet,
+          beforeKit: prevKit,
+          afterArmor: this.economy.armor,
+          afterHelmet: this.economy.hasHelmet,
+          afterKit: true,
+        });
         this.captureRebuy();
         this.hud.addRadioMessage(`Purchased Fast Defusal Kit ($${kitPrice})`);
         this.audio.playReload();
@@ -757,6 +829,19 @@ export class BuyMenuUI {
         this.triggerRejectionCue(check.reason || 'BUY WINDOW CLOSED');
         return false;
       }
+    }
+
+    const equipKind =
+      itemId === 'kevlar'
+        ? 'kevlar'
+        : itemId === 'kevlar-helmet'
+          ? 'helmet'
+          : itemId === 'defuse-kit'
+            ? 'kit'
+            : null;
+    if (equipKind && !this.economy.isEquipmentRefundable(equipKind)) {
+      this.triggerRejectionCue('REFUND INVALIDATED BY DAMAGE');
+      return false;
     }
 
     const record = this.economy.popRefundablePurchase?.(itemId);
@@ -945,6 +1030,7 @@ export class BuyMenuUI {
         const item = card?.getAttribute('data-buy') ?? null;
         if (item && item !== this.hoveredItemId) {
           this.hoveredItemId = item;
+          this.callbacks.onItemHover?.(item);
           this.renderWeaponTooltip();
         }
       });
@@ -952,7 +1038,20 @@ export class BuyMenuUI {
       gridEl.addEventListener('mouseleave', () => {
         if (this.hoveredItemId !== null) {
           this.hoveredItemId = null;
+          this.callbacks.onItemHover?.(null);
           this.renderWeaponTooltip();
+        }
+      });
+    }
+
+    const dropStrip = document.getElementById('buy-dropped-strip');
+    if (dropStrip) {
+      dropStrip.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement | null)?.closest?.('.buy-drop-pick');
+        const id = btn?.getAttribute('data-pickup-id');
+        if (id && this.callbacks.onPickupNearbyWeapon?.(id)) {
+          this.audio.playReload();
+          this.refreshCurrentState();
         }
       });
     }

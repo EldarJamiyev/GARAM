@@ -1925,29 +1925,40 @@
     }
     #map-selector {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
-      margin: 0;
+      gap: 6px;
+      margin: 2px 0 4px;
       padding: 0;
       justify-content: flex-start;
     }
     #map-selector .lobby-btn.map-heading-btn {
-      padding: 0;
-      background: transparent;
-      border: none;
+      flex: 0 0 auto;
+      height: 30px;
+      padding: 0 11px;
+      background: rgba(12, 18, 28, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 4px;
       box-shadow: none;
-      color: #F2EFE9;
+      color: #cbd5e1;
       font-family: inherit;
-      font-size: 27px;
+      font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.06em;
-      line-height: 1.05;
-      text-align: left;
-      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+      letter-spacing: 0.08em;
+      line-height: 1;
+      text-align: center;
+      transition: all 0.14s ease;
     }
     #map-selector .lobby-btn.map-heading-btn:hover {
-      background: transparent;
+      background: rgba(59, 158, 255, 0.18);
+      border-color: rgba(96, 165, 250, 0.55);
       color: #FFFFFF;
+    }
+    #map-selector .lobby-btn.map-heading-btn.active {
+      background: rgba(59, 158, 255, 0.25);
+      border-color: #60a5fa;
+      color: #FFFFFF;
+      box-shadow: 0 0 12px rgba(59, 158, 255, 0.28);
     }
 
     .lobby-status-line {
@@ -2680,6 +2691,37 @@
       .lobby-sandbox-cta { height: 48px; font-size: 12px; }
       .loadout-grid, .operators-grid { grid-template-columns: 1fr; }
     }
+    @font-face {
+      font-family: 'Stratum2';
+      src: url('/fonts/cs2/stratum2-regular.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Stratum2';
+      src: url('/fonts/cs2/stratum2-bold.woff2') format('woff2');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    :root { --hud-hue: 198deg; }
+    .lobby-nav-tab { position: relative; overflow: hidden; }
+    .nav-cell-field { position: absolute; inset: 0; pointer-events: none; display: grid; grid-template-columns: repeat(8, 1fr); opacity: 0; transition: opacity 0.2s; }
+    .lobby-nav-tab:hover .nav-cell-field { opacity: 0.7; }
+    .nav-cell { background: rgba(255,255,255,var(--cell-peak, 0.14)); opacity: 0; animation: navCellPulse var(--cell-duration, 2400ms) var(--cell-delay, 0ms) infinite ease-in-out; }
+    @keyframes navCellPulse { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+    .header-navigation-particles { position: absolute; inset: 0; margin: auto; pointer-events: none; z-index: 2; }
+    .scoreboard-round-history { display: flex; gap: 3px; align-items: center; justify-content: center; margin: 10px 0 8px; flex-wrap: wrap; }
+    .sb-round-pip { width: 22px; height: 26px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 3px; font-size: 9px; color: #94a3b8; }
+    .sb-round-pip.ct { border-color: rgba(104, 168, 232, 0.6); background: rgba(104, 168, 232, 0.14); color: #bfdbfe; }
+    .sb-round-pip.t { border-color: rgba(232, 184, 90, 0.6); background: rgba(232, 184, 90, 0.14); color: #fde68a; }
+    .sb-round-pip.halftime { margin-left: 8px; }
+    #buy-dropped-strip { align-items: center; padding: 0 10px; }
+    .buy-drop-label { font-size: 10px; font-weight: 700; color: #94a3b8; letter-spacing: 1px; margin-right: 4px; }
+    .buy-drop-pick { background: rgba(59,158,255,0.15); border: 1px solid rgba(59,158,255,0.45); color: #e2e8f0; font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 3px; cursor: pointer; }
+    .buy-drop-pick:hover { background: rgba(59,158,255,0.35); }
+    .public-lobby-row { justify-content: space-between; width: 100%; height: auto; padding: 6px 10px; font-size: 11px; text-align: left; }
   </style>
 </head>
 <body data-state="title">
@@ -2918,6 +2960,7 @@
         <button type="button" class="buy-hint-btn" id="buy-close-btn"><strong>[ESCAPE]</strong>BACK</button>
       </div>
       <div class="buy-loadout-strip" id="buy-loadout-strip"></div>
+      <div id="buy-dropped-strip" style="display: none; gap: 6px; align-items: center;"></div>
     </div>
   </div>
 
@@ -2987,7 +3030,7 @@
       <div class="lobby-field-group lobby-map-header-row">
         <div class="lobby-section-label">MAP</div>
         <div id="map-selector">
-          <button type="button" class="lobby-btn map-heading-btn active" data-map="de_dust2">DE_DUST2 // A-SITE</button>
+          <button type="button" class="lobby-btn map-heading-btn active" data-map="de_dust2">DE_DUST2</button>
         </div>
         <div class="lobby-status-line" id="asset-progress-container">
           <span class="lobby-status-dot" aria-hidden="true"></span>
@@ -3016,7 +3059,11 @@
         <div class="lobby-mp-inputs">
           <input type="text" class="lobby-text-input" id="player-callsign-input" value="SOVEREIGN-1" placeholder="Callsign" style="flex: 1;">
           <input type="text" class="lobby-text-input" id="server-url-input" value="ws://localhost:2567" placeholder="ws://localhost:2567" style="flex: 1.4;">
+          <input type="text" class="lobby-text-input" id="lobby-pin-input" value="" placeholder="Room / PIN" maxlength="10" style="max-width: 96px;">
+          <button type="button" class="lobby-btn" id="lobby-refresh-btn" style="flex: 0 0 auto; padding: 0 10px;">↻ LOBBIES</button>
         </div>
+        <div id="public-lobby-status" style="font-size: 10px; color: #94a3b8; margin-top: 6px;">Click ↻ LOBBIES to browse public rooms.</div>
+        <div id="public-lobby-list" style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px; max-height: 110px; overflow-y: auto;"></div>
       </div>
 
       <div class="lobby-field-group">

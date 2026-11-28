@@ -4,15 +4,117 @@ export const CS2_ARMS_MODEL_PATH = '/models/cs2_fps_arms.glb';
 export const VIEWMODEL_NEAR_PLANE = 0.05;
 
 /**
- * Authentic Counter-Strike 2 default viewmodel FOV:
- * 60 deg on desktop (aspect >= 1.2), gently clamped up to 66 deg max on narrow/portrait screens.
+ * Counter-Strike / Source 4:3 horizontal-to-vertical FOV conversion.
  */
-export function computeViewmodelFov(aspect: number): number {
+export function sourceVerticalFov(horizontalFov4x3Deg: number): number {
+  const safe = THREE.MathUtils.clamp(
+    Number.isFinite(horizontalFov4x3Deg) ? horizontalFov4x3Deg : 60,
+    45,
+    80
+  );
+  return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(safe) * 0.5) * (3 / 4)));
+}
+
+/**
+ * Unprojects a local point from viewmodel camera space (e.g., barrel muzzle tip) into
+ * corresponding world-space coordinates under the main worldCamera.
+ */
+export function viewmodelPointToWorld(
+  pointInViewmodel: THREE.Vector3,
+  vmCamera: THREE.PerspectiveCamera,
+  worldCamera: THREE.PerspectiveCamera,
+  out = new THREE.Vector3()
+): THREE.Vector3 {
+  out.copy(pointInViewmodel).project(vmCamera);
+  return out.unproject(worldCamera);
+}
+
+/**
+ * Authentic Counter-Strike 2 default viewmodel FOV:
+ * baseFov (default 60 deg) on desktop (aspect >= 1.2), gently clamped up to 66 deg max on narrow/portrait screens.
+ */
+export function computeViewmodelFov(aspect: number, baseFov = 60): number {
+  const safeBase = THREE.MathUtils.clamp(Number.isFinite(baseFov) ? baseFov : 60, 54, 68);
   const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9;
   if (safeAspect < 1.2) {
-    return THREE.MathUtils.clamp(60 + (1.2 - safeAspect) * 8.1, 60, 66);
+    return THREE.MathUtils.clamp(safeBase + (1.2 - safeAspect) * 8.1, safeBase, 66);
   }
-  return 60;
+  return safeBase;
+}
+
+export interface ForearmTwistBinding {
+  hand: THREE.Object3D;
+  restInverse: THREE.Quaternion;
+  twistAxis: THREE.Vector3;
+  helpers: Array<{
+    bone: THREE.Object3D;
+    rest: THREE.Quaternion;
+    weight: number;
+  }>;
+}
+
+const _twDelta = new THREE.Quaternion();
+const _twRoll = new THREE.Quaternion();
+
+/**
+ * Initializes forearm swing/twist decomposition helpers across Source/CS2/Rigify arm hierarchies
+ * so wrist pronation/supination during inspects and reloads never pinches forearm cuffs.
+ */
+export function initForearmTwists(armsRoot: THREE.Object3D): ForearmTwistBinding[] {
+  const bindings: ForearmTwistBinding[] = [];
+  for (const side of ['L', 'R'] as const) {
+    const hand =
+      armsRoot.getObjectByName(`hand_${side}`) ||
+      armsRoot.getObjectByName(`DEF-hand${side}_233`) ||
+      armsRoot.getObjectByName(`DEF-hand${side}`) ||
+      armsRoot.getObjectByName(`Hand_${side}`);
+    if (!hand) continue;
+
+    const helperDefs: Array<[string, number]> = [
+      [`arm_lower_${side}_twist`, 0.33],
+      [`arm_lower_${side}_twist1`, 0.67],
+      [`BoneTwist_03_${side}`, 0.25],
+      [`BoneTwist_02_${side}`, 0.5],
+      [`BoneTwist_01_${side}`, 0.75],
+      [`BoneTwist_03.${side}`, 0.25],
+      [`BoneTwist_02.${side}`, 0.5],
+      [`BoneTwist_01.${side}`, 0.75],
+      [`DEF-forearm${side}001_234`, 0.55],
+      [`DEF-forearm${side}001`, 0.55],
+    ];
+    const helpers: ForearmTwistBinding['helpers'] = [];
+    for (const [name, weight] of helperDefs) {
+      const bone = armsRoot.getObjectByName(name);
+      if (bone) {
+        helpers.push({ bone, rest: bone.quaternion.clone().normalize(), weight });
+      }
+    }
+    if (helpers.length > 0) {
+      bindings.push({
+        hand,
+        restInverse: hand.quaternion.clone().invert(),
+        twistAxis: new THREE.Vector3(0, 1, 0),
+        helpers,
+      });
+    }
+  }
+  return bindings;
+}
+
+export function updateForearmTwists(bindings: readonly ForearmTwistBinding[]): void {
+  for (let b = 0; b < bindings.length; b++) {
+    const { hand, restInverse, twistAxis, helpers } = bindings[b];
+    _twDelta.copy(hand.quaternion).multiply(restInverse).normalize();
+    if (_twDelta.w < 0) {
+      _twDelta.set(-_twDelta.x, -_twDelta.y, -_twDelta.z, -_twDelta.w);
+    }
+    const angle = 2 * Math.atan2(_twDelta.y, _twDelta.w);
+    for (let h = 0; h < helpers.length; h++) {
+      const { bone, rest, weight } = helpers[h];
+      _twRoll.setFromAxisAngle(twistAxis, angle * weight);
+      bone.quaternion.copy(_twRoll).multiply(rest).normalize();
+    }
+  }
 }
 
 /**
