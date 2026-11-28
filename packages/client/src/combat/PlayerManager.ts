@@ -115,6 +115,7 @@ export class PlayerManager {
 
     if (this.playerHealth <= 0) {
       this.deaths++;
+      this.audio.playPlayerDeath(attackerInfo?.weaponId === 'zeus-x27');
       const callsign = settingsStore.settings.callsign || 'Operator';
       const playerTeam = settingsStore.settings.faction;
       const opposingTeam: 'Vanguard' | 'Syndicate' = playerTeam === 'Vanguard' ? 'Syndicate' : 'Vanguard';
@@ -145,6 +146,8 @@ export class PlayerManager {
         this.spectator.startDeathCam(attackerPos);
       }
       // Note: RoundManager checks living team count (including player) to end the round cleanly
+    } else {
+      this.audio.playPlayerPain(dmg >= 28);
     }
   }
 
@@ -192,6 +195,20 @@ export class PlayerManager {
   public throwUtilityGrenade(mode: ThrowMode, worldCamera: THREE.Camera): void {
     const active = this.inventory.getActiveWeapon();
     const type = active.id as UtilityType;
+
+    if (type === 'healthshot') {
+      this.playerHealth = Math.min(100, this.playerHealth + 50);
+      this.audio.playHealthshot();
+      this.hud.addRadioMessage('Medi-Shot Injected: +50 HP Restored');
+      if (!this.economy.practiceInfiniteUtility) {
+        this.economy.consumeUtility('healthshot');
+      }
+      this.inventory.slots[4] = null;
+      this.inventory.equipSlot(1) || this.inventory.equipSlot(2) || this.inventory.equipSlot(3);
+      this.callbacks.onSyncActiveWeapon();
+      return;
+    }
+
     worldCamera.getWorldDirection(this._forward);
     this._spawnPos.copy(worldCamera.position).addScaledVector(this._forward, 0.4);
     this._playerVel.set(this.player.state.vx, this.player.state.vy, this.player.state.vz);
@@ -213,7 +230,14 @@ export class PlayerManager {
       he: 'he-grenade',
       molotov: 'molotov',
     };
-    const utilId = utilityMap[type];
+    let utilId = utilityMap[type];
+    if (
+      type === 'molotov' &&
+      !this.economy.hasUtility('molotov') &&
+      this.economy.hasUtility('incendiary')
+    ) {
+      utilId = 'incendiary';
+    }
     if (!this.economy.practiceInfiniteUtility && !this.economy.hasUtility(utilId)) {
       this.hud.showCenterBanner('NO UTILITY OWNED', `Buy ${utilId.toUpperCase()} in Buy Menu [B]`, 1400);
       return;

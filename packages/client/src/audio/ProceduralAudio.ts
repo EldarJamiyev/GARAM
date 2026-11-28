@@ -3,11 +3,16 @@ import { MapBlockCollider, intersectRayAABB } from '@garam/shared';
 import { ProceduralAudioCS16 } from './ProceduralAudioCS16.js';
 import {
   WEAPON_AUDIO_CATALOG,
+  KNIFE_AUDIO_FAMILIES,
   FOOTSTEP_AUDIO_POOLS,
+  EXTENDED_FOOTSTEP_POOLS,
+  LANDING_AUDIO_POOLS,
   TACTICAL_AUDIO_POOLS,
   CORE_PREFETCH_AUDIO_PATHS,
   getWeaponPreloadPaths,
 } from './CS2AudioCatalog.js';
+import { getKutuzaKnifeSpec } from '../render/KutuzaAssetCatalog.js';
+import { settingsStore } from '../core/SettingsStore.js';
 
 export type SurfaceMaterialType =
   | 'CONCRETE'
@@ -671,6 +676,21 @@ export class ProceduralAudio {
         pitchJitter: 0.045,
       })
     ) {
+      // Subtle CS2 low-end step weight + tactical suit/gear rustle layer
+      this.playSamplePool(EXTENDED_FOOTSTEP_POOLS.bassLayer, {
+        volume: worldPos ? 0.16 : 0.10,
+        destination: destinationNode,
+        pitchJitter: 0.04,
+      });
+      const suitPool =
+        settingsStore.settings.faction === 'Syndicate'
+          ? EXTENDED_FOOTSTEP_POOLS.suitT
+          : EXTENDED_FOOTSTEP_POOLS.suitCT;
+      this.playSamplePool(suitPool, {
+        volume: worldPos ? 0.14 : 0.09,
+        destination: destinationNode,
+        pitchJitter: 0.05,
+      });
       return;
     }
 
@@ -770,6 +790,14 @@ export class ProceduralAudio {
         pitchJitter: 0.015,
         trackReload: true,
       });
+      if (spec.clipHit?.length) {
+        this.playSamplePool(spec.clipHit, {
+          volume: 0.44,
+          delaySeconds: 0.34,
+          pitchJitter: 0.02,
+          trackReload: true,
+        });
+      }
       if (isEmpty && spec.boltRack) {
         const playedBolt = this.playSamplePool(spec.boltRack, {
           volume: 0.56,
@@ -798,10 +826,57 @@ export class ProceduralAudio {
       return;
     }
     this.initContext();
+    if (weaponId === 'smoke-grenade') {
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.smokeDraw, { volume: 0.48, pitchJitter: 0.02 });
+      return;
+    }
+    if (weaponId === 'flashbang') {
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.flashDraw, { volume: 0.48, pitchJitter: 0.02 });
+      return;
+    }
+    if (weaponId === 'he-grenade') {
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.heDraw, { volume: 0.48, pitchJitter: 0.02 });
+      return;
+    }
+    if (weaponId === 'molotov') {
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovDraw, { volume: 0.48, pitchJitter: 0.02 });
+      return;
+    }
+    if (weaponId === 'incendiary') {
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.incDraw, { volume: 0.48, pitchJitter: 0.02 });
+      return;
+    }
+    if (weaponId === 'decoy') {
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.decoyDraw, { volume: 0.48, pitchJitter: 0.02 });
+      return;
+    }
+    if (weaponId === 'pulse-core') {
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Draw, { volume: 0.50, pitchJitter: 0.01 });
+      return;
+    }
     const spec = WEAPON_AUDIO_CATALOG[weaponId];
     if (spec?.draw?.length) {
       this.playSamplePool(spec.draw, { volume: 0.46, pitchJitter: 0.02 });
     }
+  }
+
+  public playWeaponInspect(weaponId: string): void {
+    this.initContext();
+    if (weaponId === 'garam-karambit') {
+      const fam = getKutuzaKnifeSpec(settingsStore.settings.preferredKnifeId).audioFamily;
+      const set = KNIFE_AUDIO_FAMILIES[fam] ?? KNIFE_AUDIO_FAMILIES.default;
+      this.playSamplePool(set.inspect, { volume: 0.54, pitchJitter: 0.02 });
+      return;
+    }
+    const spec = WEAPON_AUDIO_CATALOG[weaponId];
+    if (spec?.inspectFx?.length) {
+      this.playSamplePool(spec.inspectFx, { volume: 0.52, pitchJitter: 0.02 });
+    }
+  }
+
+  public playFireModeSwitch(): void {
+    this.initContext();
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.fireModeSwitch, { volume: 0.48, pitchJitter: 0.02 });
   }
 
   public playScopeZoom(isZoomIn: boolean, weaponId?: string): void {
@@ -922,7 +997,12 @@ export class ProceduralAudio {
     slam.stop(t + 0.155);
   }
 
-  public playBodyHitCrunch(worldPos?: THREE.Vector3, listenerPos?: THREE.Vector3, blocks: MapBlockCollider[] = []): void {
+  public playBodyHitCrunch(
+    worldPos?: THREE.Vector3,
+    listenerPos?: THREE.Vector3,
+    blocks: MapBlockCollider[] = [],
+    hasArmor = true
+  ): void {
     this.initContext();
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
@@ -930,7 +1010,8 @@ export class ProceduralAudio {
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
 
-    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.bodyHitKevlar, { volume: 0.62, destination: dest, pitchJitter: 0.04 })) {
+    const hitPool = hasArmor ? TACTICAL_AUDIO_POOLS.bodyHitKevlar : TACTICAL_AUDIO_POOLS.bodyHitFlesh;
+    if (this.playSamplePool(hitPool, { volume: 0.62, destination: dest, pitchJitter: 0.04 })) {
       return;
     }
 
@@ -986,10 +1067,11 @@ export class ProceduralAudio {
     osc.stop(t + 0.04);
   }
 
-  public playHeadshotDink(): void {
+  public playHeadshotDink(hasHelmet = true): void {
     this.initContext();
     if (!this.ctx) return;
-    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.headshotArmor, { volume: 0.78, pitchJitter: 0.025 })) return;
+    const hsPool = hasHelmet ? TACTICAL_AUDIO_POOLS.headshotArmor : TACTICAL_AUDIO_POOLS.headshotNoArmor;
+    if (this.playSamplePool(hsPool, { volume: 0.78, pitchJitter: 0.025 })) return;
     if (this.playCachedBuffer('/audio/headshot_dink.mp3', 0.82)) return;
     const t = this.ctx.currentTime;
 
@@ -1017,6 +1099,7 @@ export class ProceduralAudio {
   public playKillChime(killIndex: number, isHeadshot: boolean): void {
     this.initContext();
     if (!this.ctx || !this.masterGain) return;
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.killConfirm, { volume: 0.42, pitchJitter: 0.02 });
     const t = this.ctx.currentTime;
     const scaleHz = [523.25, 659.25, 783.99, 987.77, 1174.66];
     const idx = Math.max(0, Math.min(scaleHz.length - 1, Math.round(killIndex) - 1));
@@ -1132,7 +1215,11 @@ export class ProceduralAudio {
   public playKnifeSlash(isHeavyStab = false): void {
     this.initContext();
     if (!this.ctx) return;
-    const pool = isHeavyStab ? TACTICAL_AUDIO_POOLS.knifeStab : TACTICAL_AUDIO_POOLS.knifeSlash;
+    const fam = getKutuzaKnifeSpec(settingsStore.settings.preferredKnifeId).audioFamily;
+    const famSet = KNIFE_AUDIO_FAMILIES[fam];
+    const pool = isHeavyStab
+      ? (famSet?.attack?.length ? famSet.attack : TACTICAL_AUDIO_POOLS.knifeStab)
+      : (famSet?.attack?.length ? famSet.attack : TACTICAL_AUDIO_POOLS.knifeSlash);
     if (this.playSamplePool(pool, { volume: 0.56, pitchJitter: 0.04 })) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -1167,13 +1254,19 @@ export class ProceduralAudio {
     }
   }
 
-  public playBombBeep(worldPos?: THREE.Vector3, listenerPos?: THREE.Vector3, blocks: MapBlockCollider[] = []): void {
+  public playBombBeep(
+    worldPos?: THREE.Vector3,
+    listenerPos?: THREE.Vector3,
+    blocks: MapBlockCollider[] = [],
+    isUrgent = false
+  ): void {
     this.initContext();
     if (!this.ctx) return;
     const dest = worldPos
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
-    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Beep, { volume: 0.58, destination: dest, pitchJitter: 0 })) return;
+    const beepPool = isUrgent ? TACTICAL_AUDIO_POOLS.c4BeepUrgent : TACTICAL_AUDIO_POOLS.c4Beep;
+    if (this.playSamplePool(beepPool, { volume: 0.58, destination: dest, pitchJitter: 0 })) return;
     if (this.playCachedBuffer('/audio/c4_beep.mp3', 0.58, dest)) return;
 
     const t = this.ctx.currentTime;
@@ -1216,21 +1309,47 @@ export class ProceduralAudio {
     osc.stop(t + 0.7);
   }
 
-  public playMolotovDetonate(worldPos?: THREE.Vector3, listenerPos?: THREE.Vector3, blocks: MapBlockCollider[] = []): void {
+  public playMolotovDetonate(
+    worldPos?: THREE.Vector3,
+    listenerPos?: THREE.Vector3,
+    blocks: MapBlockCollider[] = [],
+    isIncendiary = false
+  ): void {
     this.initContext();
     if (!this.ctx) return;
     const dest = worldPos
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
-    this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovSmash, { volume: 0.62, destination: dest, pitchJitter: 0.04 });
-    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovDetonate, { volume: 0.78, destination: dest, pitchJitter: 0.03 })) {
-      return;
+    if (isIncendiary) {
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovIgnite, { volume: 0.56, destination: dest, pitchJitter: 0.04 });
+      if (this.playSamplePool(TACTICAL_AUDIO_POOLS.incDetonate, { volume: 0.78, destination: dest, pitchJitter: 0.03 })) {
+        return;
+      }
+    } else {
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovSmash, { volume: 0.62, destination: dest, pitchJitter: 0.04 });
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovIgnite, { volume: 0.48, destination: dest, pitchJitter: 0.04 });
+      if (this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovDetonate, { volume: 0.78, destination: dest, pitchJitter: 0.03 })) {
+        return;
+      }
     }
     this.playGrenadeExplosion(worldPos, listenerPos, blocks);
   }
 
+  public playMolotovExtinguish(
+    worldPos?: THREE.Vector3,
+    listenerPos?: THREE.Vector3,
+    blocks: MapBlockCollider[] = []
+  ): void {
+    this.initContext();
+    if (!this.ctx) return;
+    const dest = worldPos
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      : this.masterGain!;
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovExtinguish, { volume: 0.74, destination: dest, pitchJitter: 0.02 });
+  }
+
   public playGrenadeBounce(
-    type: 'smoke-grenade' | 'flashbang' | 'he-grenade' | 'molotov' = 'he-grenade',
+    type: 'smoke-grenade' | 'flashbang' | 'he-grenade' | 'molotov' | 'incendiary' | 'decoy' = 'he-grenade',
     worldPos?: THREE.Vector3,
     listenerPos?: THREE.Vector3,
     blocks: MapBlockCollider[] = []
@@ -1245,17 +1364,95 @@ export class ProceduralAudio {
         ? TACTICAL_AUDIO_POOLS.smokeBounce
         : type === 'flashbang'
           ? TACTICAL_AUDIO_POOLS.flashBounce
-          : TACTICAL_AUDIO_POOLS.heBounce;
+          : type === 'incendiary'
+            ? TACTICAL_AUDIO_POOLS.incBounce
+            : TACTICAL_AUDIO_POOLS.heBounce;
     if (this.playSamplePool(pool, { volume: 0.45, destination: dest, pitchJitter: 0.06 })) {
       return;
     }
     this.playFootstep('CONCRETE', worldPos, listenerPos, blocks);
   }
 
-  public playGrenadeThrow(): void {
+  public playGrenadeThrow(type?: string): void {
     this.initContext();
     if (!this.ctx) return;
-    this.playSamplePool(TACTICAL_AUDIO_POOLS.grenadeThrow, { volume: 0.52, pitchJitter: 0.04 });
+    const pool =
+      type === 'incendiary'
+        ? TACTICAL_AUDIO_POOLS.incThrow
+        : type === 'decoy'
+          ? TACTICAL_AUDIO_POOLS.decoyThrow
+          : TACTICAL_AUDIO_POOLS.grenadeThrow;
+    this.playSamplePool(pool, { volume: 0.52, pitchJitter: 0.04 });
+  }
+
+  public playLanding(surface: SurfaceMaterialType = 'CONCRETE', impactSpeed = 4.5): void {
+    this.initContext();
+    if (!this.ctx) return;
+    const vol = Math.min(0.75, Math.max(0.28, impactSpeed * 0.09));
+    const pool = LANDING_AUDIO_POOLS[surface] || LANDING_AUDIO_POOLS.CONCRETE;
+    this.playSamplePool(pool, { volume: vol, pitchJitter: 0.04 });
+  }
+
+  public playJumpLaunch(): void {
+    this.initContext();
+    if (!this.ctx) return;
+    this.playSamplePool(EXTENDED_FOOTSTEP_POOLS.jumpLaunch, { volume: 0.34, pitchJitter: 0.03 });
+  }
+
+  public playZeusShot(hitTarget: boolean): void {
+    this.initContext();
+    if (!this.ctx) return;
+    const spec = WEAPON_AUDIO_CATALOG['zeus-x27'];
+    this.playSamplePool(spec.shots, { volume: 0.88, pitchJitter: 0.02 });
+    if (hitTarget && spec.specialFx?.[0]) {
+      this.playSamplePool([spec.specialFx[0]], { volume: 0.82, delaySeconds: 0.04, pitchJitter: 0.02 });
+      this.playSamplePool(TACTICAL_AUDIO_POOLS.deathTaserMale, { volume: 0.65, delaySeconds: 0.06, pitchJitter: 0.03 });
+    }
+  }
+
+  public playHealthshot(): void {
+    this.initContext();
+    if (!this.ctx) return;
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.respawn, { volume: 0.64, pitchJitter: 0.02 });
+  }
+
+  public playPlayerPain(isBurn = false): void {
+    this.initContext();
+    if (!this.ctx) return;
+    const pool = isBurn ? TACTICAL_AUDIO_POOLS.burnDamage : TACTICAL_AUDIO_POOLS.painMale;
+    this.playSamplePool(pool, { volume: 0.52, pitchJitter: 0.04 });
+  }
+
+  public playPlayerDeath(isTaser = false): void {
+    this.initContext();
+    if (!this.ctx) return;
+    const pool = isTaser ? TACTICAL_AUDIO_POOLS.deathTaserMale : TACTICAL_AUDIO_POOLS.deathMale;
+    this.playSamplePool(pool, { volume: 0.62, pitchJitter: 0.03 });
+  }
+
+  public playC4Plant(worldPos?: THREE.Vector3): void {
+    this.initContext();
+    const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Plant, { volume: 0.68, destination: dest, pitchJitter: 0 });
+  }
+
+  public playC4DisarmStart(worldPos?: THREE.Vector3): void {
+    this.initContext();
+    const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.c4DisarmStart, { volume: 0.68, destination: dest, pitchJitter: 0 });
+  }
+
+  public playC4DisarmFinish(worldPos?: THREE.Vector3): void {
+    this.initContext();
+    const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.c4DisarmFinish, { volume: 0.72, destination: dest, pitchJitter: 0 });
+  }
+
+  public playC4Explode(worldPos?: THREE.Vector3): void {
+    this.initContext();
+    const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Explode, { volume: 0.92, destination: dest, pitchJitter: 0 });
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Debris, { volume: 0.55, destination: dest, delaySeconds: 0.35, pitchJitter: 0.04 });
   }
 
   public playSmokeDeploy(): void {
@@ -1322,6 +1519,9 @@ export class ProceduralAudio {
 
   public playKnifeDraw(): void {
     this.initContext();
+    const fam = getKutuzaKnifeSpec(settingsStore.settings.preferredKnifeId).audioFamily;
+    const famSet = KNIFE_AUDIO_FAMILIES[fam];
+    if (famSet?.deploy?.length && this.playSamplePool(famSet.deploy, { volume: 0.56, pitchJitter: 0.02 })) return;
     if (this.playSamplePool(TACTICAL_AUDIO_POOLS.knifeDeploy, { volume: 0.56, pitchJitter: 0.02 })) return;
     if (this.playCachedBuffer('/audio/knife_draw.mp3', 0.6)) return;
     if (!this.ctx) return;
@@ -1503,7 +1703,8 @@ export class ProceduralAudio {
   public playSprayAerosol(): void {
     this.initContext();
     if (!this.ctx || !this.sharedNoiseBuffer || !this.masterGain) return;
-    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.spray, { volume: 0.58, pitchJitter: 0.03 })) {
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.sprayShake, { volume: 0.44, pitchJitter: 0.04 });
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.spray, { volume: 0.58, delaySeconds: 0.12, pitchJitter: 0.03 })) {
       return;
     }
     ProceduralAudioCS16.playSprayAerosol(this.ctx, this.masterGain, this.sharedNoiseBuffer);
@@ -1514,6 +1715,10 @@ export class ProceduralAudio {
     if (!this.ctx || !this.masterGain) return;
     const spec = weaponId ? WEAPON_AUDIO_CATALOG[weaponId] : WEAPON_AUDIO_CATALOG['vanguard-m4'];
     const pool = attach ? spec?.silencerOn : spec?.silencerOff;
+    if (spec?.silencerScrew?.length) {
+      this.playSamplePool(spec.silencerScrew, { volume: 0.42, delaySeconds: 0.22, pitchJitter: 0.02 });
+      this.playSamplePool(spec.silencerScrew, { volume: 0.42, delaySeconds: 0.52, pitchJitter: 0.02 });
+    }
     if (this.playSamplePool(pool, { volume: 0.55, pitchJitter: 0.01 })) {
       return;
     }

@@ -15,7 +15,7 @@ export interface BuyZonesConfig {
 export interface RoundPurchaseRecord {
   itemId: string;
   price: number;
-  slot?: 1 | 2;
+  slot?: 1 | 2 | 3;
   previousWeaponId?: string | null;
   previousArmor?: number;
   previousHasHelmet?: boolean;
@@ -44,6 +44,9 @@ export class EconomyManager {
     'flashbang': 0,
     'he-grenade': 0,
     'molotov': 0,
+    'incendiary': 0,
+    'decoy': 0,
+    'healthshot': 0,
   };
 
   constructor(spawnZones: BuyZonesConfig = SPAWN_ZONES) {
@@ -187,6 +190,9 @@ export class EconomyManager {
       'flashbang': 2,
       'he-grenade': 1,
       'molotov': 1,
+      'incendiary': 1,
+      'decoy': 1,
+      'healthshot': 1,
     };
   }
 }

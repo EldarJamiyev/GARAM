@@ -5,7 +5,10 @@ import {
   getKutuzaUrls,
   KUTUZA_WEAPON_1P_ROTATION,
   KUTUZA_VIEWMODEL_TARGET_LENGTH,
+  KUTUZA_KNIFE_CATALOG,
+  KUTUZA_MISC_MODELS,
 } from '../render/KutuzaAssetCatalog.js';
+import { settingsStore } from '../core/SettingsStore.js';
 import { buildProceduralCS2Weapon } from '../render/ProceduralWeaponBuilder.js';
 import { ArmIKSolver } from './ArmIKSolver.js';
 import {
@@ -866,6 +869,13 @@ export class WeaponViewmodel {
   // Weapons currently showing procedural fallback that can lazily upgrade to Kutuza CS2 GLBs on equip
   private proceduralFallbackWeapons: Set<string> = new Set();
   private kutuzaUpgradePending: Set<string> = new Set();
+  private activeKnifeModelId = 'karambit';
+  private statTrakEnabled = true;
+  private statTrakKills = 0;
+  private statTrakGroup: THREE.Group | null = null;
+  private statTrakCanvas: HTMLCanvasElement | null = null;
+  private statTrakTexture: THREE.CanvasTexture | null = null;
+  private statTrakLoading = false;
 
   // Spring physics states
   private targetPos = new THREE.Vector3(0.14, -0.13, -0.32);
@@ -1397,16 +1407,26 @@ export class WeaponViewmodel {
       'pulse-core': 'pulse_core_c4',
     };
 
-    // 3. Load All 9 CS2 Weapons in parallel and bind them to calibrated skeletal socket bones
+    const CORE_BUNDLED_LOCAL_WEAPONS = new Set([
+      'garam-47',
+      'vanguard-m4',
+      'sovereign-awp',
+      'desert-eagle',
+      'garam-karambit',
+    ]);
+
+    // 3. Load all CS2 weapons: bundled local GLBs load immediately; all remaining CS2 weapons
+    // mount an instant procedural placeholder and lazily hot-swap to Kutuza CS2 GLBs on equip (0 404s)
     const weaponIds = Object.keys(WEAPON_SOCKET_CONFIGS);
     await Promise.all(
       weaponIds.map(async (weaponId) => {
         const cfg = WEAPON_SOCKET_CONFIGS[weaponId];
         try {
           const manifestKey = OPTIONAL_MANIFEST_KEYS[weaponId];
+          const isBundledLocal = CORE_BUNDLED_LOCAL_WEAPONS.has(weaponId);
           let loadedModel: THREE.Object3D | null = null;
 
-          if (!manifestKey || assetManifest[manifestKey] === true) {
+          if (isBundledLocal || (manifestKey && assetManifest[manifestKey] === true)) {
             loadedModel = await assetManager.loadModel(cfg.modelPath, {
               targetLength: cfg.targetLength,
               anchorBoneName: cfg.anchorBoneName,
@@ -1418,7 +1438,7 @@ export class WeaponViewmodel {
             });
           }
 
-          if (!loadedModel && manifestKey) {
+          if (!loadedModel && !isBundledLocal) {
             const wrapper = new THREE.Group();
             wrapper.name = `procedural_cs2_${weaponId}`;
             const inner = buildProceduralCS2Weapon(weaponId);
@@ -1568,13 +1588,194 @@ export class WeaponViewmodel {
     if (this.proceduralFallbackWeapons.has(this.currentWeaponId)) {
       void this.tryUpgradeWeaponWithKutuzaGLB(this.currentWeaponId);
     }
+    const preferredKnife = settingsStore.settings.preferredKnifeId;
+    if (preferredKnife && preferredKnife !== 'karambit') {
+      void this.setKnifeModel(preferredKnife);
+    }
+    this.statTrakEnabled = settingsStore.settings.statTrakEnabled;
+    if (this.statTrakEnabled) {
+      void this.setStatTrakEnabled(true);
+    }
+  }
+
+  /**
+   * Hot-swaps the player's melee knife model to any of the 22 Kutuza CS2 knife GLBs.
+   */
+  public async setKnifeModel(knifeId: string): Promise<void> {
+    this.activeKnifeModelId = knifeId;
+    const spec = KUTUZA_KNIFE_CATALOG.find((k) => k.id === knifeId);
+    const holder = this.glbWeaponRoots.get('garam-karambit');
+    if (!spec || !holder) return;
+
+    try {
+      const entry = await kutuzaCatalog.getModelEntry(spec.id);
+      if (!entry || this.activeKnifeModelId !== knifeId) return;
+
+      const loadedModel = await AssetManager.getInstance().loadModelWithFallback(
+        getKutuzaUrls(entry),
+        {
+          targetLength: spec.targetLength,
+          centerPivot: true,
+          rotationEuler: KUTUZA_WEAPON_1P_ROTATION,
+          envMapIntensity: 1.95,
+          castShadow: false,
+          receiveShadow: false,
+        }
+      );
+      if (!loadedModel || this.activeKnifeModelId !== knifeId) return;
+
+      calibrateWeaponPBRMaterials(loadedModel, 'garam-karambit');
+
+      while (holder.children.length > 0) {
+        holder.remove(holder.children[0]);
+      }
+
+      const cfg = WEAPON_SOCKET_CONFIGS['garam-karambit'];
+      const pivot = cfg?.ringPivotLocal ?? [0, 0.0251, 0.0835];
+      const ringSpinGroup = new THREE.Group();
+      ringSpinGroup.position.set(pivot[0], pivot[1], pivot[2]);
+      loadedModel.position.set(-pivot[0], -pivot[1], -pivot[2]);
+      ringSpinGroup.add(loadedModel);
+      holder.add(ringSpinGroup);
+      this.karambitRingSpinGroup = ringSpinGroup;
+
+      if (this.isLeftHanded) {
+        this.setLeftHanded(true);
+      }
+      if (this.currentWeaponId === 'garam-karambit') {
+        this.syncArmVisibility();
+      }
+    } catch {
+      // Retain currently mounted knife if offline
+    }
+  }
+
+  private renderStatTrakCanvas(): void {
+    if (!this.statTrakCanvas || !this.statTrakTexture) return;
+    const ctx = this.statTrakCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#090b0d';
+    ctx.fillRect(0, 0, 128, 48);
+    ctx.strokeStyle = '#d96b1f';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, 124, 44);
+    ctx.fillStyle = '#ff7b1c';
+    ctx.font = 'bold 26px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const formatted = String(Math.max(0, Math.min(999999, Math.floor(this.statTrakKills)))).padStart(6, '0');
+    ctx.fillText(formatted, 64, 25);
+    this.statTrakTexture.needsUpdate = true;
+  }
+
+  private attachStatTrakToActiveWeapon(): void {
+    if (!this.statTrakGroup) return;
+    if (this.statTrakGroup.parent) {
+      this.statTrakGroup.parent.remove(this.statTrakGroup);
+    }
+    const isNonFirearm =
+      this.currentWeaponId === 'garam-karambit' ||
+      this.currentWeaponId === 'smoke-grenade' ||
+      this.currentWeaponId === 'flashbang' ||
+      this.currentWeaponId === 'he-grenade' ||
+      this.currentWeaponId === 'molotov' ||
+      this.currentWeaponId === 'incendiary' ||
+      this.currentWeaponId === 'decoy' ||
+      this.currentWeaponId === 'pulse-core' ||
+      this.currentWeaponId === 'healthshot' ||
+      this.currentWeaponId === 'tactical-shield';
+
+    if (!this.statTrakEnabled || isNonFirearm) {
+      this.statTrakGroup.visible = false;
+      return;
+    }
+
+    const holder = this.glbWeaponRoots.get(this.currentWeaponId);
+    if (!holder) {
+      this.statTrakGroup.visible = false;
+      return;
+    }
+
+    const isPistol =
+      this.currentWeaponId === 'desert-eagle' ||
+      this.currentWeaponId === 'glock-18' ||
+      this.currentWeaponId === 'usp-s' ||
+      this.currentWeaponId === 'p2000' ||
+      this.currentWeaponId === 'p250' ||
+      this.currentWeaponId === 'fiveseven' ||
+      this.currentWeaponId === 'tec9' ||
+      this.currentWeaponId === 'cz75a' ||
+      this.currentWeaponId === 'r8-revolver' ||
+      this.currentWeaponId === 'dual-elites' ||
+      this.currentWeaponId === 'zeus-x27';
+
+    this.statTrakGroup.visible = true;
+    this.statTrakGroup.position.set(isPistol ? -0.022 : -0.028, isPistol ? 0.042 : 0.056, isPistol ? -0.05 : -0.10);
+    this.statTrakGroup.scale.setScalar(isPistol ? 0.72 : 1.0);
+    holder.add(this.statTrakGroup);
+  }
+
+  public async setStatTrakEnabled(enabled: boolean): Promise<void> {
+    this.statTrakEnabled = enabled;
+    if (!enabled) {
+      this.attachStatTrakToActiveWeapon();
+      return;
+    }
+    if (!this.statTrakGroup && !this.statTrakLoading) {
+      this.statTrakLoading = true;
+      try {
+        const group = new THREE.Group();
+        group.name = 'stattrak_counter_module';
+        const canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 48;
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        this.statTrakCanvas = canvas;
+        this.statTrakTexture = tex;
+
+        const screen = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.036, 0.014),
+          new THREE.MeshBasicMaterial({ map: tex })
+        );
+        screen.position.set(-0.004, 0, 0);
+        screen.rotation.y = -Math.PI / 2;
+        group.add(screen);
+
+        const entry = await kutuzaCatalog.getModelEntry(KUTUZA_MISC_MODELS.statTrakModule);
+        if (entry) {
+          const glb = await AssetManager.getInstance().loadModelWithFallback(getKutuzaUrls(entry), {
+            targetLength: 0.046,
+            centerPivot: true,
+            rotationEuler: KUTUZA_WEAPON_1P_ROTATION,
+            envMapIntensity: 1.6,
+            castShadow: false,
+            receiveShadow: false,
+          });
+          if (glb) {
+            group.add(glb);
+          }
+        }
+        this.statTrakGroup = group;
+        this.renderStatTrakCanvas();
+      } catch {
+        // Ignore offline StatTrak mesh error
+      } finally {
+        this.statTrakLoading = false;
+      }
+    }
+    this.attachStatTrakToActiveWeapon();
+  }
+
+  public setStatTrakCount(kills: number): void {
+    this.statTrakKills = kills;
+    this.renderStatTrakCanvas();
   }
 
   /**
    * Lazily downloads and hot-swaps a Kutuza CS2 GLB for weapons that booted with a
-   * procedural placeholder (FAMAS, Galil, Scout, P90, MP5, M3/Nova, XM1014, Dual Elites,
-   * grenades, C4) so startup stays instantaneous while every equipped weapon upgrades to
-   * authentic CS2 PBR geometry.
+   * procedural placeholder so startup stays instantaneous while every equipped weapon
+   * upgrades to authentic CS2 PBR geometry.
    */
   private async tryUpgradeWeaponWithKutuzaGLB(weaponId: string): Promise<void> {
     if (!this.proceduralFallbackWeapons.has(weaponId) || this.kutuzaUpgradePending.has(weaponId)) {
@@ -1593,6 +1794,9 @@ export class WeaponViewmodel {
         weaponId === 'flashbang' ||
         weaponId === 'he-grenade' ||
         weaponId === 'molotov' ||
+        weaponId === 'incendiary' ||
+        weaponId === 'decoy' ||
+        weaponId === 'healthshot' ||
         weaponId === 'pulse-core';
 
       const loadedModel = await AssetManager.getInstance().loadModelWithFallback(
@@ -1694,6 +1898,7 @@ export class WeaponViewmodel {
       }
       if (weaponId === this.currentWeaponId) {
         this.syncArmVisibility();
+        this.attachStatTrakToActiveWeapon();
       }
     } catch {
       // Keep procedural CS2 fallback intact
@@ -1900,6 +2105,7 @@ export class WeaponViewmodel {
     const cfg = getWeaponSocketConfig(weaponId);
     this.applyArmsContainerTransform(cfg);
     this.syncArmVisibility();
+    this.attachStatTrakToActiveWeapon();
     const drawScale = this.isCS2ArmsRig ? 1.35 : 1.8;
     this.playWeaponAnimation(cfg.clips.draw ? 'draw' : 'idle', drawScale);
     if (this.proceduralFallbackWeapons.has(weaponId)) {

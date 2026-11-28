@@ -13,7 +13,14 @@ import { BotEntity } from '../maps/DeCitadelMap.js';
 import { AssetManager } from '../render/AssetManager.js';
 import { kutuzaCatalog, getKutuzaUrls } from '../render/KutuzaAssetCatalog.js';
 
-export type UtilityType = 'smoke-grenade' | 'flashbang' | 'he-grenade' | 'molotov';
+export type UtilityType =
+  | 'smoke-grenade'
+  | 'flashbang'
+  | 'he-grenade'
+  | 'molotov'
+  | 'incendiary'
+  | 'decoy'
+  | 'healthshot';
 export type ThrowMode = 'long' | 'medium' | 'short';
 
 export interface MolotovTickResult {
@@ -87,6 +94,15 @@ interface MolotovFireZone {
   burnAccum: number;
 }
 
+interface ActiveDecoy {
+  id: string;
+  position: THREE.Vector3;
+  mesh: THREE.Object3D;
+  shotsRemaining: number;
+  nextShotAt: number;
+  weaponId: string;
+}
+
 export interface UtilityCallbacks {
   onFlashPlayer: (durationSec: number) => void;
   onPlayerDamage: (damage: number) => void;
@@ -108,6 +124,7 @@ export class UtilityManager {
   private thrownGrenades: ThrownGrenade[] = [];
   private activeSmokeClouds: ActiveSmokeCloud[] = [];
   private activeFireZones: MolotovFireZone[] = [];
+  private activeDecoys: ActiveDecoy[] = [];
 
   // Reusable materials, geometries & pooled PointLights (max 3 active fire lights to avoid shader stalls)
   private smokeMaterial: THREE.MeshStandardMaterial;
@@ -237,6 +254,11 @@ export class UtilityManager {
       this.releaseFireLight(fire.light);
     }
     this.activeFireZones = [];
+
+    for (const decoy of this.activeDecoys) {
+      this.scene.remove(decoy.mesh);
+    }
+    this.activeDecoys = [];
   }
 
   public throwGrenade(
@@ -261,7 +283,7 @@ export class UtilityManager {
     grenadeGroup.add(fallbackMesh);
     grenadeGroup.position.copy(eyePos).addScaledVector(viewDir, 0.5);
     this.scene.add(grenadeGroup);
-    this.audio.playGrenadeThrow();
+    this.audio.playGrenadeThrow(type === 'healthshot' ? 'smoke-grenade' : type);
 
     void (async () => {
       const targetLen = type === 'molotov' ? 0.28 : 0.14;
@@ -285,7 +307,7 @@ export class UtilityManager {
       mesh,
       position: mesh.position.clone(),
       velocity: initialVelocity,
-      fuseTime: type === 'molotov' ? 5.0 : 1.6,
+      fuseTime: type === 'molotov' || type === 'incendiary' ? 5.0 : type === 'decoy' ? 1.8 : 1.6,
       isArmed: true,
       bounces: 0,
     });
@@ -331,8 +353,8 @@ export class UtilityManager {
       g.position.set(_stepPos.x, _stepPos.y, _stepPos.z);
       g.velocity.set(_stepVel.x, _stepVel.y, _stepVel.z);
 
-      if (stepRes.hitGround && g.type === 'molotov') {
-        this.detonateMolotov(g.position);
+      if (stepRes.hitGround && (g.type === 'molotov' || g.type === 'incendiary')) {
+        this.detonateMolotov(g.position, g.type === 'incendiary');
         this.scene.remove(g.mesh);
         this.thrownGrenades.splice(i, 1);
         continue;
@@ -340,7 +362,9 @@ export class UtilityManager {
 
       if (stepRes.bounced && g.bounces < 4) {
         g.bounces++;
-        this.audio.playGrenadeBounce(g.type, g.position, playerPos, blocks);
+        if (g.type !== 'healthshot') {
+          this.audio.playGrenadeBounce(g.type, g.position, playerPos, blocks);
+        }
       }
 
       g.mesh.position.copy(g.position);
@@ -430,6 +454,21 @@ export class UtilityManager {
         }
       }
     }
+    // 4. Tick Active Decoy Grenades (emit periodic fake gunfire bursts then pop)
+    for (let i = this.activeDecoys.length - 1; i >= 0; i--) {
+      const decoy = this.activeDecoys[i];
+      if (now >= decoy.nextShotAt) {
+        if (decoy.shotsRemaining > 0) {
+          this.audio.playGunshot(decoy.weaponId, decoy.position, playerPos, blocks, false);
+          decoy.shotsRemaining--;
+          decoy.nextShotAt = now + 1100 + Math.random() * 850;
+        } else {
+          this.audio.playGrenadeExplosion(decoy.position);
+          this.scene.remove(decoy.mesh);
+          this.activeDecoys.splice(i, 1);
+        }
+      }
+    }
   }
 
   private detonateGrenade(
@@ -446,9 +485,25 @@ export class UtilityManager {
       this.detonateFlashbang(g.position, blocks, camera, bots, spatialGrid);
     } else if (g.type === 'he-grenade') {
       this.detonateHE(g.position, blocks, playerPos, bots, spatialGrid);
-    } else if (g.type === 'molotov') {
-      this.detonateMolotov(g.position);
+    } else if (g.type === 'molotov' || g.type === 'incendiary') {
+      this.detonateMolotov(g.position, g.type === 'incendiary');
+    } else if (g.type === 'decoy') {
+      this.deployDecoy(g.position);
     }
+  }
+
+  private deployDecoy(pos: THREE.Vector3): void {
+    const marker = new THREE.Mesh(this.sharedGrenadeGeo, this.grenadeMat);
+    marker.position.set(pos.x, Math.max(0.08, pos.y + 0.08), pos.z);
+    this.scene.add(marker);
+    this.activeDecoys.push({
+      id: Math.random().toString(36).substring(2, 9),
+      position: pos.clone(),
+      mesh: marker,
+      shotsRemaining: 5,
+      nextShotAt: performance.now() + 250,
+      weaponId: Math.random() > 0.5 ? 'garam-47' : 'm4a4',
+    });
   }
 
   private detonateSmoke(pos: THREE.Vector3): void {
@@ -457,7 +512,7 @@ export class UtilityManager {
     for (let i = this.activeFireZones.length - 1; i >= 0; i--) {
       const f = this.activeFireZones[i];
       if (pos.distanceTo(f.center) <= 4.8) {
-        this.audio.playKnifeSlash();
+        this.audio.playMolotovExtinguish(f.center);
         this.scene.remove(f.mesh);
         this.releaseFireLight(f.light);
         this.activeFireZones.splice(i, 1);
@@ -594,8 +649,8 @@ export class UtilityManager {
     }
   }
 
-  private detonateMolotov(pos: THREE.Vector3): void {
-    this.audio.playMolotovDetonate(pos);
+  private detonateMolotov(pos: THREE.Vector3, isIncendiary = false): void {
+    this.audio.playMolotovDetonate(pos, undefined, [], isIncendiary);
 
     const radius = 3.4;
     const fireGroup = new THREE.Group();

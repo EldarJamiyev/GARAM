@@ -1,5 +1,10 @@
 import { WEAPONS, WeaponDef } from '@garam/shared';
 import { settingsStore, CrosshairConfig } from '../core/SettingsStore.js';
+import {
+  KUTUZA_KNIFE_CATALOG,
+  KUTUZA_OPERATOR_POOLS,
+  formatKutuzaOperatorLabel,
+} from '../render/KutuzaAssetCatalog.js';
 
 export interface CustomizerCallbacks {
   onCrosshairChanged: (config: CrosshairConfig) => void;
@@ -9,6 +14,9 @@ export interface CustomizerCallbacks {
   onToggleFreezeBots: (frozen: boolean) => void;
   onToggleHitboxes?: (show: boolean) => void;
   onToggleFollowRecoil?: (enabled: boolean) => void;
+  onKnifeChanged?: (knifeId: string) => void;
+  onAgentChanged?: (faction: 'Vanguard' | 'Syndicate', agentId: string) => void;
+  onStatTrakChanged?: (enabled: boolean) => void;
   onRespawnBots: () => void;
   onExit: () => void;
 }
@@ -70,10 +78,11 @@ export class CustomizerUI {
         </div>
       </div>
 
-      <div style="display: flex; gap: 8px; padding: 12px 24px 0; border-bottom: 1px solid rgba(255,255,255,0.08);">
-        <button class="cust-tab-btn active" data-tab="tab-crosshair">CROSSHAIR STUDIO</button>
-        <button class="cust-tab-btn" data-tab="tab-weapons">WEAPON & BALLISTICS LAB</button>
-        <button class="cust-tab-btn" data-tab="tab-sandbox">PRACTICE SANDBOX</button>
+      <div style="display: flex; gap: 6px; padding: 12px 24px 0; border-bottom: 1px solid rgba(255,255,255,0.08); flex-wrap: nowrap;">
+        <button class="cust-tab-btn active" data-tab="tab-crosshair" style="white-space: nowrap;">CROSSHAIR</button>
+        <button class="cust-tab-btn" data-tab="tab-weapons" style="white-space: nowrap;">WEAPON LAB</button>
+        <button class="cust-tab-btn" data-tab="tab-armory" style="white-space: nowrap;">CS2 ARMORY</button>
+        <button class="cust-tab-btn" data-tab="tab-sandbox" style="white-space: nowrap;">SANDBOX</button>
       </div>
 
       <div style="padding: 20px 24px; overflow-y: auto; flex: 1;">
@@ -104,12 +113,11 @@ export class CustomizerUI {
         <!-- TAB 2: WEAPONS LAB -->
         <div id="tab-weapons" class="cust-tab-content" style="display: none;">
           <div style="margin-bottom: 14px; display: flex; gap: 8px;">
-            <select id="cust-wp-select" style="background: #11141a; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 6px 12px; border-radius: 4px; font-size: 13px;">
-              <option value="garam-47">Garam-47 (AK-47)</option>
-              <option value="vanguard-m4">Vanguard M4A1-S</option>
-              <option value="sovereign-awp">Sovereign AWP</option>
-              <option value="desert-eagle">Desert Eagle</option>
-              <option value="garam-karambit">Garam Crimson Karambit</option>
+            <select id="cust-wp-select" style="background: #11141a; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 6px 12px; border-radius: 4px; font-size: 13px; flex: 1;">
+              ${Object.values(WEAPONS)
+                .filter((w) => w.category !== 'grenade' && w.category !== 'shield')
+                .map((w) => `<option value="${w.id}">${w.name} (${w.category.toUpperCase()})</option>`)
+                .join('')}
             </select>
             <button class="cust-btn" id="cust-wp-reset">RESET DEFAULTS</button>
           </div>
@@ -124,7 +132,50 @@ export class CustomizerUI {
           </div>
         </div>
 
-        <!-- TAB 3: SANDBOX PRACTICE -->
+        <!-- TAB 3: CS2 ARMORY (ALL 22 KNIVES, 85 OPERATORS, STATTRAK MODULE) -->
+        <div id="tab-armory" class="cust-tab-content" style="display: none;">
+          <div style="display: flex; flex-direction: column; gap: 14px; font-size: 12px;">
+            <div class="cust-row">
+              <div>
+                <div style="font-weight: 700; color: #f8fafc;">EQUIPPED KNIFE MODEL (${KUTUZA_KNIFE_CATALOG.length} CS2 KNIVES)</div>
+                <div style="font-size: 11px; color: #8892a0;">Hot-swaps first-person knife geometry & authentic CS2 deploy/inspect audio</div>
+              </div>
+              <select id="armory-knife-select" style="background: #11141a; border: 1px solid rgba(59,158,255,0.4); color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 12px; min-width: 240px;">
+                ${KUTUZA_KNIFE_CATALOG.map((k) => `<option value="${k.id}">${k.label}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="cust-row">
+              <div>
+                <div style="font-weight: 700; color: #68a8e8;">VANGUARD (CT) AGENT (${KUTUZA_OPERATOR_POOLS.Vanguard.length} OPERATORS)</div>
+                <div style="font-size: 11px; color: #8892a0;">Used in Buy Menu 3D showcase and Vanguard deployment</div>
+              </div>
+              <select id="armory-ct-agent" style="background: #11141a; border: 1px solid rgba(104,168,232,0.4); color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 12px; min-width: 240px;">
+                ${KUTUZA_OPERATOR_POOLS.Vanguard.map((id) => `<option value="${id}">${formatKutuzaOperatorLabel(id)}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="cust-row">
+              <div>
+                <div style="font-weight: 700; color: #e8b85a;">SYNDICATE (T) AGENT (${KUTUZA_OPERATOR_POOLS.Syndicate.length} OPERATORS)</div>
+                <div style="font-size: 11px; color: #8892a0;">Used in Buy Menu 3D showcase and Syndicate deployment</div>
+              </div>
+              <select id="armory-t-agent" style="background: #11141a; border: 1px solid rgba(232,184,90,0.4); color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 12px; min-width: 240px;">
+                ${KUTUZA_OPERATOR_POOLS.Syndicate.map((id) => `<option value="${id}">${formatKutuzaOperatorLabel(id)}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="cust-row">
+              <div>
+                <div style="font-weight: 700; color: #ff8c38;">STATTRAK™ KILL COUNTER MODULE</div>
+                <div style="font-size: 11px; color: #8892a0;">Mounts the 3D StatTrak™ LED counter onto first-person firearms</div>
+              </div>
+              <input type="checkbox" id="armory-stattrak-toggle" style="width: 18px; height: 18px; cursor: pointer;">
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: SANDBOX PRACTICE -->
         <div id="tab-sandbox" class="cust-tab-content" style="display: none;">
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
             <button class="cust-toggle-card" id="sb-cash">
@@ -434,6 +485,47 @@ export class CustomizerUI {
       this.callbacks.onToggleHitboxes?.(this.showHitboxes);
     });
     this.modal.querySelector('#sb-respawn')?.addEventListener('click', () => this.callbacks.onRespawnBots());
+
+    // CS2 Armory controls (22 knives, 36 CT agents, 49 T agents, StatTrak toggle)
+    const knifeSel = this.modal.querySelector('#armory-knife-select') as HTMLSelectElement | null;
+    if (knifeSel) {
+      knifeSel.value = settingsStore.settings.preferredKnifeId || 'karambit';
+      knifeSel.addEventListener('change', () => {
+        settingsStore.update('preferredKnifeId', knifeSel.value);
+        this.callbacks.onKnifeChanged?.(knifeSel.value);
+        this.showStatusToast(`EQUIPPED KNIFE: ${knifeSel.options[knifeSel.selectedIndex]?.text || knifeSel.value}`);
+      });
+    }
+
+    const ctAgentSel = this.modal.querySelector('#armory-ct-agent') as HTMLSelectElement | null;
+    if (ctAgentSel) {
+      ctAgentSel.value = settingsStore.settings.preferredAgentVanguard || 'ct_sas_ctm_sas';
+      ctAgentSel.addEventListener('change', () => {
+        settingsStore.update('preferredAgentVanguard', ctAgentSel.value);
+        this.callbacks.onAgentChanged?.('Vanguard', ctAgentSel.value);
+        this.showStatusToast(`VANGUARD AGENT UPDATED`);
+      });
+    }
+
+    const tAgentSel = this.modal.querySelector('#armory-t-agent') as HTMLSelectElement | null;
+    if (tAgentSel) {
+      tAgentSel.value = settingsStore.settings.preferredAgentSyndicate || 't_phoenix_tm_phoenix';
+      tAgentSel.addEventListener('change', () => {
+        settingsStore.update('preferredAgentSyndicate', tAgentSel.value);
+        this.callbacks.onAgentChanged?.('Syndicate', tAgentSel.value);
+        this.showStatusToast(`SYNDICATE AGENT UPDATED`);
+      });
+    }
+
+    const statTrakCheck = this.modal.querySelector('#armory-stattrak-toggle') as HTMLInputElement | null;
+    if (statTrakCheck) {
+      statTrakCheck.checked = settingsStore.settings.statTrakEnabled !== false;
+      statTrakCheck.addEventListener('change', () => {
+        settingsStore.update('statTrakEnabled', statTrakCheck.checked);
+        this.callbacks.onStatTrakChanged?.(statTrakCheck.checked);
+        this.showStatusToast(`STATTRAK MODULE: ${statTrakCheck.checked ? 'ENABLED' : 'HIDDEN'}`);
+      });
+    }
   }
 
   private renderCrosshairPreview(): void {

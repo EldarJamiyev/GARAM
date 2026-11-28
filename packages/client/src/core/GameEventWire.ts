@@ -33,6 +33,7 @@ import {
   DE_DUST2_BOT_MAP_CONFIG,
 } from '../match/BotAISystem.js';
 import { buildDeDust2Map } from '../maps/DeDust2Map.js';
+import { ChickenAmbientManager } from '../maps/ChickenAmbientManager.js';
 import { BreakablePropManager } from '../maps/BreakablePropManager.js';
 import { SprayManager, SprayEmblemId } from '../combat/SprayManager.js';
 import { RadioCommsManager } from '../match/RadioCommsManager.js';
@@ -108,6 +109,7 @@ export interface GameContext {
   sprayManager?: SprayManager;
   radioComms?: RadioCommsManager;
   hostageManager?: HostageManager;
+  chickens?: ChickenAmbientManager;
   nvgActive?: { value: boolean };
 }
 
@@ -222,6 +224,9 @@ function resetMatchStatsAndLoadout(ctx: GameContext): void {
     flashbang: 0,
     'he-grenade': 0,
     molotov: 0,
+    incendiary: 0,
+    decoy: 0,
+    healthshot: 0,
   };
   ctx.inventory.slots[1] = {
     weaponId: 'garam-47',
@@ -365,6 +370,8 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
   ctx.sprayManager = new SprayManager(ctx.worldScene, ctx.audio, ctx.hud);
   ctx.radioComms = new RadioCommsManager(ctx.audio, ctx.hud);
   ctx.hostageManager = new HostageManager(ctx.worldScene, ctx.audio, ctx.hud);
+  ctx.chickens?.dispose();
+  ctx.chickens = new ChickenAmbientManager(ctx.worldScene);
   ctx.nvgActive = { value: false };
   ctx.weaponController?.setBreakableManager(ctx.breakableProps);
   bindTeamChatAndMvpModals(ctx);
@@ -548,7 +555,14 @@ export function buildNetworkCallbacks(ctx: GameContext): NetworkClientCallbacks 
       ctx.syncActiveWeapon();
     },
     onUtilityEvent: (evt) => {
-      const validTypes: UtilityType[] = ['smoke-grenade', 'flashbang', 'he-grenade', 'molotov'];
+      const validTypes: UtilityType[] = [
+        'smoke-grenade',
+        'flashbang',
+        'he-grenade',
+        'molotov',
+        'incendiary',
+        'decoy',
+      ];
       if (!validTypes.includes(evt.utilityType as UtilityType)) return;
       _utilThrowOrigin.set(evt.origin.x, evt.origin.y, evt.origin.z);
       _utilThrowDir.set(evt.direction.x, evt.direction.y, evt.direction.z);
@@ -706,18 +720,21 @@ export function buildBotAICallbacks(ctx: GameContext): BotAISystemCallbacks {
 
 export function buildWeaponControllerCallbacks(ctx: GameContext): WeaponCombatCallbacks {
   return {
-    onKill: (k: string, b: BotEntity, hs: boolean, wp: string, r: number) =>
-      ctx.playerManager.handlePlayerKill(k, b, hs, wp, r, ctx.bots),
+    onKill: (k: string, b: BotEntity, hs: boolean, wp: string, r: number) => {
+      ctx.playerManager.handlePlayerKill(k, b, hs, wp, r, ctx.bots);
+      ctx.viewmodel.setStatTrakCount(ctx.playerManager.kills);
+    },
     onCameraPunch: (pitchRad: number) => {
       ctx.cameraPunchPitch.value = Math.min(0.18, ctx.cameraPunchPitch.value + pitchRad);
     },
-    onScopeChanged: (zoomStage: number, fov: number, sens: number) => {
+    onScopeChanged: (zoomStage: number, fov: number, sens: number, showSniperOverlay?: boolean) => {
       ctx.worldCamera.fov = fov;
       ctx.worldCamera.updateProjectionMatrix();
-      ctx.hud.setScopeOverlay(zoomStage > 0);
+      ctx.hud.setScopeOverlay(showSniperOverlay !== undefined ? showSniperOverlay : zoomStage > 0);
       const scopedSens = sens * settingsStore.settings.scopedSensitivityMultiplier;
       ctx.inputManager?.setSensitivity(scopedSens);
     },
+    onSyncWeapon: () => ctx.syncActiveWeapon(),
     onUtilityThrown: () => ctx.hud.addRadioMessage('Tactical Smoke Deployed'),
     onHitmarker: (headshot: boolean) => ctx.hud.triggerHitmarker(headshot),
     onRadioNotice: (message: string) => ctx.hud.addRadioMessage(message),
@@ -726,8 +743,9 @@ export function buildWeaponControllerCallbacks(ctx: GameContext): WeaponCombatCa
       ctx.networkClient?.sendSecondaryToggle(weaponId, action);
     },
     onFire: (weapon: WeaponDef, isScoped: boolean, rayDir: THREE.Vector3, isSecondaryMelee: boolean) => {
-      // Alert nearby hostile bots to gunshot acoustic signature (suppressed rifles have smaller radius)
+      // Alert nearby hostile bots & Dust2 chickens to gunshot acoustic signature
       if (weapon.category !== 'melee') {
+        ctx.chickens?.scareNear(ctx.worldCamera.position, 16);
         const isSuppressed =
           (weapon.id === 'vanguard-m4' || weapon.id === 'usp-s') &&
           ctx.inventory.isSilencerAttached(weapon.id);
@@ -910,6 +928,18 @@ export function buildCustomizerCallbacks(ctx: GameContext): CustomizerCallbacks 
     onToggleFreezeBots: (fr: boolean) => ctx.hud.addRadioMessage(`Freeze Bots: ${fr ? 'FROZEN' : 'ACTIVE'}`),
     onToggleHitboxes: (sh: boolean) => ctx.bots.forEach((b) => b.rig?.setWireframesVisible(sh)),
     onToggleFollowRecoil: (en: boolean) => ctx.hud.addRadioMessage(`Follow Recoil: ${en ? 'ON' : 'OFF'}`),
+    onKnifeChanged: (knifeId: string) => {
+      void ctx.viewmodel.setKnifeModel(knifeId);
+      ctx.hud.addRadioMessage(`Armory: Equipped ${knifeId.replace(/_/g, ' ').toUpperCase()}`);
+    },
+    onAgentChanged: (faction: 'Vanguard' | 'Syndicate', agentId: string) => {
+      ctx.sceneManager?.buyPreview.setAgentModel(faction, agentId);
+      ctx.hud.addRadioMessage(`Armory: ${faction} Agent updated`);
+    },
+    onStatTrakChanged: (enabled: boolean) => {
+      void ctx.viewmodel.setStatTrakEnabled(enabled);
+      ctx.hud.addRadioMessage(`StatTrak™ Module: ${enabled ? 'ENABLED' : 'DISABLED'}`);
+    },
     onRespawnBots: () => {
       ctx.playerManager.respawnAllBots(ctx.bots);
       ctx.hud.addRadioMessage('Respawned all bots to tactical spawn positions');
@@ -1398,6 +1428,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
 
   wc.update(frameDelta, hozSpeed, inputMgr.input.crouch);
   ctx.effects.update(frameDelta);
+  ctx.chickens?.update(frameDelta);
   ctx.droppedWeapons.update(frameDelta, ctx.colliders, playerFeet, (dropped) => {
     const def = WEAPONS[dropped.weaponId];
     return def && !ctx.inventory.slots[def.slot] ? ctx.playerManager.equipDroppedWeapon(dropped) : false;

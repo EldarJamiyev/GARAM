@@ -240,6 +240,31 @@ export const WORLD_WEAPON_CATALOG: Record<string, WorldWeaponSpec> = {
     gripLLocal: null,
     muzzleFallback: [0, 0.08, 0.30],
   },
+  // ─── Full CS2 Pistol Roster ───────────────────────────────────────────
+  p2000: { id: 'p2000', modelPath: '/models/usps.glb', targetLength: 0.22, stance: 'pistol', chestOffset: [-0.03, 0.09, 0.38], chestRotEuler: [0, 0.02, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.028, -0.012, 0.012], muzzleFallback: [0, 0.064, 0.20] },
+  p250: { id: 'p250', modelPath: '/models/glock18.glb', targetLength: 0.21, stance: 'pistol', chestOffset: [-0.03, 0.09, 0.38], chestRotEuler: [0, 0.02, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.028, -0.012, 0.012], muzzleFallback: [0, 0.064, 0.19] },
+  fiveseven: { id: 'fiveseven', modelPath: '/models/glock18.glb', targetLength: 0.23, stance: 'pistol', chestOffset: [-0.03, 0.09, 0.38], chestRotEuler: [0, 0.02, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.028, -0.012, 0.012], muzzleFallback: [0, 0.064, 0.21] },
+  tec9: { id: 'tec9', modelPath: '/models/glock18.glb', targetLength: 0.32, stance: 'pistol', chestOffset: [-0.03, 0.09, 0.36], chestRotEuler: [0, 0.02, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.026, -0.012, 0.04], muzzleFallback: [0, 0.068, 0.28] },
+  cz75a: { id: 'cz75a', modelPath: '/models/glock18.glb', targetLength: 0.25, stance: 'pistol', chestOffset: [-0.03, 0.09, 0.38], chestRotEuler: [0, 0.02, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.028, -0.012, 0.015], muzzleFallback: [0, 0.064, 0.22] },
+  'r8-revolver': { id: 'r8-revolver', modelPath: '/models/deagle.glb', targetLength: 0.29, stance: 'pistol', chestOffset: [-0.03, 0.09, 0.38], chestRotEuler: [0, 0.02, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.028, -0.012, 0.012], muzzleFallback: [0, 0.068, 0.26] },
+  'zeus-x27': { id: 'zeus-x27', modelPath: '/models/glock18.glb', targetLength: 0.24, stance: 'pistol', chestOffset: [-0.03, 0.09, 0.38], chestRotEuler: [0, 0.02, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.028, -0.012, 0.012], muzzleFallback: [0, 0.064, 0.21] },
+  // ─── Full CS2 SMG Roster ──────────────────────────────────────────────
+  mac10: { id: 'mac10', modelPath: '/models/mp9.glb', targetLength: 0.36, stance: 'smg', chestOffset: [-0.06, 0.07, 0.28], chestRotEuler: [0.01, 0.04, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.014, -0.01, 0.10], muzzleFallback: [0, 0.068, 0.29] },
+  mp7: { id: 'mp7', modelPath: '/models/mp9.glb', targetLength: 0.46, stance: 'smg', chestOffset: [-0.08, 0.06, 0.25], chestRotEuler: [0.01, 0.05, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.008, -0.01, 0.18], muzzleFallback: [0, 0.074, 0.35] },
+  ump45: { id: 'ump45', modelPath: '/models/mp5_navy.glb', targetLength: 0.54, stance: 'smg', chestOffset: [-0.08, 0.06, 0.24], chestRotEuler: [0.01, 0.05, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.010, 0.01, 0.21], muzzleFallback: [0, 0.074, 0.42] },
+  'pp-bizon': { id: 'pp-bizon', modelPath: '/models/mp5_navy.glb', targetLength: 0.62, stance: 'smg', chestOffset: [-0.08, 0.06, 0.24], chestRotEuler: [0.01, 0.05, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.010, 0.005, 0.22], muzzleFallback: [0, 0.072, 0.48] },
+  // ─── Full CS2 Shotguns & LMGs ─────────────────────────────────────────
+  mag7: { id: 'mag7', modelPath: '/models/m3.glb', targetLength: 0.58, stance: 'rifle', chestOffset: [-0.09, 0.06, 0.23], chestRotEuler: [0.02, 0.06, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.012, 0.01, 0.22], muzzleFallback: [0, 0.074, 0.46] },
+  sawedoff: { id: 'sawedoff', modelPath: '/models/m3.glb', targetLength: 0.64, stance: 'rifle', chestOffset: [-0.09, 0.06, 0.23], chestRotEuler: [0.02, 0.06, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.012, 0.01, 0.23], muzzleFallback: [0, 0.074, 0.50] },
+  m249: { id: 'm249', modelPath: '/models/garam47.glb', targetLength: 0.96, stance: 'rifle', chestOffset: [-0.09, 0.05, 0.21], chestRotEuler: [0.02, 0.06, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.014, 0.01, 0.26], muzzleFallback: [0, 0.086, 0.76] },
+  negev: { id: 'negev', modelPath: '/models/garam47.glb', targetLength: 0.98, stance: 'rifle', chestOffset: [-0.09, 0.05, 0.21], chestRotEuler: [0.02, 0.06, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.014, 0.01, 0.26], muzzleFallback: [0, 0.086, 0.78] },
+  // ─── Full CS2 Scoped Rifles & Auto-Snipers ────────────────────────────
+  aug: { id: 'aug', modelPath: '/models/famas.glb', targetLength: 0.78, stance: 'rifle', chestOffset: [-0.09, 0.06, 0.22], chestRotEuler: [0.02, 0.06, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.012, 0.02, 0.21], muzzleFallback: [0, 0.078, 0.60] },
+  sg553: { id: 'sg553', modelPath: '/models/garam47.glb', targetLength: 0.84, stance: 'rifle', chestOffset: [-0.09, 0.06, 0.22], chestRotEuler: [0.02, 0.06, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.014, 0.02, 0.23], muzzleFallback: [0, 0.080, 0.65] },
+  scar20: { id: 'scar20', modelPath: '/models/awp.glb', targetLength: 0.94, stance: 'rifle', chestOffset: [-0.09, 0.06, 0.22], chestRotEuler: [0.02, 0.06, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.014, 0.02, 0.24], muzzleFallback: [0, 0.090, 0.76] },
+  g3sg1: { id: 'g3sg1', modelPath: '/models/awp.glb', targetLength: 0.96, stance: 'rifle', chestOffset: [-0.09, 0.06, 0.22], chestRotEuler: [0.02, 0.06, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.014, 0.02, 0.24], muzzleFallback: [0, 0.090, 0.78] },
+  // ─── Grenades & Equipment Preview Support ─────────────────────────────
+  healthshot: { id: 'healthshot', modelPath: '/models/smoke_grenade.glb', targetLength: 0.18, stance: 'melee', chestOffset: [-0.14, 0.02, 0.34], chestRotEuler: [0.1, 0.15, 0], gripRLocal: [0, 0, 0], gripLLocal: null, muzzleFallback: [0, 0.04, 0.12] },
 };
 
 export interface ArmIKBindings {

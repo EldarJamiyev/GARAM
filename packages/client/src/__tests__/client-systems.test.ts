@@ -1529,7 +1529,7 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
           const svg = getBuyItemSilhouetteSvg(item.id);
           expect(svg).toContain('<svg');
           expect(item.slotKey).toBeGreaterThanOrEqual(1);
-          expect(item.slotKey).toBeLessThanOrEqual(6);
+          expect(item.slotKey).toBeLessThanOrEqual(15);
         }
       }
 
@@ -1662,20 +1662,20 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
         expect(buyUI.selectedColumn).toBeNull();
         expect(buyUI.isOpen).toBe(true);
 
-        // Two-step buy: press 4 (Rifles) -> press 4 (Garam-47 for Vanguard, $2700)
+        // Two-step buy: press 4 (Rifles) -> press 4 (AUG for Vanguard, $3300)
         buyUI.handleBuyByKey(4, 'FREEZE_TIME', 8);
         buyUI.handleBuyByKey(4, 'FREEZE_TIME', 8);
         expect(buyUI.selectedColumn).toBeNull();
         const purchasedPrimary = inventory.slots[1] as { weaponId: string } | null;
-        expect(purchasedPrimary?.weaponId).toBe('garam-47');
+        expect(purchasedPrimary?.weaponId).toBe('aug');
         expect(equippedSlot).toBe(1);
-        expect(economy.cash).toBe(13300);
-        expect(els.get('buy-cash-display')!.textContent).toBe('$13300');
-        expect(buyUI.getPreviewWeaponId()).toBe('garam-47');
+        expect(economy.cash).toBe(12700);
+        expect(els.get('buy-cash-display')!.textContent).toBe('$12700');
+        expect(buyUI.getPreviewWeaponId()).toBe('aug');
 
-        // Re-buying already-equipped Garam-47 does not double-spend cash
-        buyUI.executePurchase('garam-47', 'FREEZE_TIME', 8);
-        expect(economy.cash).toBe(13300);
+        // Re-buying already-equipped AUG does not double-spend cash
+        buyUI.executePurchase('aug', 'FREEZE_TIME', 8);
+        expect(economy.cash).toBe(12700);
 
         // Toggle closed
         buyUI.toggle(false);

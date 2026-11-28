@@ -192,7 +192,7 @@ export class GaramGame {
     this.ctx.audio.cancelReloadAudio();
     this.ctx.viewmodel.isReloading = false;
     const active = this.ctx.inventory.getActiveWeapon();
-    if (this.ctx.weaponController && this.ctx.weaponController.zoomStage > 0 && active.id !== 'sovereign-awp' && active.id !== 'schmidt-scout') {
+    if (this.ctx.weaponController && this.ctx.weaponController.zoomStage > 0 && active.secondaryAction !== 'scope') {
       this.ctx.weaponController.zoomStage = 0;
       this.sceneManager.worldCamera.fov = settingsStore.settings.fov;
       this.sceneManager.worldCamera.updateProjectionMatrix();
@@ -259,7 +259,7 @@ export class GaramGame {
           const prevVy = ctx.player.state.vy;
           const moveSpeed = activeWp.id === 'tactical-shield' && ctx.viewmodel.isShieldRaised ? KINEMATICS.SPEED_SHIELD_UP : activeWp.movementSpeed;
           ctx.player.update(inputMgr.input, this.FIXED_DT, moveSpeed, ctx.colliders, activeDesc.bounds, ctx.spatialGrid, activeDesc.ladders);
-          if (!wasGrounded && ctx.player.state.isGrounded && prevVy < -2.2) ctx.viewmodel.notifyLanding(prevVy);
+          if (!wasGrounded && ctx.player.state.isGrounded && prevVy < -2.2) { ctx.viewmodel.notifyLanding(prevVy); ctx.audio.playLanding('CONCRETE', Math.abs(prevVy)); }
         }
         if (net.isConnected) {
           net.sendInput(inputMgr.input, this.FIXED_DT, activeWp.movementSpeed, ctx.player, activeWp.id);

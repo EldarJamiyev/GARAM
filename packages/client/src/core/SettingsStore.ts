@@ -38,6 +38,10 @@ export interface UserSettings {
   fastSwitch: boolean;
   sprayEmblem: SprayEmblemId;
   csOfficeObjective: 'bomb' | 'hostage';
+  preferredKnifeId: string;
+  preferredAgentVanguard: string;
+  preferredAgentSyndicate: string;
+  statTrakEnabled: boolean;
 }
 
 const DEFAULT_SETTINGS: UserSettings = {
@@ -59,6 +63,10 @@ const DEFAULT_SETTINGS: UserSettings = {
   fastSwitch: true,
   sprayEmblem: 'sovereign',
   csOfficeObjective: 'hostage',
+  preferredKnifeId: 'karambit',
+  preferredAgentVanguard: 'ct_sas_ctm_sas',
+  preferredAgentSyndicate: 't_phoenix_tm_phoenix',
+  statTrakEnabled: true,
   crosshair: {
     thickness: 2,
     length: 8,

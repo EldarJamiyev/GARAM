@@ -1,5 +1,20 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {
+  kutuzaCatalog,
+  getKutuzaUrls,
+  KUTUZA_BULLET_CALIBER_MODELS,
+  KutuzaBulletCaliber,
+  resolveWeaponCaliberClass,
+} from '../render/KutuzaAssetCatalog.js';
+
+const CALIBER_ORDER: KutuzaBulletCaliber[] = [
+  'rifle',
+  'pistol_light',
+  'pistol_heavy',
+  'shotgun',
+  'sniper',
+];
 
 interface TracerInstance {
   startX: number;
@@ -47,11 +62,15 @@ export class EffectsManager {
   private metalIndex = 0;
   private bloodIndex = 0;
 
-  // Instanced Shell Casings (48 casings = exactly 1 draw call total)
+  // Instanced Shell Casings (48 pooled casings across caliber-matched Kutuza GLB meshes)
   private readonly MAX_SHELLS = 48;
   private shellInstancedMesh: THREE.InstancedMesh;
+  private caliberShellMeshes: Map<KutuzaBulletCaliber, THREE.InstancedMesh> = new Map();
+  private caliberBulletGeos: Map<KutuzaBulletCaliber, THREE.BufferGeometry> = new Map();
+  private caliberLoaded: Set<KutuzaBulletCaliber> = new Set();
   private shellIndex = 0;
   private shellActive: boolean[] = [];
+  private shellCaliber: KutuzaBulletCaliber[] = [];
   private shellPos: Float32Array;
   private shellVel: Float32Array;
   private shellRot: Float32Array;
@@ -183,58 +202,59 @@ export class EffectsManager {
     this.bloodDecals.instanceMatrix.needsUpdate = true;
     this.scene.add(this.bloodDecals);
 
-    // 3. Initialize Instanced Shell Casing Mesh & Typed Arrays
+    // 3. Initialize Caliber-Matched Instanced Shell Casing Meshes & Typed Arrays
     const shellGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.024, 8);
     shellGeo.rotateX(Math.PI / 2);
-    const shellMat = new THREE.MeshStandardMaterial({
+    const brassMat = new THREE.MeshStandardMaterial({
       color: 0xd4af37, // Polished Brass
       metalness: 0.95,
       roughness: 0.2,
     });
+    const shotgunMat = new THREE.MeshStandardMaterial({
+      color: 0xb82424, // Tactical 12-gauge crimson hull
+      metalness: 0.35,
+      roughness: 0.45,
+    });
 
-    this.shellInstancedMesh = new THREE.InstancedMesh(shellGeo, shellMat, this.MAX_SHELLS);
-    this.shellInstancedMesh.frustumCulled = false;
-    this.shellInstancedMesh.castShadow = false;
-    for (let i = 0; i < this.MAX_SHELLS; i++) {
-      this.shellInstancedMesh.setMatrixAt(i, _dummy.matrix);
-      this.shellActive.push(false);
+    for (const cal of CALIBER_ORDER) {
+      const geo = shellGeo.clone();
+      if (cal === 'shotgun') geo.scale(1.65, 1.65, 1.55);
+      else if (cal === 'sniper') geo.scale(1.35, 1.35, 1.75);
+      else if (cal === 'pistol_light') geo.scale(0.85, 0.85, 0.72);
+      else if (cal === 'pistol_heavy') geo.scale(1.1, 1.1, 0.95);
+      const mesh = new THREE.InstancedMesh(geo, cal === 'shotgun' ? shotgunMat.clone() : brassMat.clone(), this.MAX_SHELLS);
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      for (let i = 0; i < this.MAX_SHELLS; i++) {
+        mesh.setMatrixAt(i, _dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      this.scene.add(mesh);
+      this.caliberShellMeshes.set(cal, mesh);
     }
-    this.shellInstancedMesh.instanceMatrix.needsUpdate = true;
-    this.scene.add(this.shellInstancedMesh);
+    shellGeo.dispose();
+    brassMat.dispose();
+    shotgunMat.dispose();
 
-    // Asynchronously upgrade casing geometry to realistic 3D 9mm brass model (0 extra draw calls)
+    this.shellInstancedMesh = this.caliberShellMeshes.get('rifle')!;
+    for (let i = 0; i < this.MAX_SHELLS; i++) {
+      this.shellActive.push(false);
+      this.shellCaliber.push('rifle');
+    }
+
+    // Asynchronously upgrade default rifle/pistol fallback geometry from local 9mm casing if Kutuza offline
     new GLTFLoader().load(
       '/models/casing_9mm.glb',
       (gltf) => {
-        let extractedGeo: THREE.BufferGeometry | null = null;
-        gltf.scene.traverse((child) => {
-          if (child instanceof THREE.Mesh) {
-            if (!extractedGeo) {
-              extractedGeo = child.geometry.clone();
-            }
-            // Dispose temporary parsed GLTF GPU buffers immediately after cloning
-            child.geometry.dispose();
-            if (Array.isArray(child.material)) {
-              child.material.forEach((m) => m.dispose());
-            } else {
-              child.material?.dispose();
-            }
-          }
-        });
+        const extractedGeo = this.extractNormalizedGeometry(gltf.scene, 0.024);
         if (extractedGeo) {
-          const geo = extractedGeo as THREE.BufferGeometry;
-          geo.computeBoundingBox();
-          if (geo.boundingBox) {
-            const size = new THREE.Vector3();
-            geo.boundingBox.getSize(size);
-            const maxDim = Math.max(size.x, size.y, size.z);
-            if (maxDim > 0) {
-              const scale = 0.024 / maxDim;
-              geo.scale(scale, scale, scale);
-            }
+          const lightMesh = this.caliberShellMeshes.get('pistol_light');
+          if (lightMesh && !this.caliberLoaded.has('pistol_light')) {
+            lightMesh.geometry.dispose();
+            lightMesh.geometry = extractedGeo;
+          } else {
+            extractedGeo.dispose();
           }
-          this.shellInstancedMesh.geometry.dispose();
-          this.shellInstancedMesh.geometry = geo;
         }
       },
       undefined,
@@ -682,6 +702,80 @@ export class EffectsManager {
     }
   }
 
+  private extractNormalizedGeometry(root: THREE.Object3D, targetLen: number): THREE.BufferGeometry | null {
+    let extractedGeo: THREE.BufferGeometry | null = null;
+    root.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        if (!extractedGeo) {
+          extractedGeo = child.geometry.clone();
+        }
+        child.geometry.dispose();
+        if (Array.isArray(child.material)) {
+          child.material.forEach((m) => m.dispose());
+        } else {
+          child.material?.dispose();
+        }
+      }
+    });
+    if (extractedGeo) {
+      const geo = extractedGeo as THREE.BufferGeometry;
+      geo.computeBoundingBox();
+      if (geo.boundingBox) {
+        const size = new THREE.Vector3();
+        geo.boundingBox.getSize(size);
+        const maxDim = Math.max(size.x, size.y, size.z);
+        if (maxDim > 0) {
+          const scale = targetLen / maxDim;
+          geo.scale(scale, scale, scale);
+        }
+      }
+      return geo;
+    }
+    return null;
+  }
+
+  private ensureCaliberModelsLoaded(caliber: KutuzaBulletCaliber): void {
+    if (this.caliberLoaded.has(caliber)) return;
+    this.caliberLoaded.add(caliber);
+    const pair = KUTUZA_BULLET_CALIBER_MODELS[caliber];
+    const targetLen =
+      caliber === 'shotgun' ? 0.056 : caliber === 'sniper' ? 0.062 : caliber === 'rifle' ? 0.042 : 0.026;
+    const loader = new GLTFLoader();
+
+    const loadFirstUrl = async (modelId: string, onGeo: (geo: THREE.BufferGeometry) => void) => {
+      const entry = await kutuzaCatalog.getModelEntry(modelId);
+      if (!entry) return;
+      for (const url of getKutuzaUrls(entry)) {
+        try {
+          const gltf = await loader.loadAsync(url);
+          const geo = this.extractNormalizedGeometry(gltf.scene, targetLen);
+          if (geo) {
+            onGeo(geo);
+            return;
+          }
+        } catch {
+          // Try next fallback URL
+        }
+      }
+    };
+
+    void loadFirstUrl(pair.casingId, (geo) => {
+      const mesh = this.caliberShellMeshes.get(caliber);
+      if (!mesh) {
+        geo.dispose();
+        return;
+      }
+      mesh.geometry.dispose();
+      mesh.geometry = geo;
+    });
+
+    void loadFirstUrl(pair.bulletId, (geo) => {
+      const prev = this.caliberBulletGeos.get(caliber);
+      if (prev) prev.dispose();
+      this.caliberBulletGeos.set(caliber, geo);
+    });
+  }
+
   public spawnShellCasing(
     origin: THREE.Vector3,
     forward: THREE.Vector3,
@@ -691,9 +785,26 @@ export class EffectsManager {
     const idx = this.shellIndex;
     this.shellIndex = (this.shellIndex + 1) % this.MAX_SHELLS;
 
+    const caliber = resolveWeaponCaliberClass(weaponId);
+    this.ensureCaliberModelsLoaded(caliber);
+
+    // Hide previous slot instance if it belonged to a different caliber mesh
+    const prevCal = this.shellCaliber[idx];
+    if (prevCal !== caliber) {
+      const prevMesh = this.caliberShellMeshes.get(prevCal);
+      if (prevMesh) {
+        _dummy.position.set(0, -500, 0);
+        _dummy.scale.set(0, 0, 0);
+        _dummy.updateMatrix();
+        prevMesh.setMatrixAt(idx, _dummy.matrix);
+        prevMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+    this.shellCaliber[idx] = caliber;
+
     // Weapon-calibrated right-side ejection port offsets in camera space
-    const isPistol = weaponId === 'desert-eagle' || weaponId === 'usp-s' || weaponId === 'glock-18';
-    const isSniper = weaponId === 'sovereign-awp';
+    const isPistol = caliber === 'pistol_light' || caliber === 'pistol_heavy';
+    const isSniper = caliber === 'sniper';
     const rightOff = isPistol ? 0.16 : isSniper ? 0.18 : 0.21;
     const fwdOff = isPistol ? 0.24 : isSniper ? 0.22 : 0.30;
     const yOff = isPistol ? -0.075 : -0.095;
@@ -724,8 +835,9 @@ export class EffectsManager {
     _dummy.rotation.set(this.shellRot[offset3], this.shellRot[offset3 + 1], this.shellRot[offset3 + 2]);
     _dummy.scale.set(1, 1, 1);
     _dummy.updateMatrix();
-    this.shellInstancedMesh.setMatrixAt(idx, _dummy.matrix);
-    this.shellInstancedMesh.instanceMatrix.needsUpdate = true;
+    const targetMesh = this.caliberShellMeshes.get(caliber) ?? this.shellInstancedMesh;
+    targetMesh.setMatrixAt(idx, _dummy.matrix);
+    targetMesh.instanceMatrix.needsUpdate = true;
   }
 
   public spawnDamagePopup(pos: THREE.Vector3, dmg: number, isHeadshot: boolean): void {
@@ -804,10 +916,11 @@ export class EffectsManager {
       this.tracerInstancedMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 2. Tick instanced shell casings physics
-    let casingsUpdated = false;
+    // 2. Tick caliber-matched instanced shell casings physics
+    const dirtyMeshes = new Set<THREE.InstancedMesh>();
     for (let i = 0; i < this.MAX_SHELLS; i++) {
       if (!this.shellActive[i]) continue;
+      const targetMesh = this.caliberShellMeshes.get(this.shellCaliber[i]) ?? this.shellInstancedMesh;
 
       this.shellLife[i] += dt;
       if (this.shellLife[i] > 4.0) {
@@ -815,8 +928,8 @@ export class EffectsManager {
         _dummy.position.set(0, -500, 0);
         _dummy.scale.set(0, 0, 0);
         _dummy.updateMatrix();
-        this.shellInstancedMesh.setMatrixAt(i, _dummy.matrix);
-        casingsUpdated = true;
+        targetMesh.setMatrixAt(i, _dummy.matrix);
+        dirtyMeshes.add(targetMesh);
         continue;
       }
 
@@ -847,13 +960,13 @@ export class EffectsManager {
         _dummy.rotation.set(this.shellRot[offset3], this.shellRot[offset3 + 1], this.shellRot[offset3 + 2]);
         _dummy.scale.set(1, 1, 1);
         _dummy.updateMatrix();
-        this.shellInstancedMesh.setMatrixAt(i, _dummy.matrix);
-        casingsUpdated = true;
+        targetMesh.setMatrixAt(i, _dummy.matrix);
+        dirtyMeshes.add(targetMesh);
       }
     }
 
-    if (casingsUpdated) {
-      this.shellInstancedMesh.instanceMatrix.needsUpdate = true;
+    for (const m of dirtyMeshes) {
+      m.instanceMatrix.needsUpdate = true;
     }
 
     // 3. Tick pooled impact sparks, dust plumes & blood mist
@@ -980,9 +1093,13 @@ export class EffectsManager {
 
     for (let i = 0; i < this.MAX_SHELLS; i++) {
       this.shellActive[i] = false;
-      this.shellInstancedMesh.setMatrixAt(i, _dummy.matrix);
     }
-    this.shellInstancedMesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of this.caliberShellMeshes.values()) {
+      for (let i = 0; i < this.MAX_SHELLS; i++) {
+        mesh.setMatrixAt(i, _dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
     this.shellIndex = 0;
 
     for (let i = 0; i < this.MAX_TRACERS; i++) {
@@ -1035,8 +1152,16 @@ export class EffectsManager {
     }
     this.impactTextures.length = 0;
 
-    this.shellInstancedMesh.geometry.dispose();
-    (this.shellInstancedMesh.material as THREE.Material).dispose();
+    for (const mesh of this.caliberShellMeshes.values()) {
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
+    this.caliberShellMeshes.clear();
+    for (const geo of this.caliberBulletGeos.values()) {
+      geo.dispose();
+    }
+    this.caliberBulletGeos.clear();
     this.particleMesh.geometry.dispose();
     (this.particleMesh.material as THREE.Material).dispose();
     this.bloodMistMesh.geometry.dispose();

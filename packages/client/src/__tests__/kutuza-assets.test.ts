@@ -4,9 +4,13 @@ import { AssetManager } from '../render/AssetManager.js';
 import {
   KutuzaManifest,
   KUTUZA_OPERATOR_POOLS,
+  KUTUZA_KNIFE_CATALOG,
+  KUTUZA_BULLET_CALIBER_MODELS,
+  KUTUZA_MISC_MODELS,
   KUTUZA_OPERATOR_ROTATION,
   KUTUZA_WEAPON_1P_ROTATION,
   KUTUZA_WEAPON_3P_ROTATION,
+  getAllReferencedKutuzaIds,
   getKutuzaUrls,
   pickKutuzaOperatorId,
   resolveKutuzaModelById,
@@ -14,6 +18,7 @@ import {
 } from '../render/KutuzaAssetCatalog.js';
 import {
   WEAPON_AUDIO_CATALOG,
+  KNIFE_AUDIO_FAMILIES,
   FOOTSTEP_AUDIO_POOLS,
   getAllCatalogAudioPaths,
   getWeaponPreloadPaths,
@@ -117,7 +122,27 @@ describe('Kutuza CS2 3D & Local Audio Asset Integration', () => {
     expect(botVariants.size).toBeGreaterThanOrEqual(3);
   });
 
-  it('verifies every single .wav path in CS2AudioCatalog exists in audio-manifest.json and on disk', () => {
+  it('achieves 100% coverage of all 163 Kutuza GLBs (34 firearms, 22 knives, 6 grenades, 10 bullets/casings, 6 props, 85 operators)', () => {
+    expect(kutuzaManifest.totalGlbs).toBe(163);
+    expect(kutuzaManifest.models.length).toBe(163);
+    expect(KUTUZA_KNIFE_CATALOG.length).toBe(22);
+    expect(Object.keys(KUTUZA_BULLET_CALIBER_MODELS).length).toBe(5);
+    expect(Object.keys(KUTUZA_MISC_MODELS).length).toBe(6);
+    expect(KUTUZA_OPERATOR_POOLS.Vanguard.length).toBe(36);
+    expect(KUTUZA_OPERATOR_POOLS.Syndicate.length).toBe(49);
+
+    const manifestIds = new Set(kutuzaManifest.models.map((m) => m.id));
+    const referencedIds = new Set(getAllReferencedKutuzaIds());
+
+    const unreferencedGlbs = [...manifestIds].filter((id) => !referencedIds.has(id));
+    const unknownGlbs = [...referencedIds].filter((id) => !manifestIds.has(id));
+
+    expect(unreferencedGlbs, `Unreferenced Kutuza GLBs: ${unreferencedGlbs.join(', ')}`).toEqual([]);
+    expect(unknownGlbs, `Unknown referenced GLBs: ${unknownGlbs.join(', ')}`).toEqual([]);
+    expect(referencedIds.size).toBe(163);
+  });
+
+  it('achieves 100% coverage of all 1,106 audio files in audio-manifest.json and verifies every file exists on disk', () => {
     expect(audioManifest.totalFiles).toBe(1106);
 
     const manifestSet = new Set<string>();
@@ -126,20 +151,35 @@ describe('Kutuza CS2 3D & Local Audio Asset Integration', () => {
     }
 
     const catalogPaths = getAllCatalogAudioPaths();
-    expect(catalogPaths.length).toBeGreaterThan(150);
+    const catalogSet = new Set(catalogPaths);
+
+    const unreferencedAudio = [...manifestSet].filter((p) => !catalogSet.has(p));
+    const unknownAudio = [...catalogSet].filter((p) => !manifestSet.has(p));
+
+    expect(
+      unreferencedAudio,
+      `Unreferenced audio files (${unreferencedAudio.length}): ${unreferencedAudio.slice(0, 20).join(', ')}`
+    ).toEqual([]);
+    expect(
+      unknownAudio,
+      `Unknown catalog audio files (${unknownAudio.length}): ${unknownAudio.slice(0, 20).join(', ')}`
+    ).toEqual([]);
+    expect(catalogSet.size).toBe(1106);
 
     for (const audioPath of catalogPaths) {
-      expect(manifestSet.has(audioPath), `Not in audio-manifest.json: ${audioPath}`).toBe(true);
       const diskPath = urlToLocalPath(
         new URL(`../../public/${audioPath.replace(/^\//, '')}`, import.meta.url)
       );
       expect(fsMod.existsSync(diskPath), `Missing audio file on disk: ${diskPath}`).toBe(true);
     }
 
-    // All 16 firearms and all 10 footstep surfaces have valid pools
-    expect(Object.keys(WEAPON_AUDIO_CATALOG).length).toBeGreaterThanOrEqual(16);
+    // All 35 firearm/equipment audio entries, 9 knife families, and 10 footstep surfaces
+    expect(Object.keys(WEAPON_AUDIO_CATALOG).length).toBeGreaterThanOrEqual(35);
+    expect(Object.keys(KNIFE_AUDIO_FAMILIES).length).toBe(9);
     expect(Object.keys(FOOTSTEP_AUDIO_POOLS).length).toBe(10);
     expect(getWeaponPreloadPaths('clarion-famas').length).toBeGreaterThanOrEqual(4);
+    expect(getWeaponPreloadPaths('aug').length).toBeGreaterThanOrEqual(4);
+    expect(getWeaponPreloadPaths('r8-revolver').length).toBeGreaterThanOrEqual(4);
   });
 
   it('normalizes Kutuza +X firearms (including wide Dual Berettas) to canonical 1P (-Z) and 3P (+Z) using explicit muzzle bone', () => {

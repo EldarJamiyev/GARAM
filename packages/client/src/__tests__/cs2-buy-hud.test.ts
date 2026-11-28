@@ -61,6 +61,9 @@ function createHeadlessBuyMenu() {
     'flashbang': 0,
     'he-grenade': 0,
     'molotov': 0,
+    'incendiary': 0,
+    'decoy': 0,
+    'healthshot': 0,
   };
   const inventory = new InventoryManager();
   inventory.slots[1] = null;

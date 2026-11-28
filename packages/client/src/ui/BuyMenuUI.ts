@@ -41,9 +41,20 @@ const UTILITY_PRICES: Record<UtilityType, {
   'flashbang': { price: 200, label: 'Tactical Flashbang' },
   'he-grenade': { price: 300, label: 'HE Fragmentation Grenade' },
   'molotov': { price: 400, label: 'Incendiary Molotov' },
+  'incendiary': { price: 500, label: 'Vanguard Incendiary Grenade' },
+  'decoy': { price: 50, label: 'Tactical Decoy Grenade' },
+  'healthshot': { price: 500, label: 'Combat Medi-Shot (+50 HP)' },
 };
 
-const UTILITY_ORDER: readonly UtilityType[] = ['flashbang', 'smoke-grenade', 'he-grenade', 'molotov'];
+const UTILITY_ORDER: readonly UtilityType[] = [
+  'flashbang',
+  'smoke-grenade',
+  'he-grenade',
+  'molotov',
+  'incendiary',
+  'decoy',
+  'healthshot',
+];
 
 export function computeBuyTimeRemainingSec(phase: string, phaseTimer: number): number {
   if (phase === 'FREEZE_TIME') {
@@ -215,6 +226,7 @@ export class BuyMenuUI {
   ): BuyStateInput {
     const primarySlot = this.inventory.slots[1];
     const secondarySlot = this.inventory.slots[2];
+    const meleeSlot = this.inventory.slots[3];
     const primaryDef = primarySlot ? WEAPONS[primarySlot.weaponId] : null;
     const secondaryDef = secondarySlot ? WEAPONS[secondarySlot.weaponId] : null;
     const refundableItemIds = this.economy.getRefundableItemIds?.() ?? new Set<string>();
@@ -231,6 +243,7 @@ export class BuyMenuUI {
       practiceInfiniteUtility: this.economy.practiceInfiniteUtility,
       equippedPrimaryId: primarySlot?.weaponId ?? null,
       equippedSecondaryId: secondarySlot?.weaponId ?? null,
+      equippedMeleeId: meleeSlot?.weaponId ?? null,
       primaryAmmoFull: Boolean(
         primarySlot && primaryDef && primaryDef.magCapacity > 0 && primarySlot.reserveAmmo >= primaryDef.reserveAmmo
       ),
@@ -268,6 +281,7 @@ export class BuyMenuUI {
       state.practiceInfiniteUtility ? 1 : 0,
       state.equippedPrimaryId ?? '',
       state.equippedSecondaryId ?? '',
+      state.equippedMeleeId ?? '',
       state.primaryAmmoFull ? 1 : 0,
       state.secondaryAmmoFull ? 1 : 0,
       state.buyForTeammateMode ? 1 : 0,
@@ -705,6 +719,11 @@ export class BuyMenuUI {
             slot,
             previousWeaponId,
           });
+        } else if (def.id === 'zeus-x27') {
+          this.economy.recordRoundPurchase?.({
+            itemId: def.id,
+            price: def.price,
+          });
         }
         this.inventory.equipSlot(slot, true);
         this.callbacks.onWeaponEquipped(slot);
@@ -752,6 +771,9 @@ export class BuyMenuUI {
       this.economy.hasDefuseKit = false;
     } else if (itemId === 'nvg') {
       this.economy.hasNightVision = false;
+    } else if (itemId === 'zeus-x27') {
+      this.inventory.slots[3] = { weaponId: 'garam-karambit', currentAmmo: 1, reserveAmmo: 0 };
+      this.callbacks.onWeaponEquipped(this.inventory.activeSlot);
     } else if (itemId in UTILITY_PRICES) {
       const utilType = itemId as UtilityType;
       this.economy.consumeUtility(utilType);

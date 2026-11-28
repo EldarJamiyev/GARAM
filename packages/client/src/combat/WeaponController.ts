@@ -34,13 +34,14 @@ const _botForward = new THREE.Vector3();
 export interface WeaponCombatCallbacks {
   onKill: (killerName: string, victimBot: BotEntity, headshot: boolean, weaponName: string, reward: number) => void;
   onCameraPunch: (pitchKick: number, yawKick?: number) => void;
-  onScopeChanged: (zoomStage: number, fov: number, sens: number) => void;
+  onScopeChanged: (zoomStage: number, fov: number, sens: number, showSniperOverlay?: boolean) => void;
   onUtilityThrown: () => void;
   onHitmarker?: (headshot: boolean) => void;
   onFire?: (weapon: WeaponDef, isScoped: boolean, rayDir: THREE.Vector3, isSecondaryMelee: boolean) => void;
   onRadioNotice?: (message: string) => void;
   onBreakableHit?: (blockId: string) => void;
   onSecondaryToggle?: (weaponId: string, mode: 'silencer' | 'burst' | 'shield') => void;
+  onSyncWeapon?: () => void;
 }
 
 export class WeaponController {
@@ -137,7 +138,12 @@ export class WeaponController {
       }
     }
 
-    if (this.zoomStage > 0 && (weapon.id === 'sovereign-awp' || weapon.id === 'schmidt-scout')) {
+    if (
+      this.zoomStage > 0 &&
+      weapon.secondaryAction === 'scope' &&
+      weapon.id !== 'aug' &&
+      weapon.id !== 'sg553'
+    ) {
       const scopeEl = this.scopeEl || document.getElementById('sniper-scope');
       if (scopeEl) {
         const blurThreshold = weapon.id === 'schmidt-scout' ? 3.5 : 1.0;
@@ -186,6 +192,11 @@ export class WeaponController {
       return;
     }
 
+    if (weapon.id === 'zeus-x27') {
+      this.executeZeusDischarge(camera, bots, blocks, spatialGrid);
+      return;
+    }
+
     const fireIntervalMs = (60 / weapon.fireRateRpm) * 1000;
     if (now - this.lastShotTime < fireIntervalMs) return;
 
@@ -220,7 +231,7 @@ export class WeaponController {
     this.effects.spawnShellCasing(camera.position, _forward, _right, weapon.id);
     this.audio.playShellClink(
       0.38 + Math.random() * 0.12,
-      weapon.id === 'leone-m3' || weapon.id === 'xm1014'
+      weapon.category === 'shotgun'
     );
 
     const dynamicSpread = computeWeaponSpread(weapon, currentSpeed, isGrounded, isCrouching, wasScoped, this.consecutiveShots);
@@ -470,10 +481,10 @@ export class WeaponController {
     const punchYawRad = ((sprayYawDeg * Math.PI) / 180) * punchScale;
 
     let punchKick = 0.026;
-    if (weapon.id === 'sovereign-awp' || weapon.id === 'leone-m3') punchKick = 0.075;
-    else if (weapon.id === 'schmidt-scout' || weapon.id === 'xm1014') punchKick = 0.056;
-    else if (weapon.id === 'desert-eagle') punchKick = 0.048;
-    else if (weapon.id === 'vanguard-m4') punchKick = 0.015;
+    if (weapon.id === 'sovereign-awp' || weapon.id === 'leone-m3' || weapon.id === 'mag7' || weapon.id === 'sawedoff') punchKick = 0.075;
+    else if (weapon.id === 'schmidt-scout' || weapon.id === 'xm1014' || weapon.id === 'scar20' || weapon.id === 'g3sg1') punchKick = 0.056;
+    else if (weapon.id === 'desert-eagle' || weapon.id === 'r8-revolver') punchKick = 0.048;
+    else if (weapon.id === 'vanguard-m4' || weapon.id === 'aug' || weapon.id === 'sg553') punchKick = 0.017;
 
     this.aimPunchPitch = punchPitchRad + (weapon.id === 'sovereign-awp' ? punchKick : 0);
     this.aimPunchYaw = punchYawRad;
@@ -491,9 +502,66 @@ export class WeaponController {
       this.burstContext = { camera, currentSpeed, isGrounded, isCrouching, blocks, bots, spatialGrid };
     }
 
-    if ((weapon.id === 'sovereign-awp' || weapon.id === 'schmidt-scout') && wasScoped) {
+    if (weapon.fireMode === 'bolt' && wasScoped) {
       this.resetZoom();
     }
+  }
+
+  private executeZeusDischarge(
+    camera: THREE.PerspectiveCamera,
+    bots: BotEntity[],
+    blocks: MapBlockCollider[],
+    spatialGrid?: SpatialGrid
+  ): void {
+    const now = performance.now();
+    const weapon = this.inventory.getActiveWeapon();
+    this.lastShotTime = now;
+    this.inventory.onFireExecuted(now);
+
+    const eye = camera.position;
+    camera.getWorldDirection(_forward);
+    _right.setFromMatrixColumn(camera.matrixWorld, 0);
+    const playerTeam = settingsStore.settings.faction;
+    const callsign = settingsStore.settings.callsign || 'Operator';
+    this.callbacks.onFire?.(weapon, false, _forward, false);
+
+    let hitBot: BotEntity | null = null;
+    let bestDist = 5.4;
+    for (const bot of bots) {
+      if (bot.isDead || bot.team === playerTeam) continue;
+      _botChest.set(bot.mesh.position.x, bot.mesh.position.y + 1.2, bot.mesh.position.z);
+      const dist = eye.distanceTo(_botChest);
+      if (dist <= bestDist) {
+        _toBot.subVectors(_botChest, eye).normalize();
+        if (_forward.dot(_toBot) < 0.86) continue;
+        const canHit = hasLineOfSight(
+          { x: eye.x, y: eye.y, z: eye.z },
+          { x: _botChest.x, y: _botChest.y, z: _botChest.z },
+          blocks,
+          [],
+          spatialGrid
+        );
+        if (canHit) {
+          bestDist = dist;
+          hitBot = bot;
+        }
+      }
+    }
+
+    this.audio.playZeusShot(!!hitBot);
+    _terminalPoint.copy(eye).addScaledVector(_forward, hitBot ? bestDist : 5.2);
+    this.effects.spawnTracer(eye, _terminalPoint, 'sovereign-awp', _right);
+    this.viewmodel.fireRecoil(0.06, 0.04);
+
+    if (hitBot) {
+      hitBot.health = 0;
+      hitBot.isDead = true;
+      this.callbacks.onHitmarker?.(true);
+      this.effects.spawnDamagePopup(_terminalPoint, 500, true);
+      this.callbacks.onKill(callsign, hitBot, false, 'Zeus x27', weapon.killReward);
+    }
+
+    this.callbacks.onSyncWeapon?.();
   }
 
   public handleSecondaryFire(
@@ -517,6 +585,7 @@ export class WeaponController {
 
     if (weapon.secondaryAction === 'toggle_burst') {
       const burstOn = this.inventory.toggleBurstMode(weapon.id);
+      this.audio.playFireModeSwitch();
       this.callbacks.onSecondaryToggle?.(weapon.id, 'burst');
       this.callbacks.onRadioNotice?.(
         burstOn ? `${weapon.name}: 3-Round Burst Mode` : `${weapon.name}: Standard Fire Mode`
@@ -537,12 +606,18 @@ export class WeaponController {
       return;
     }
 
-    if (weapon.id === 'sovereign-awp' || weapon.id === 'schmidt-scout') {
-      this.zoomStage = (this.zoomStage + 1) % 3;
+    if (weapon.secondaryAction === 'scope') {
+      const isOptical = weapon.id === 'aug' || weapon.id === 'sg553';
+      this.zoomStage = isOptical ? (this.zoomStage === 0 ? 1 : 0) : (this.zoomStage + 1) % 3;
       let fov = settingsStore.settings.fov;
       let sens = settingsStore.settings.mouseSensitivity;
 
-      if (this.zoomStage === 1) {
+      if (isOptical) {
+        if (this.zoomStage === 1) {
+          fov = 52;
+          sens = settingsStore.settings.mouseSensitivity * 0.62;
+        }
+      } else if (this.zoomStage === 1) {
         fov = 28;
         sens = settingsStore.settings.mouseSensitivity * 0.38;
       } else if (this.zoomStage === 2) {
@@ -550,9 +625,9 @@ export class WeaponController {
         sens = settingsStore.settings.mouseSensitivity * 0.16;
       }
 
-      this.viewmodel.isScoped = this.zoomStage > 0;
+      this.viewmodel.isScoped = this.zoomStage > 0 && !isOptical;
       this.audio.playScopeZoom(this.zoomStage > 0, weapon.id);
-      this.callbacks.onScopeChanged(this.zoomStage, fov, sens);
+      this.callbacks.onScopeChanged(this.zoomStage, fov, sens, !isOptical && this.zoomStage > 0);
     }
   }
 
@@ -655,5 +730,6 @@ export class WeaponController {
 
   public inspectWeapon(): void {
     this.viewmodel.inspect();
+    this.audio.playWeaponInspect(this.inventory.getActiveWeapon().id);
   }
 }

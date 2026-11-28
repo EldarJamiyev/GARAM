@@ -4,6 +4,11 @@ import { ProceduralAudio } from '../audio/ProceduralAudio.js';
 import { BotEntity } from '../maps/DeCitadelMap.js';
 import { settingsStore } from '../core/SettingsStore.js';
 import { AssetManager } from '../render/AssetManager.js';
+import {
+  kutuzaCatalog,
+  getKutuzaUrls,
+  KUTUZA_MISC_MODELS,
+} from '../render/KutuzaAssetCatalog.js';
 
 export type RoundPhase = 'FREEZE_TIME' | 'ROUND_LIVE' | 'BOMB_ARMED' | 'ROUND_END' | 'MATCH_OVER';
 
@@ -39,11 +44,13 @@ export class RoundManager {
   public bombPlantSite: 'A' | 'B' | null = null;
   public bombPosition: THREE.Vector3 | null = null;
   public bombMesh: THREE.Group | null = null;
+  private defuserMesh: THREE.Object3D | null = null;
   public isBombDefused = false;
   public objectiveType: 'bomb' | 'hostage' | 'elimination' = 'bomb';
 
   public plantProgress = 0;
   public defuseProgress = 0;
+  private wasDefusing = false;
   private lastBeepTime = 0;
 
   private scene: THREE.Scene;
@@ -105,6 +112,7 @@ export class RoundManager {
       }
     });
     this.bombMesh = null;
+    this.defuserMesh = null;
   }
 
   public startRound(): void {
@@ -116,6 +124,7 @@ export class RoundManager {
     this.bombPlantSite = null;
     this.plantProgress = 0;
     this.defuseProgress = 0;
+    this.wasDefusing = false;
 
     this.disposeBombMesh();
     this.bombPosition = null;
@@ -214,7 +223,7 @@ export class RoundManager {
       else if (this.phaseTimer <= 25) beepInterval = 700;
 
       if (now - this.lastBeepTime >= beepInterval) {
-        this.audio.playBombBeep();
+        this.audio.playBombBeep(this.bombPosition ?? undefined, undefined, [], this.phaseTimer <= 10);
         this.lastBeepTime = now;
       }
 
@@ -225,16 +234,25 @@ export class RoundManager {
           playerFeetPos.z - this.bombPosition.z
         );
         if (distToBomb <= 2.6 && isInteracting) {
+          if (!this.wasDefusing) {
+            this.wasDefusing = true;
+            this.audio.playC4DisarmStart(this.bombPosition);
+          }
+          if (this.defuserMesh) this.defuserMesh.visible = true;
           const reqTime = hasDefuseKit ? ECONOMY.defuseTimeSecKit : ECONOMY.defuseTimeSecNormal;
           this.defuseProgress += dt;
           this.callbacks.onDefuseProgress(this.defuseProgress / reqTime);
 
           if (this.defuseProgress >= reqTime) {
             this.isBombDefused = true;
+            this.wasDefusing = false;
+            this.audio.playC4DisarmFinish(this.bombPosition);
             this.endRound('Vanguard', 'Pulse Core Defused');
             return;
           }
         } else {
+          this.wasDefusing = false;
+          if (this.defuserMesh) this.defuserMesh.visible = false;
           this.defuseProgress = 0;
           this.callbacks.onDefuseProgress(0);
         }
@@ -251,7 +269,7 @@ export class RoundManager {
       }
 
       if (this.phaseTimer <= 0) {
-        this.audio.playGrenadeExplosion();
+        this.audio.playC4Explode(this.bombPosition ?? undefined);
         this.endRound('Syndicate', 'Pulse Core Detonated');
         return;
       }
@@ -305,22 +323,44 @@ export class RoundManager {
 
     bombGroup.position.copy(groundedPos);
     this.scene.add(bombGroup);
+    this.audio.playC4Plant(groundedPos);
 
-    // Asynchronously mount CS2 C4 Explosive GLB
-    void AssetManager.getInstance()
-      .loadModel('/models/c4.glb', {
-        targetLength: 0.32,
+    // Asynchronously mount Kutuza CS2 C4 Explosive GLB (fallback local /models/c4.glb)
+    void kutuzaCatalog.getModelEntry(KUTUZA_MISC_MODELS.c4).then((entry) => {
+      const urls = entry ? [...getKutuzaUrls(entry), '/models/c4.glb'] : ['/models/c4.glb'];
+      return AssetManager.getInstance().loadModelWithFallback(urls, {
+        targetLength: 0.34,
         centerAtFeet: true,
         envMapIntensity: 1.5,
-      })
-      .then((c4Model) => {
-        if (!c4Model || this.bombMesh !== bombGroup) return;
-        c4Model.traverse((child) => {
-          child.userData.isSharedGlb = true;
-        });
-        coreBody.visible = false;
-        bombGroup.add(c4Model);
       });
+    }).then((c4Model) => {
+      if (!c4Model || this.bombMesh !== bombGroup) return;
+      c4Model.traverse((child) => {
+        child.userData.isSharedGlb = true;
+      });
+      coreBody.visible = false;
+      bombGroup.add(c4Model);
+    });
+
+    // Asynchronously preload Kutuza Defuse Multimeter beside the C4 (shown during active defusal)
+    void kutuzaCatalog.getModelEntry(KUTUZA_MISC_MODELS.defuseMultimeter).then((entry) => {
+      if (!entry) return null;
+      return AssetManager.getInstance().loadModelWithFallback(getKutuzaUrls(entry), {
+        targetLength: 0.24,
+        centerAtFeet: true,
+        envMapIntensity: 1.5,
+      });
+    }).then((defuser) => {
+      if (!defuser || this.bombMesh !== bombGroup) return;
+      defuser.traverse((child) => {
+        child.userData.isSharedGlb = true;
+      });
+      defuser.position.set(0.28, 0, 0.14);
+      defuser.rotation.y = -0.65;
+      defuser.visible = this.wasDefusing;
+      bombGroup.add(defuser);
+      this.defuserMesh = defuser;
+    });
 
     this.callbacks.onPhaseChanged(this.phase, this.roundNumber);
   }

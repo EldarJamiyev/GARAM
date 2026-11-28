@@ -237,9 +237,15 @@ export class InputManager {
         }
       }
 
-      // Buy Menu (B Key)
+      // Buy Menu (B Key) — prevent modal stacking behind Lobby/Pause blocker
       if (e.code === 'KeyB') {
         if (e.repeat) return;
+        const blockerEl = typeof document !== 'undefined' ? document.getElementById('blocker') : null;
+        const blockerVisible =
+          blockerEl !== null &&
+          typeof getComputedStyle === 'function' &&
+          getComputedStyle(blockerEl).display !== 'none';
+        if (blockerVisible && this.uiState !== 'BUY_MENU') return;
         this.callbacks.onToggleBuyMenu();
         return;
       }

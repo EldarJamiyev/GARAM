@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OperatorRig } from '../render/OperatorRig.js';
 import { WORLD_WEAPON_CATALOG } from '../render/OperatorArmIK.js';
+import { settingsStore } from '../core/SettingsStore.js';
 
 export type BuyPreviewFaction = 'Vanguard' | 'Syndicate';
 
@@ -104,11 +105,26 @@ export class BuyOperatorPreview {
     this.active = active;
   }
 
-  private ensureRig(faction: BuyPreviewFaction): OperatorRig {
+  public setAgentModel(faction: BuyPreviewFaction, agentId: string): void {
+    const existing = this.rigs[faction];
+    if (existing) {
+      this.previewScene.remove(existing.root);
+      existing.dispose();
+      delete this.rigs[faction];
+    }
+    if (this.active && faction === this.currentFaction && !this.isDisposed) {
+      this.ensureRig(faction, agentId);
+    }
+  }
+
+  private ensureRig(faction: BuyPreviewFaction, explicitAgentId?: string): OperatorRig {
     let rig = this.rigs[faction];
     if (!rig) {
       const preferredKutuzaId =
-        faction === 'Vanguard' ? 'ct_sas_ctm_sas' : 't_phoenix_tm_phoenix';
+        explicitAgentId ||
+        (faction === 'Vanguard'
+          ? settingsStore.settings.preferredAgentVanguard || 'ct_sas_ctm_sas'
+          : settingsStore.settings.preferredAgentSyndicate || 't_phoenix_tm_phoenix');
       rig = new OperatorRig(faction, '', false, preferredKutuzaId);
       rig.setShowcaseMode(true);
       rig.setBillboardEnabled(false);

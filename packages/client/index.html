@@ -1298,7 +1298,15 @@
     .cs2-col-items {
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
+      max-height: min(468px, calc(100vh - 236px));
+      overflow-y: auto;
+      padding-right: 3px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    }
+    .cs2-col-items .buy-card {
+      flex-shrink: 0;
     }
     .buy-card {
       position: relative;

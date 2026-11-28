@@ -40,7 +40,15 @@ export class InventoryManager {
   // CS 1.6 weapon secondary mode & utility cycling state
   public burstModeWeapons = new Set<string>();
   public detachedSilencers = new Set<string>();
-  private readonly utilityCycleOrder = ['smoke-grenade', 'flashbang', 'he-grenade', 'molotov'] as const;
+  private readonly utilityCycleOrder = [
+    'smoke-grenade',
+    'flashbang',
+    'he-grenade',
+    'molotov',
+    'incendiary',
+    'decoy',
+    'healthshot',
+  ] as const;
 
   // Cached sandbox override merge (0 allocations per 128Hz tick)
   private cachedOverrideId = '';
@@ -256,6 +264,10 @@ export class InventoryManager {
 
     if (weapon.category !== 'melee') {
       state.currentAmmo = Math.max(0, state.currentAmmo - 1);
+    }
+
+    if (weapon.id === 'zeus-x27' && state.currentAmmo <= 0) {
+      this.slots[3] = { weaponId: 'garam-karambit', currentAmmo: 1, reserveAmmo: 0 };
     }
 
     if (weapon.fireMode === 'semi') {

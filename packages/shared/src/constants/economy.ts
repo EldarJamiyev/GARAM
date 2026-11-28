@@ -31,6 +31,10 @@ export interface EconomyConfig {
     flashbang: number;
     heGrenade: number;
     molotov: number;
+    incendiary: number;
+    decoy: number;
+    zeus: number;
+    healthshot: number;
     nightVision: number;
     tacticalShield: number;
     primaryAmmoClip: number;
@@ -71,6 +75,10 @@ export const ECONOMY: EconomyConfig = {
     flashbang: 200,
     heGrenade: 300,
     molotov: 400,
+    incendiary: 500,
+    decoy: 50,
+    zeus: 200,
+    healthshot: 500,
     nightVision: 1250,
     tacticalShield: 2200,
     primaryAmmoClip: 60,
