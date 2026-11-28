@@ -110,9 +110,10 @@ export class BuyOperatorPreview {
       const preferredKutuzaId =
         faction === 'Vanguard' ? 'ct_sas_ctm_sas' : 't_phoenix_tm_phoenix';
       rig = new OperatorRig(faction, '', false, preferredKutuzaId);
+      rig.setShowcaseMode(true);
       rig.setBillboardEnabled(false);
-      rig.root.position.set(1.1, 0, 0);
-      rig.root.rotation.set(0, -0.58, 0);
+      rig.root.position.set(1.06, 0, 0);
+      rig.root.rotation.set(0, -0.18, 0);
       rig.root.visible = faction === this.currentFaction;
       this.previewScene.add(rig.root);
       this.rigs[faction] = rig;

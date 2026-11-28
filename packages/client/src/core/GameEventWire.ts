@@ -58,6 +58,10 @@ import { SpectatorManager } from '../match/SpectatorManager.js';
 import { NetworkClient, NetworkClientCallbacks } from '../net/NetworkClient.js';
 import { WeaponViewmodel } from '../viewmodel/WeaponViewmodel.js';
 import { RadarRenderer } from '../ui/RadarRenderer.js';
+import {
+  buildTeamHeaderRosters,
+  computeTeammateItemOwners,
+} from '../ui/TeamLoadoutTracker.js';
 
 export interface GameContext {
   canvas: HTMLCanvasElement;
@@ -212,6 +216,7 @@ function resetMatchStatsAndLoadout(ctx: GameContext): void {
   ctx.economy.hasDefuseKit = false;
   ctx.economy.hasNightVision = false;
   ctx.economy.practiceInfiniteUtility = false;
+  ctx.economy.clearRoundPurchases();
   ctx.economy.ownedUtilities = {
     'smoke-grenade': 1,
     flashbang: 0,
@@ -830,6 +835,7 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
       ctx.inputManager?.resetMovementInputs();
 
       ctx.droppedWeapons.clearAll();
+      ctx.economy.clearRoundPurchases();
       if (desc.floorWeaponSpawns.length > 0) {
         const zeroDir = new THREE.Vector3(0, 0, 0);
         for (const fw of desc.floorWeaponSpawns) {
@@ -1166,6 +1172,8 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
 }
 
 export function buildBuyMenuCallbacks(ctx: GameContext): BuyMenuUICallbacks {
+  const _dropOrigin = new THREE.Vector3();
+  const _dropDir = new THREE.Vector3();
   return {
     onTogglePointerLock: (lock: boolean) => {
       if (!ctx.inputManager) return;
@@ -1190,6 +1198,33 @@ export function buildBuyMenuCallbacks(ctx: GameContext): BuyMenuUICallbacks {
         return true;
       }
       return false;
+    },
+    getTeammateOwners: () => {
+      const rosters = buildTeamHeaderRosters(
+        {
+          name: settingsStore.settings.callsign || 'Operator',
+          faction: settingsStore.settings.faction,
+          isAlive: ctx.playerManager.playerHealth > 0,
+          cash: ctx.economy.cash,
+          primaryWeaponId: ctx.inventory.slots[1]?.weaponId ?? null,
+          secondaryWeaponId: ctx.inventory.slots[2]?.weaponId ?? null,
+          armor: ctx.economy.armor,
+          hasHelmet: ctx.economy.hasHelmet,
+          hasDefuseKit: ctx.economy.hasDefuseKit,
+          ownedUtilities: ctx.economy.ownedUtilities,
+        },
+        ctx.bots
+      );
+      return computeTeammateItemOwners(rosters.allies);
+    },
+    onDropForTeammate: (weaponId: string) => {
+      const def = WEAPONS[weaponId];
+      if (!def) return false;
+      ctx.worldCamera.getWorldDirection(_dropDir);
+      _dropOrigin.copy(ctx.worldCamera.position).addScaledVector(_dropDir, 0.75);
+      _dropOrigin.y -= 0.25;
+      ctx.droppedWeapons.dropWeapon(def.id, def.magCapacity, def.reserveAmmo, _dropOrigin, _dropDir);
+      return true;
     },
   };
 }
@@ -1505,6 +1540,22 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     }
   }
   ctx.hud.updateAliveCounts(ctAlive, tAlive);
+  const teamRosters = buildTeamHeaderRosters(
+    {
+      name: settingsStore.settings.callsign || 'Operator',
+      faction: localFaction,
+      isAlive: ctx.playerManager.playerHealth > 0,
+      cash: ctx.economy.cash,
+      primaryWeaponId: ctx.inventory.slots[1]?.weaponId ?? null,
+      secondaryWeaponId: ctx.inventory.slots[2]?.weaponId ?? null,
+      armor: ctx.economy.armor,
+      hasHelmet: ctx.economy.hasHelmet,
+      hasDefuseKit: ctx.economy.hasDefuseKit,
+      ownedUtilities: ctx.economy.ownedUtilities,
+    },
+    ctx.bots
+  );
+  ctx.hud.updateTeamEquipmentBar(teamRosters, isFreezeTime || Boolean(ctx.buyMenuUI?.isOpen));
   ctx.hud.updateCallout(currentZone);
 
   if (ctx.buyMenuUI?.isOpen) {

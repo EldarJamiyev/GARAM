@@ -31,6 +31,9 @@ export interface BuyStateInput {
   primaryAmmoFull?: boolean;
   secondaryAmmoFull?: boolean;
   canBuyInZone: boolean;
+  refundableItemIds?: ReadonlySet<string>;
+  teammateOwners?: Readonly<Record<string, readonly string[]>>;
+  buyForTeammateMode?: boolean;
 }
 
 export interface BuyTileVisualState {
@@ -38,6 +41,15 @@ export interface BuyTileVisualState {
   isOwnedOrEquipped: boolean;
   canAfford: boolean;
   isDisabled: boolean;
+  isRefundable: boolean;
+  teammateColors: readonly string[];
+  isDropModeBuyable: boolean;
+}
+
+export interface BuyItemTooltipMeta {
+  title: string;
+  bullets: [string, string];
+  difficulty: 1 | 2 | 3 | 4 | 5;
 }
 
 export const BUY_COLUMNS: readonly BuyColumnDef[] = [
@@ -199,18 +211,185 @@ export function computeBuyTileStates(
   items: readonly BuyCatalogItem[],
   state: BuyStateInput
 ): BuyTileVisualState[] {
+  const dropMode = Boolean(state.buyForTeammateMode);
   return items.map((item) => {
     const owned = isItemOwnedOrEquipped(item.id, state);
     const factionBlocked = Boolean(item.factionOnly && item.factionOnly !== state.faction);
     const canAfford = state.cash >= item.price;
-    const isDisabled = !state.canBuyInZone || factionBlocked || owned || !canAfford;
+    const isWeaponItem = item.column === 'pistols' || item.column === 'mid-tier' || item.column === 'rifles';
+    const isDropModeBuyable = dropMode && isWeaponItem && state.canBuyInZone && !factionBlocked && canAfford;
+    const isRefundable = Boolean(state.canBuyInZone && owned && state.refundableItemIds?.has(item.id));
+    const isDisabled = isDropModeBuyable
+      ? false
+      : !state.canBuyInZone || factionBlocked || owned || !canAfford;
+    const teammateColors = state.teammateOwners?.[item.id] ?? [];
     return {
       item,
       isOwnedOrEquipped: owned,
       canAfford,
       isDisabled,
+      isRefundable,
+      teammateColors,
+      isDropModeBuyable,
     };
   });
+}
+
+const BUY_ITEM_TOOLTIPS: Record<string, BuyItemTooltipMeta> = {
+  'kevlar': {
+    title: 'Kevlar Vest',
+    bullets: ['Reduces body-shot damage and prevents aim punch', 'Essential armor baseline on eco or pistol rounds'],
+    difficulty: 1,
+  },
+  'kevlar-helmet': {
+    title: 'Kevlar + Helmet',
+    bullets: ['Full torso ballistic protection plus lethal-headshot mitigation', 'Mandatory standard for full-buy rifle rounds'],
+    difficulty: 1,
+  },
+  'defuse-kit': {
+    title: 'Defuse Kit',
+    bullets: ['Cuts Pulse Core defusal time in half from 10s to 5s', 'High-value clutch utility for retake anchors'],
+    difficulty: 1,
+  },
+  'tactical-shield': {
+    title: 'Tactical Shield',
+    bullets: ['Front-arc ballistic barrier for site entry and intel', 'Right-click to brace shield while advancing'],
+    difficulty: 2,
+  },
+  'nvg': {
+    title: 'NightVision Goggles',
+    bullets: ['High-contrast low-light tactical phosphor overlay', 'Toggle anytime during the round with [N]'],
+    difficulty: 1,
+  },
+  'primammo': {
+    title: 'Primary Ammo',
+    bullets: ['Replenishes reserve magazines for your primary firearm', 'Quick hotkey [,] inside buy zone'],
+    difficulty: 1,
+  },
+  'secammo': {
+    title: 'Secondary Ammo',
+    bullets: ['Replenishes reserve magazines for your sidearm', 'Quick hotkey [.] inside buy zone'],
+    difficulty: 1,
+  },
+  'usp-s': {
+    title: 'USP-S',
+    bullets: ['Suppressed precision pistol with lethal first-shot accuracy', 'Detachable silencer via [Mouse 2]'],
+    difficulty: 2,
+  },
+  'glock-18': {
+    title: 'Glock-18',
+    bullets: ['High-capacity 20-round sidearm built for close rushes', 'Toggle 3-round burst fire with [Mouse 2]'],
+    difficulty: 2,
+  },
+  'dual-elites': {
+    title: 'Dual Elites',
+    bullets: ['30-round twin semi-auto pistols for anti-eco holds', 'Shreds unarmored pushes at short range'],
+    difficulty: 2,
+  },
+  'desert-eagle': {
+    title: 'Desert Eagle',
+    bullets: ['Iconic high-caliber hand cannon with 1-tap headshot lethality', 'Rewards disciplined counter-strafing and recoil reset'],
+    difficulty: 5,
+  },
+  'leone-m3': {
+    title: 'Leone M3',
+    bullets: ['Devastating close-quarters pump-action 12-gauge shotgun', 'High kill reward for tight choke-point holds'],
+    difficulty: 3,
+  },
+  'xm1014': {
+    title: 'XM1014',
+    bullets: ['Rapid-fire automatic tactical shotgun for aggressive clears', 'Dominates close corners and smoke pushes'],
+    difficulty: 2,
+  },
+  'mp9': {
+    title: 'MP9',
+    bullets: ['Ultra-fast 857 RPM SMG with strong jumping accuracy', 'Premier Vanguard anti-eco and force-buy pick'],
+    difficulty: 2,
+  },
+  'mp5-navy': {
+    title: 'MP5-SD / Navy',
+    bullets: ['Whisper-quiet suppressed SMG with crisp mobile accuracy', 'Ideal for stealth flanks through smoke screens'],
+    difficulty: 2,
+  },
+  'p90': {
+    title: 'P90',
+    bullets: ['50-round high-penetration PDW built for relentless run-and-gun', 'Overwhelms defenders in tight site executions'],
+    difficulty: 1,
+  },
+  'clarion-famas': {
+    title: 'FAMAS',
+    bullets: ['Budget Vanguard bullpup rifle for tight force-buy economies', 'Supports 3-round burst mode via [Mouse 2]'],
+    difficulty: 3,
+  },
+  'defender-galil': {
+    title: 'Galil AR',
+    bullets: ['35-round Syndicate economy assault rifle with dependable range', 'Bridges eco rounds into competitive rifle duels'],
+    difficulty: 3,
+  },
+  'garam-47': {
+    title: 'Garam-47 (AK-47)',
+    bullets: ['One-shot headshot lethality through helmets at any range', 'Master the vertical-then-horizontal spray pattern'],
+    difficulty: 4,
+  },
+  'vanguard-m4': {
+    title: 'M4A1-S',
+    bullets: ['Silenced laser-accurate Vanguard rifle with minimal tracers', 'Excels at shooting cleanly through tactical smokes'],
+    difficulty: 2,
+  },
+  'm4a4': {
+    title: 'M4A4',
+    bullets: ['30-round full-auto Vanguard workhorse with higher rate of fire', 'Built for anchoring multi-man site executes'],
+    difficulty: 3,
+  },
+  'schmidt-scout': {
+    title: 'SSG 08 Scout',
+    bullets: ['Lightweight bolt-action sniper with high mobility and jump accuracy', 'Deadly force-buy option for long-angle picks'],
+    difficulty: 4,
+  },
+  'sovereign-awp': {
+    title: 'AWP',
+    bullets: ['Devastating power for the confident sniper', 'Consider in full buy rounds'],
+    difficulty: 3,
+  },
+  'flashbang': {
+    title: 'Flashbang',
+    bullets: ['Temporarily blinds enemies caught looking at the detonation', 'Essential for safe peeks and site retakes'],
+    difficulty: 2,
+  },
+  'smoke-grenade': {
+    title: 'Smoke Grenade',
+    bullets: ['Deploys a dense volumetric smoke cloud blocking sightlines', 'Extinguishes active Molotov fire zones on impact'],
+    difficulty: 1,
+  },
+  'he-grenade': {
+    title: 'High Explosive',
+    bullets: ['Fragmentation explosive dealing heavy splash damage in tight spaces', 'Finishes tagged opponents behind cover'],
+    difficulty: 1,
+  },
+  'molotov': {
+    title: 'Molotov',
+    bullets: ['Ignites a burning area-denial zone to flush out corners', 'Delays rushes and stops bomb plants or defuses'],
+    difficulty: 2,
+  },
+};
+
+export function getBuyItemTooltipMeta(itemId: string): BuyItemTooltipMeta {
+  return (
+    BUY_ITEM_TOOLTIPS[itemId] ?? {
+      title: WEAPONS[itemId]?.name ?? itemId.toUpperCase(),
+      bullets: ['Tactical requisition gear for competitive play', 'Equip inside buy zone before timer expires'],
+      difficulty: 2,
+    }
+  );
+}
+
+export function getRefundArrowSvg(): string {
+  return (
+    '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M5 4L2 7l3 3"/>' +
+    '<path d="M2.5 7H10a3.5 3.5 0 0 1 0 7H7.5"/>' +
+    '</svg>'
+  );
 }
 
 export function getBuyItemSilhouetteSvg(itemId: string): string {

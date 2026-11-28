@@ -356,9 +356,15 @@ export class OperatorArmIK {
   private currentSpec: WorldWeaponSpec = WORLD_WEAPON_CATALOG['garam-47'];
   private baseMountPos = new THREE.Vector3();
   private baseMountQuat = new THREE.Quaternion();
+  private readonly isXAxisRig: boolean;
+  private showcaseMode = false;
 
   constructor(bindings: ArmIKBindings) {
     this.bindings = bindings;
+    const handRef = bindings.handL ?? bindings.handR;
+    this.isXAxisRig = Boolean(
+      handRef && Math.abs(handRef.position.x) > Math.abs(handRef.position.y) * 1.2
+    );
 
     // Build a scale-compensated, character-space frame attached directly to spine_2
     // so (x, y, z) inside spineFrame are ALWAYS true meters (+X Left, +Y Up, +Z Forward)
@@ -396,6 +402,10 @@ export class OperatorArmIK {
 
   public getWeaponSpec(): WorldWeaponSpec {
     return this.currentSpec;
+  }
+
+  public setShowcaseMode(enabled: boolean): void {
+    this.showcaseMode = enabled;
   }
 
   public applyWeaponSpec(spec: WorldWeaponSpec): void {
@@ -501,24 +511,39 @@ export class OperatorArmIK {
   public solve(input: OperatorIKPoseInput): { rightGap: number; leftGap: number } {
     const { bindings, currentSpec } = this;
 
-    // 1. Update chestWeaponMount with dynamic aim pitch, recoil kick, and low-ready sprint cant
+    // 1. Update chestWeaponMount with dynamic aim pitch, recoil kick, low-ready sprint cant, or CS2 Buy Menu showcase pose
     const sprintCant = input.sprintBlend * (currentSpec.stance === 'pistol' ? 0.14 : 0.24);
     const recoilBack = input.recoilKick * (currentSpec.stance === 'pistol' ? 0.025 : 0.038);
     const recoilPitch = -input.recoilKick * 0.09;
 
-    this.chestWeaponMount.position.set(
-      this.baseMountPos.x + input.sprintBlend * 0.03,
-      this.baseMountPos.y - input.sprintBlend * 0.04,
-      this.baseMountPos.z - recoilBack - input.sprintBlend * 0.02
-    );
+    if (this.showcaseMode) {
+      if (currentSpec.stance === 'pistol') {
+        this.chestWeaponMount.position.set(-0.04, -0.02, 0.29);
+        _euler.set(0.18, 0.56, -0.08, 'XYZ');
+      } else if (currentSpec.stance === 'melee') {
+        this.chestWeaponMount.position.set(-0.14, -0.04, 0.30);
+        _euler.set(0.22, 0.44, -0.18, 'XYZ');
+      } else {
+        // CS2 Buy Menu heroic diagonal chest presentation: stock at right shoulder, barrel angled down-right
+        this.chestWeaponMount.position.set(-0.08, 0.01, 0.25);
+        _euler.set(0.42, 0.96, -0.24, 'XYZ');
+      }
+      this.chestWeaponMount.quaternion.setFromEuler(_euler);
+    } else {
+      this.chestWeaponMount.position.set(
+        this.baseMountPos.x + input.sprintBlend * 0.03,
+        this.baseMountPos.y - input.sprintBlend * 0.04,
+        this.baseMountPos.z - recoilBack - input.sprintBlend * 0.02
+      );
 
-    _euler.set(
-      currentSpec.chestRotEuler[0] - input.aimPitch * 0.52 + sprintCant + recoilPitch,
-      currentSpec.chestRotEuler[1] + input.sprintBlend * 0.26,
-      currentSpec.chestRotEuler[2] - input.sprintBlend * 0.14,
-      'XYZ'
-    );
-    this.chestWeaponMount.quaternion.setFromEuler(_euler);
+      _euler.set(
+        currentSpec.chestRotEuler[0] - input.aimPitch * 0.52 + sprintCant + recoilPitch,
+        currentSpec.chestRotEuler[1] + input.sprintBlend * 0.26,
+        currentSpec.chestRotEuler[2] - input.sprintBlend * 0.14,
+        'XYZ'
+      );
+      this.chestWeaponMount.quaternion.setFromEuler(_euler);
+    }
 
     if (input.lodLevel === 2) {
       return { rightGap: 0, leftGap: 0 };
@@ -532,7 +557,11 @@ export class OperatorArmIK {
       this.gripRSocket.getWorldPosition(_vGripR);
       // Right elbow pole: outward right (-X), downward (-Y), slightly back (-Z) in character space
       _vPoleR
-        .set(-0.68, 0.72 - input.crouchBlend * 0.34, -0.18)
+        .set(
+          this.showcaseMode ? -0.62 : -0.68,
+          (this.showcaseMode ? 0.58 : 0.72) - input.crouchBlend * 0.34,
+          this.showcaseMode ? -0.12 : -0.18
+        )
         .applyMatrix4(bindings.root.matrixWorld);
 
       rightGap = solveTwoBoneIK(
@@ -565,7 +594,11 @@ export class OperatorArmIK {
 
       // Left elbow pole: outward left (+X), downward (-Y), slightly forward (+Z)
       _vPoleL
-        .set(0.72, 0.68 - input.crouchBlend * 0.34, 0.12)
+        .set(
+          this.showcaseMode ? 0.56 : 0.72,
+          (this.showcaseMode ? 0.54 : 0.68) - input.crouchBlend * 0.34,
+          this.showcaseMode ? 0.04 : 0.12
+        )
         .applyMatrix4(bindings.root.matrixWorld);
 
       leftGap = solveTwoBoneIK(
@@ -582,8 +615,11 @@ export class OperatorArmIK {
     if (input.lodLevel === 0) {
       this.applyForearmTwist(bindings.armLowerR, bindings.handR, bindings.armLowerTwistR);
       this.applyForearmTwist(bindings.armLowerL, bindings.handL, bindings.armLowerTwistL);
-      this.applyFingerCurl(bindings.fingersR, 0.68);
-      this.applyFingerCurl(bindings.fingersL, currentSpec.gripLLocal ? 0.58 : 0.35);
+      this.applyFingerCurl(bindings.fingersR, this.isXAxisRig ? 0.78 : 0.68);
+      this.applyFingerCurl(
+        bindings.fingersL,
+        currentSpec.gripLLocal ? (this.isXAxisRig ? 0.68 : 0.58) : 0.35
+      );
     }
 
     return { rightGap, leftGap };
@@ -598,10 +634,23 @@ export class OperatorArmIK {
     forearm.getWorldQuaternion(_qForearmW);
     hand.getWorldQuaternion(_qHandW);
     _qTwistRel.copy(_qForearmW).invert().multiply(_qHandW).normalize();
-    const angle = Math.max(-1.4, Math.min(1.4, extractYTwistAngle(_qTwistRel)));
+    let rawAngle = 0;
+    if (this.isXAxisRig) {
+      const lenSq = _qTwistRel.x * _qTwistRel.x + _qTwistRel.w * _qTwistRel.w;
+      if (lenSq > 1e-10) {
+        const invLen = 1 / Math.sqrt(lenSq);
+        rawAngle = 2 * Math.atan2(_qTwistRel.x * invLen, _qTwistRel.w * invLen);
+        while (rawAngle > Math.PI) rawAngle -= Math.PI * 2;
+        while (rawAngle < -Math.PI) rawAngle += Math.PI * 2;
+      }
+    } else {
+      rawAngle = extractYTwistAngle(_qTwistRel);
+    }
+    const angle = Math.max(-1.4, Math.min(1.4, rawAngle));
+    const twistAxis = this.isXAxisRig ? _axisX : _axisY;
     for (let i = 0; i < twists.length; i++) {
       const w = twists.length === 1 ? 0.5 : (i + 1) / (twists.length + 1);
-      _qTwistOut.setFromAxisAngle(_axisY, angle * w);
+      _qTwistOut.setFromAxisAngle(twistAxis, angle * w);
       twists[i].quaternion.copy(_qTwistOut);
     }
   }
@@ -611,7 +660,7 @@ export class OperatorArmIK {
     curlRad: number
   ): void {
     if (fingers.length === 0) return;
-    _qDelta.setFromAxisAngle(_axisX, curlRad);
+    _qDelta.setFromAxisAngle(this.isXAxisRig ? _axisZ : _axisX, curlRad);
     for (let i = 0; i < fingers.length; i++) {
       fingers[i].bone.quaternion.copy(fingers[i].baseQuat).multiply(_qDelta);
     }

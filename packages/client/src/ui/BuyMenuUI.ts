@@ -13,7 +13,10 @@ import {
   computeBuyTileStates,
   getBuyCatalogForFaction,
   getBuyItemSilhouetteSvg,
+  getBuyItemTooltipMeta,
+  getRefundArrowSvg,
 } from './BuyMenuCatalog.js';
+import { WORLD_WEAPON_CATALOG } from '../render/OperatorArmIK.js';
 
 export interface BuyMenuStateSnapshot {
   phase: string;
@@ -26,6 +29,8 @@ export interface BuyMenuUICallbacks {
   onWeaponEquipped: (slot: SlotNumber) => void;
   getBuyState?: () => BuyMenuStateSnapshot;
   onOnlineBuy?: (itemId: string) => boolean;
+  getTeammateOwners?: () => Record<string, string[]>;
+  onDropForTeammate?: (weaponId: string) => boolean;
 }
 
 const UTILITY_PRICES: Record<UtilityType, {
@@ -66,8 +71,11 @@ export class BuyMenuUI {
   private callbacks: BuyMenuUICallbacks;
   public isOpen = false;
   public selectedColumn: BuyColumnId | null = null;
+  public hoveredItemId: string | null = null;
+  public buyForTeammateMode = false;
   private lastGridRenderKey = '';
   private lastLoadoutKey = '';
+  private lastTooltipKey = '';
   private rejectionUntilMs = 0;
 
   constructor(
@@ -88,6 +96,9 @@ export class BuyMenuUI {
   }
 
   public getPreviewWeaponId(): string | null {
+    if (this.hoveredItemId && WORLD_WEAPON_CATALOG[this.hoveredItemId]) {
+      return this.hoveredItemId;
+    }
     return this.inventory.slots[1]?.weaponId ?? this.inventory.slots[2]?.weaponId ?? null;
   }
 
@@ -115,6 +126,8 @@ export class BuyMenuUI {
 
     if (this.isOpen) {
       this.selectedColumn = null;
+      this.hoveredItemId = null;
+      this.buyForTeammateMode = false;
       this.rejectionUntilMs = 0;
       const live = this.callbacks.getBuyState?.();
       const activePhase = phase ?? live?.phase ?? 'ROUND_LIVE';
@@ -127,7 +140,10 @@ export class BuyMenuUI {
       this.callbacks.onTogglePointerLock(false);
     } else {
       this.selectedColumn = null;
+      this.hoveredItemId = null;
+      this.buyForTeammateMode = false;
       buyMenu.style.display = 'none';
+      this.renderWeaponTooltip();
       this.callbacks.onTogglePointerLock(true);
     }
   }
@@ -185,6 +201,12 @@ export class BuyMenuUI {
     const buyState = this.buildBuyStateInput(faction, check.canBuy);
     this.renderGrid(buyState);
     this.renderBottomLoadout();
+    this.renderWeaponTooltip();
+
+    const dropBtn = document.getElementById('buy-drop-mode-btn');
+    if (dropBtn) {
+      dropBtn.classList.toggle('is-active', this.buyForTeammateMode);
+    }
   }
 
   private buildBuyStateInput(
@@ -195,6 +217,8 @@ export class BuyMenuUI {
     const secondarySlot = this.inventory.slots[2];
     const primaryDef = primarySlot ? WEAPONS[primarySlot.weaponId] : null;
     const secondaryDef = secondarySlot ? WEAPONS[secondarySlot.weaponId] : null;
+    const refundableItemIds = this.economy.getRefundableItemIds?.() ?? new Set<string>();
+    const teammateOwners = this.callbacks.getTeammateOwners?.() ?? {};
 
     return {
       faction,
@@ -214,6 +238,9 @@ export class BuyMenuUI {
         secondarySlot && secondaryDef && secondaryDef.magCapacity > 0 && secondarySlot.reserveAmmo >= secondaryDef.reserveAmmo
       ),
       canBuyInZone,
+      refundableItemIds,
+      teammateOwners,
+      buyForTeammateMode: this.buyForTeammateMode,
     };
   }
 
@@ -222,6 +249,13 @@ export class BuyMenuUI {
     if (!gridEl) return;
 
     const utilSig = UTILITY_ORDER.map((u) => state.ownedUtilities[u] ?? 0).join(',');
+    const refundSig = state.refundableItemIds ? Array.from(state.refundableItemIds).sort().join(',') : '';
+    const mateSig = state.teammateOwners
+      ? Object.entries(state.teammateOwners)
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([k, v]) => `${k}:${v.join('')}`)
+          .join(';')
+      : '';
     const renderKey = [
       state.faction,
       this.selectedColumn ?? '',
@@ -236,7 +270,10 @@ export class BuyMenuUI {
       state.equippedSecondaryId ?? '',
       state.primaryAmmoFull ? 1 : 0,
       state.secondaryAmmoFull ? 1 : 0,
+      state.buyForTeammateMode ? 1 : 0,
       utilSig,
+      refundSig,
+      mateSig,
     ].join('|');
 
     if (renderKey === this.lastGridRenderKey) return;
@@ -249,15 +286,27 @@ export class BuyMenuUI {
       const isColSelected = this.selectedColumn === col.id;
       const colTiles = tileStates.filter((t) => t.item.column === col.id);
       const tilesHtml = colTiles
-        .map(({ item, isOwnedOrEquipped, canAfford, isDisabled }) => {
+        .map(({ item, isOwnedOrEquipped, canAfford, isDisabled, isRefundable, teammateColors, isDropModeBuyable }) => {
           const classes = ['buy-card'];
           if (isOwnedOrEquipped) classes.push('is-owned');
+          if (isRefundable) classes.push('is-refundable');
+          if (isDropModeBuyable) classes.push('is-drop-mode');
           if (!canAfford && !isOwnedOrEquipped) classes.push('is-unaffordable');
           if (!state.canBuyInZone) classes.push('is-locked');
 
-          const activeDot = isOwnedOrEquipped
-            ? '<span class="buy-tile-active-dot" aria-label="Equipped"></span>'
-            : '';
+          const refundHtml = isRefundable
+            ? `<span class="buy-tile-refund" data-refund="${item.id}" role="button" tabindex="-1" title="Refund ${item.name} (+$${item.price})">${getRefundArrowSvg()}</span>`
+            : '<span class="buy-tile-refund-placeholder"></span>';
+
+          let dotsHtml = '';
+          if (teammateColors.length > 0) {
+            dotsHtml = teammateColors
+              .slice(0, 5)
+              .map((c) => `<span class="buy-tile-mate-dot" style="background:${c};box-shadow:0 0 5px ${c};"></span>`)
+              .join('');
+          } else if (isOwnedOrEquipped) {
+            dotsHtml = '<span class="buy-tile-active-dot" aria-label="Equipped"></span>';
+          }
 
           return (
             `<button type="button" class="${classes.join(' ')}" data-buy="${item.id}" data-col="${col.id}" data-slot="${item.slotKey}" aria-disabled="${isDisabled ? 'true' : 'false'}">` +
@@ -267,7 +316,8 @@ export class BuyMenuUI {
               `</div>` +
               `<div class="buy-tile-art">${getBuyItemSilhouetteSvg(item.id)}</div>` +
               `<div class="buy-tile-bottom">` +
-                `<span class="buy-tile-dot-slot">${activeDot}</span>` +
+                refundHtml +
+                `<span class="buy-tile-dot-slot">${dotsHtml}</span>` +
                 `<span class="buy-tile-price">$${item.price}</span>` +
               `</div>` +
             `</button>`
@@ -287,6 +337,42 @@ export class BuyMenuUI {
     }).join('');
 
     gridEl.innerHTML = colHtml;
+  }
+
+  private renderWeaponTooltip(): void {
+    const tipEl = document.getElementById('buy-weapon-tooltip');
+    if (!tipEl) return;
+
+    const targetId = this.isOpen
+      ? (this.hoveredItemId ?? this.inventory.slots[1]?.weaponId ?? this.inventory.slots[2]?.weaponId ?? null)
+      : null;
+
+    const key = `${this.isOpen ? 1 : 0}|${targetId ?? ''}|${this.buyForTeammateMode ? 1 : 0}`;
+    if (key === this.lastTooltipKey) return;
+    this.lastTooltipKey = key;
+
+    if (!targetId) {
+      tipEl.style.display = 'none';
+      return;
+    }
+
+    const meta = getBuyItemTooltipMeta(targetId);
+    const starsFilled = '★'.repeat(meta.difficulty);
+    const starsEmpty = '☆'.repeat(Math.max(0, 5 - meta.difficulty));
+    const dropTag =
+      this.buyForTeammateMode && WEAPONS[targetId]
+        ? '<div class="buy-tip-drop-badge">BUY FOR TEAMMATE (DROP)</div>'
+        : '';
+
+    tipEl.innerHTML =
+      `<div class="buy-tip-title">${meta.title}</div>` +
+      dropTag +
+      `<ul class="buy-tip-list">` +
+        `<li>${meta.bullets[0]}</li>` +
+        `<li>${meta.bullets[1]}</li>` +
+        `<li class="buy-tip-diff">Difficulty: <span class="buy-tip-stars">${starsFilled}</span><span class="buy-tip-stars-dim">${starsEmpty}</span></li>` +
+      `</ul>`;
+    tipEl.style.display = 'block';
   }
 
   private renderBottomLoadout(): void {
@@ -440,7 +526,15 @@ export class BuyMenuUI {
         return;
       }
       if (this.economy.spendCash(650)) {
+        const prevArmor = this.economy.armor;
+        const prevHelmet = this.economy.hasHelmet;
         this.economy.armor = 100;
+        this.economy.recordRoundPurchase?.({
+          itemId: 'kevlar',
+          price: 650,
+          previousArmor: prevArmor,
+          previousHasHelmet: prevHelmet,
+        });
         this.captureRebuy();
         this.hud.addRadioMessage('Purchased Kevlar Vest ($650)');
         this.audio.playReload();
@@ -457,8 +551,16 @@ export class BuyMenuUI {
         return;
       }
       if (this.economy.spendCash(1000)) {
+        const prevArmor = this.economy.armor;
+        const prevHelmet = this.economy.hasHelmet;
         this.economy.armor = 100;
         this.economy.hasHelmet = true;
+        this.economy.recordRoundPurchase?.({
+          itemId: 'kevlar-helmet',
+          price: 1000,
+          previousArmor: prevArmor,
+          previousHasHelmet: prevHelmet,
+        });
         this.captureRebuy();
         this.hud.addRadioMessage('Purchased Kevlar + Tactical Helmet ($1,000)');
         this.audio.playReload();
@@ -477,6 +579,7 @@ export class BuyMenuUI {
       const kitPrice = ECONOMY.prices.defuseKit;
       if (this.economy.spendCash(kitPrice)) {
         this.economy.hasDefuseKit = true;
+        this.economy.recordRoundPurchase?.({ itemId: 'defuse-kit', price: kitPrice });
         this.captureRebuy();
         this.hud.addRadioMessage(`Purchased Fast Defusal Kit ($${kitPrice})`);
         this.audio.playReload();
@@ -495,6 +598,7 @@ export class BuyMenuUI {
       const nvgPrice = ECONOMY.prices.nightVision;
       if (this.economy.spendCash(nvgPrice)) {
         this.economy.hasNightVision = true;
+        this.economy.recordRoundPurchase?.({ itemId: 'nvg', price: nvgPrice });
         this.captureRebuy();
         this.hud.addRadioMessage(`Purchased NightVision Goggles ($${nvgPrice}) — Press [N]`);
         this.audio.playNvgToggle(true);
@@ -545,6 +649,7 @@ export class BuyMenuUI {
       }
       if (this.economy.spendCash(utilInfo.price)) {
         this.economy.addUtility(utilType);
+        this.economy.recordRoundPurchase?.({ itemId: utilType, price: utilInfo.price });
         this.inventory.slots[4] = {
           weaponId: utilType,
           currentAmmo: 1,
@@ -567,17 +672,40 @@ export class BuyMenuUI {
         this.triggerRejectionCue('VANGUARD ONLY');
         return;
       }
+
+      // CS2 [LEFT CTRL] Buy-for-Teammate drop purchase (does not replace own equipped weapon)
+      if (this.buyForTeammateMode && (def.slot === 1 || def.slot === 2) && this.callbacks.onDropForTeammate) {
+        if (this.economy.spendCash(def.price)) {
+          this.callbacks.onDropForTeammate(def.id);
+          this.hud.addRadioMessage(`Dropped ${def.name} for teammate ($${def.price})`);
+          this.audio.playReload();
+          finalizeSuccess();
+        } else {
+          this.triggerRejectionCue('INSUFFICIENT FUNDS');
+        }
+        return;
+      }
+
       if (this.inventory.slots[def.slot]?.weaponId === def.id) {
         this.triggerRejectionCue('ALREADY EQUIPPED');
         return;
       }
       if (this.economy.spendCash(def.price)) {
         const slot = def.slot;
+        const previousWeaponId = this.inventory.slots[slot]?.weaponId ?? null;
         this.inventory.slots[slot] = {
           weaponId: def.id,
           currentAmmo: def.magCapacity,
           reserveAmmo: def.reserveAmmo,
         };
+        if (slot === 1 || slot === 2) {
+          this.economy.recordRoundPurchase?.({
+            itemId: def.id,
+            price: def.price,
+            slot,
+            previousWeaponId,
+          });
+        }
         this.inventory.equipSlot(slot, true);
         this.callbacks.onWeaponEquipped(slot);
         this.captureRebuy();
@@ -588,6 +716,79 @@ export class BuyMenuUI {
         this.triggerRejectionCue('INSUFFICIENT FUNDS');
       }
     }
+  }
+
+  /**
+   * CS2 Sell-Back / Refund: refunds 100% of an item purchased during the current round's buy window.
+   */
+  public executeRefund(
+    itemId: string,
+    phase?: string,
+    phaseTimer?: number,
+    playerPos?: THREE.Vector3
+  ): boolean {
+    const live = this.callbacks.getBuyState?.();
+    const activePhase = phase ?? live?.phase ?? 'ROUND_LIVE';
+    const activeTimer = phaseTimer ?? live?.phaseTimer ?? 0;
+    const activePos = playerPos ?? live?.playerPos;
+
+    if (activePos) {
+      const check = this.economy.canBuy(activePhase, activeTimer, activePos);
+      if (!check.canBuy) {
+        this.triggerRejectionCue(check.reason || 'BUY WINDOW CLOSED');
+        return false;
+      }
+    }
+
+    const record = this.economy.popRefundablePurchase?.(itemId);
+    if (!record) return false;
+
+    this.economy.addCash(record.price);
+
+    if (itemId === 'kevlar' || itemId === 'kevlar-helmet') {
+      this.economy.armor = record.previousArmor ?? 0;
+      this.economy.hasHelmet = record.previousHasHelmet ?? false;
+    } else if (itemId === 'defuse-kit') {
+      this.economy.hasDefuseKit = false;
+    } else if (itemId === 'nvg') {
+      this.economy.hasNightVision = false;
+    } else if (itemId in UTILITY_PRICES) {
+      const utilType = itemId as UtilityType;
+      this.economy.consumeUtility(utilType);
+      if (this.inventory.slots[4]?.weaponId === utilType && !this.economy.hasUtility(utilType)) {
+        this.inventory.slots[4] = null;
+      }
+    } else if (record.slot === 1 || record.slot === 2) {
+      const prevId = record.previousWeaponId;
+      if (prevId && WEAPONS[prevId]) {
+        const prevDef = WEAPONS[prevId];
+        this.inventory.slots[record.slot] = {
+          weaponId: prevDef.id,
+          currentAmmo: prevDef.magCapacity,
+          reserveAmmo: prevDef.reserveAmmo,
+        };
+      } else if (record.slot === 1) {
+        this.inventory.slots[1] = null;
+        if (this.inventory.activeSlot === 1) {
+          this.inventory.equipSlot(2, true);
+        }
+      } else {
+        const fallbackPistol = settingsStore.settings.faction === 'Syndicate' ? 'glock-18' : 'usp-s';
+        const pDef = WEAPONS[fallbackPistol];
+        this.inventory.slots[2] = {
+          weaponId: pDef.id,
+          currentAmmo: pDef.magCapacity,
+          reserveAmmo: pDef.reserveAmmo,
+        };
+      }
+      this.callbacks.onWeaponEquipped(this.inventory.activeSlot);
+    }
+
+    const label = WEAPONS[itemId]?.name ?? itemId.toUpperCase();
+    this.hud.addRadioMessage(`Refunded ${label} (+$${record.price})`);
+    this.audio.playDryFire();
+    this.refreshLiveState(activePhase, activeTimer, activePos);
+    return true;
   }
 
   private triggerRejectionCue(reason: string): void {
@@ -656,16 +857,80 @@ export class BuyMenuUI {
       });
     }
 
+    const dropModeBtn = document.getElementById('buy-drop-mode-btn');
+    if (dropModeBtn) {
+      dropModeBtn.addEventListener('click', () => {
+        this.buyForTeammateMode = !this.buyForTeammateMode;
+        this.refreshCurrentState();
+      });
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('keydown', (e) => {
+        if (!this.isOpen) return;
+        if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+          if (!this.buyForTeammateMode) {
+            this.buyForTeammateMode = true;
+            this.refreshCurrentState();
+          }
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'ControlLeft' || e.code === 'ControlRight') {
+          if (this.buyForTeammateMode) {
+            this.buyForTeammateMode = false;
+            this.refreshCurrentState();
+          }
+        }
+      });
+    }
+
     const gridEl = document.getElementById('cs2-buy-grid');
     if (gridEl) {
       gridEl.addEventListener('click', (e) => {
         const target = e.target as { closest?: (sel: string) => Element | null } | null;
+        const refundBtn = target?.closest?.('.buy-tile-refund');
+        const refundId = refundBtn?.getAttribute('data-refund');
+        if (refundId) {
+          e.stopPropagation();
+          const live = this.callbacks.getBuyState?.();
+          this.executeRefund(refundId, live?.phase, live?.phaseTimer, live?.playerPos);
+          return;
+        }
         const card = target?.closest?.('.buy-card');
         const item = card?.getAttribute('data-buy');
         if (item) {
           this.selectedColumn = null;
           const live = this.callbacks.getBuyState?.();
           this.executePurchase(item, live?.phase, live?.phaseTimer, live?.playerPos);
+        }
+      });
+
+      gridEl.addEventListener('contextmenu', (e) => {
+        const target = e.target as { closest?: (sel: string) => Element | null } | null;
+        const card = target?.closest?.('.buy-card.is-refundable');
+        const item = card?.getAttribute('data-buy');
+        if (item) {
+          e.preventDefault();
+          const live = this.callbacks.getBuyState?.();
+          this.executeRefund(item, live?.phase, live?.phaseTimer, live?.playerPos);
+        }
+      });
+
+      gridEl.addEventListener('mouseover', (e) => {
+        const target = e.target as { closest?: (sel: string) => Element | null } | null;
+        const card = target?.closest?.('.buy-card');
+        const item = card?.getAttribute('data-buy') ?? null;
+        if (item && item !== this.hoveredItemId) {
+          this.hoveredItemId = item;
+          this.renderWeaponTooltip();
+        }
+      });
+
+      gridEl.addEventListener('mouseleave', () => {
+        if (this.hoveredItemId !== null) {
+          this.hoveredItemId = null;
+          this.renderWeaponTooltip();
         }
       });
     }

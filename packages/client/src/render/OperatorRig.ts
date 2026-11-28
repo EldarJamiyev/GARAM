@@ -146,6 +146,7 @@ export class OperatorRig {
   // High-Fidelity CS2 GLB Operator Rig & Spine-Anchored Dual-Arm IK
   private glbRig: OperatorSkeletonRig | null = null;
   private currentWorldWeaponId = 'garam-47';
+  private showcaseMode = false;
   private worldMuzzleFlash: THREE.Group | null = null;
   private muzzleFlashTimer = 0;
   private fireRecoilTimer = 0;
@@ -409,8 +410,11 @@ export class OperatorRig {
         return;
       }
       if (n.startsWith('finger_') && !n.includes('meta') && !n.includes('thumb')) {
-        if (n.includes('_l_')) fingersL.push({ bone: node, baseQuat: node.quaternion.clone() });
-        else if (n.includes('_r_')) fingersR.push({ bone: node, baseQuat: node.quaternion.clone() });
+        if (n.includes('_l_') || n.endsWith('_l')) {
+          fingersL.push({ bone: node, baseQuat: node.quaternion.clone() });
+        } else if (n.includes('_r_') || n.endsWith('_r')) {
+          fingersR.push({ bone: node, baseQuat: node.quaternion.clone() });
+        }
         return;
       }
       if (n.startsWith('pelvis')) pelvis = bindBone(node);
@@ -467,6 +471,7 @@ export class OperatorRig {
       fingersL,
       fingersR,
     });
+    armIK.setShowcaseMode(this.showcaseMode);
 
     // Attach 3D Cross-Plane Volumetric Muzzle Flash to armIK.muzzleAnchor
     const flashMat = new THREE.MeshBasicMaterial({
@@ -552,6 +557,11 @@ export class OperatorRig {
 
   public getArmIK(): OperatorArmIK | null {
     return this.glbRig?.armIK ?? null;
+  }
+
+  public setShowcaseMode(enabled: boolean): void {
+    this.showcaseMode = enabled;
+    this.glbRig?.armIK.setShowcaseMode(enabled);
   }
 
   /**

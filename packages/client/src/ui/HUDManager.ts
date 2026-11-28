@@ -2,6 +2,7 @@ import { MatchMvpSummary, formatKdRatio } from '@garam/shared';
 import { BotEntity } from '../maps/DeCitadelMap.js';
 import { settingsStore } from '../core/SettingsStore.js';
 import { TeamChatBuffer, TeamChatEntry, ChatTeam } from './TeamChatManager.js';
+import type { TeamHeaderPlayer, TeamHeaderRosters } from './TeamLoadoutTracker.js';
 
 export interface ScoreboardPlayer {
   id: string;
@@ -156,6 +157,8 @@ export class HUDManager {
   private killFlareEl = document.getElementById('cs2-kill-flare');
   private factionEmblemEl = document.getElementById('cs2-faction-emblem');
   private tacticalToastEl = document.getElementById('cs2-tactical-toast');
+  private teamRosterCtEl = document.getElementById('team-roster-ct');
+  private teamRosterTEl = document.getElementById('team-roster-t');
   private teamChatBuffer = new TeamChatBuffer();
   private slotEls: (HTMLElement | null)[] = [
     null,
@@ -211,6 +214,7 @@ export class HUDManager {
   private lastInteractionPct = -1;
   private lastInteractionLabel = '';
   public roundKillCount = 0;
+  private lastTeamBarSig = '';
   private toastTimeout: number | null = null;
   private flareTimeout: number | null = null;
   private damageArcTimeout: number | null = null;
@@ -442,6 +446,80 @@ export class HUDManager {
       if (!this.aliveTEl) this.aliveTEl = document.getElementById('alive-t');
       if (this.aliveTEl) this.aliveTEl.textContent = tAlive.toString();
     }
+  }
+
+  public updateTeamEquipmentBar(
+    rosters: TeamHeaderRosters,
+    showEquipmentDetails: boolean
+  ): void {
+    if (!this.teamRosterCtEl) this.teamRosterCtEl = document.getElementById('team-roster-ct');
+    if (!this.teamRosterTEl) this.teamRosterTEl = document.getElementById('team-roster-t');
+    if (!this.teamRosterCtEl || !this.teamRosterTEl) return;
+
+    const localFaction = settingsStore.settings.faction;
+    const serialize = (list: readonly TeamHeaderPlayer[]) =>
+      list
+        .map(
+          (p) =>
+            `${p.id}:${p.isAlive ? 1 : 0}:${p.cash}:${p.primaryWeaponId ?? ''}:${p.secondaryWeaponId ?? ''}:${p.hasArmor ? 1 : 0}${p.hasHelmet ? 1 : 0}${p.hasDefuseKit ? 1 : 0}:${p.utilities.join(',')}`
+        )
+        .join('|');
+    const sig = `${localFaction}|${showEquipmentDetails ? 1 : 0}|${serialize(rosters.vanguard)}||${serialize(rosters.syndicate)}`;
+    if (sig === this.lastTeamBarSig) return;
+    this.lastTeamBarSig = sig;
+
+    const renderMiniUtil = (u: string): string => {
+      switch (u) {
+        case 'flashbang':
+          return '<span class="te-util flash" title="Flashbang">✦</span>';
+        case 'smoke-grenade':
+          return '<span class="te-util smoke" title="Smoke">●</span>';
+        case 'he-grenade':
+          return '<span class="te-util he" title="HE Grenade">◆</span>';
+        case 'molotov':
+          return '<span class="te-util molly" title="Molotov">▲</span>';
+        default:
+          return '';
+      }
+    };
+
+    const renderTeam = (players: readonly TeamHeaderPlayer[], team: 'Vanguard' | 'Syndicate'): string => {
+      const revealEquip = showEquipmentDetails && team === localFaction;
+      const sideCls = team === 'Vanguard' ? 'ct' : 't';
+      return players
+        .map((p) => {
+          const weaponId = p.primaryWeaponId || p.secondaryWeaponId;
+          const armorMark = p.hasHelmet
+            ? '<span class="te-gear helmet" title="Kevlar + Helmet">⛨</span>'
+            : p.hasArmor
+              ? '<span class="te-gear vest" title="Kevlar Vest">⛉</span>'
+              : '';
+          const kitMark = p.hasDefuseKit
+            ? '<span class="te-gear kit" title="Defuse Kit">✂</span>'
+            : '';
+          const equipHtml =
+            revealEquip && p.isAlive
+              ? `<div class="te-equip-col">` +
+                  `<div class="te-cash">$${p.cash}</div>` +
+                  `<div class="te-weapon">${weaponId ? getWeaponSilhouetteSvg(weaponId) : ''}</div>` +
+                  `<div class="te-icons">${p.utilities.map(renderMiniUtil).join('')}${armorMark}${kitMark}</div>` +
+                `</div>`
+              : '';
+          const statusGlyph = p.isAlive ? escapeHtml(p.initials) : '✕';
+          return (
+            `<div class="te-slot ${sideCls}${p.isAlive ? '' : ' is-dead'}${p.isLocal ? ' is-local' : ''}" title="${escapeHtml(p.name)}">` +
+              `<div class="te-avatar" style="border-top-color:${p.color};">` +
+                `<span class="te-avatar-badge">${statusGlyph}</span>` +
+              `</div>` +
+              equipHtml +
+            `</div>`
+          );
+        })
+        .join('');
+    };
+
+    this.teamRosterCtEl.innerHTML = renderTeam(rosters.vanguard, 'Vanguard');
+    this.teamRosterTEl.innerHTML = renderTeam(rosters.syndicate, 'Syndicate');
   }
 
   public setFactionTheme(faction: 'Vanguard' | 'Syndicate'): void {

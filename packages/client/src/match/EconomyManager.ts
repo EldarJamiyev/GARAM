@@ -12,6 +12,15 @@ export interface BuyZonesConfig {
   SYNDICATE_BUY_ZONE: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 
+export interface RoundPurchaseRecord {
+  itemId: string;
+  price: number;
+  slot?: 1 | 2;
+  previousWeaponId?: string | null;
+  previousArmor?: number;
+  previousHasHelmet?: boolean;
+}
+
 export class EconomyManager {
   public cash = ECONOMY.startingCash; // $800
   public armor = 100;
@@ -28,6 +37,7 @@ export class EconomyManager {
     utilities: [],
   };
   private spawnZones: BuyZonesConfig;
+  private roundPurchases: RoundPurchaseRecord[] = [];
 
   public ownedUtilities: Record<UtilityType, number> = {
     'smoke-grenade': 1,
@@ -135,6 +145,34 @@ export class EconomyManager {
       hasNightVision: this.hasNightVision,
       utilities: utils,
     };
+  }
+
+  public recordRoundPurchase(record: RoundPurchaseRecord): void {
+    this.roundPurchases.push(record);
+  }
+
+  public isRefundable(itemId: string): boolean {
+    return this.roundPurchases.some((r) => r.itemId === itemId);
+  }
+
+  public getRefundableItemIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const r of this.roundPurchases) ids.add(r.itemId);
+    return ids;
+  }
+
+  public popRefundablePurchase(itemId: string): RoundPurchaseRecord | null {
+    for (let i = this.roundPurchases.length - 1; i >= 0; i--) {
+      if (this.roundPurchases[i].itemId === itemId) {
+        const [removed] = this.roundPurchases.splice(i, 1);
+        return removed;
+      }
+    }
+    return null;
+  }
+
+  public clearRoundPurchases(): void {
+    this.roundPurchases = [];
   }
 
   public devPracticeMoney(): void {
