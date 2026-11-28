@@ -6,7 +6,7 @@ import {
   getKutuzaUrls,
   KUTUZA_OPERATOR_ROTATION,
 } from './KutuzaAssetCatalog.js';
-import { OperatorArmIK, WORLD_WEAPON_CATALOG } from './OperatorArmIK.js';
+import { OperatorArmIK, WORLD_WEAPON_CATALOG, resolveWorldWeaponSpec } from './OperatorArmIK.js';
 
 const _headWorld = new THREE.Vector3();
 const _chestWorld = new THREE.Vector3();
@@ -561,6 +561,7 @@ export class OperatorRig {
 
   public setShowcaseMode(enabled: boolean): void {
     this.showcaseMode = enabled;
+    this.contactShadow.visible = !enabled;
     this.glbRig?.armIK.setShowcaseMode(enabled);
   }
 
@@ -569,7 +570,7 @@ export class OperatorRig {
    */
   public async setWeapon(weaponId: string): Promise<void> {
     if (this.isDisposed) return;
-    if (!WORLD_WEAPON_CATALOG[weaponId]) return;
+    if (!resolveWorldWeaponSpec(weaponId)) return;
     if (this.currentWorldWeaponId === weaponId && this.glbRig) return;
     this.currentWorldWeaponId = weaponId;
     if (this.glbRig) {
@@ -601,9 +602,12 @@ export class OperatorRig {
 
     // 1. Velocity-driven pelvis vertical stride bounce + lateral weight shift + smooth crouch drop
     const crouchDrop = -0.34 * this.crouchBlend;
+    const isShowcaseIdle = this.showcaseMode && !isMoving;
     const walkBob = isMoving
       ? Math.abs(Math.sin(this.walkCycle)) * 0.032
-      : Math.sin(performance.now() * 0.0026) * 0.006;
+      : isShowcaseIdle
+        ? -0.006
+        : Math.sin(performance.now() * 0.0026) * 0.006;
     const latShift = isMoving ? Math.sin(this.walkCycle) * 0.022 : 0;
 
     rig.root.position.y = rig.baseRootY + crouchDrop + walkBob;
@@ -611,7 +615,8 @@ export class OperatorRig {
 
     // 2. Spine & Head tracking (upper-body decoupled yaw up to ±45°, acceleration lean, hit flinch)
     const clampedYaw = Math.max(-0.78, Math.min(0.78, aimYaw));
-    const torsoForwardLean = 0.04 + 0.16 * this.crouchBlend + this.leanForward - aimPitch * 0.20 - flinchOffset;
+    const idleBreath = isShowcaseIdle ? Math.sin(performance.now() * 0.0022) * 0.014 : 0;
+    const torsoForwardLean = 0.04 + 0.16 * this.crouchBlend + this.leanForward - aimPitch * 0.20 - flinchOffset + idleBreath;
     this.applyCharSpaceDelta(rig.spine1, torsoForwardLean, clampedYaw * 0.42 + 0.06, this.leanLateral);
     this.applyCharSpaceDelta(rig.spine2, -aimPitch * 0.16, clampedYaw * 0.34 + 0.04, this.leanLateral * 0.5);
     this.applyCharSpaceDelta(rig.head, -aimPitch * 0.42 - flinchOffset * 0.6, clampedYaw * 0.24 - 0.08, 0);
@@ -779,7 +784,7 @@ export class OperatorRig {
       this.deathKnockback.set(0, 0, 0);
     }
 
-    this.contactShadow.visible = true;
+    this.contactShadow.visible = !this.showcaseMode;
     if (this.glbRig) this.glbRig.armIK.chestWeaponMount.visible = true;
 
     // 3-Tier Distance LOD & Behind-Camera Culling for Cross-Device High-FPS

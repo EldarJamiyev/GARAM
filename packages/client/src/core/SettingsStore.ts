@@ -39,13 +39,14 @@ export interface UserSettings {
   sprayEmblem: SprayEmblemId;
   csOfficeObjective: 'bomb' | 'hostage';
   preferredKnifeId: string;
+  preferredOperatorId: string;
   preferredAgentVanguard: string;
   preferredAgentSyndicate: string;
   statTrakEnabled: boolean;
 }
 
 const DEFAULT_SETTINGS: UserSettings = {
-  callsign: 'Eldar Garamov',
+  callsign: 'SOVEREIGN-1',
   faction: 'Vanguard',
   mapId: 'de_dust2',
   botDifficulty: 'Veteran',
@@ -64,6 +65,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   sprayEmblem: 'sovereign',
   csOfficeObjective: 'hostage',
   preferredKnifeId: 'karambit',
+  preferredOperatorId: 'ct_sas_ctm_sas',
   preferredAgentVanguard: 'ct_sas_ctm_sas',
   preferredAgentSyndicate: 't_phoenix_tm_phoenix',
   statTrakEnabled: true,

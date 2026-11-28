@@ -110,12 +110,8 @@ export class InputManager {
   }
 
   private bindEvents(): void {
-    // Click blocker to enter game
-    this.blocker.addEventListener('click', () => {
-      if (this.uiState === 'PAUSED') {
-        this.requestPointerLock();
-      }
-    });
+    // PointerLock is requested explicitly via #spawn-btn (Deploy / Resume) so
+    // clicking or dragging on the Main Menu 3D turntable or tabs never hijacks pointer lock.
 
     // PointerLock state synchronization
     document.addEventListener('pointerlockchange', () => {

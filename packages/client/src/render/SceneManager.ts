@@ -11,6 +11,12 @@ import { QualityTier, FpsLimit } from '../core/SettingsStore.js';
 
 const _renderSizeScratch = new THREE.Vector2();
 
+export const DUST2_LOBBY_CAMERA = {
+  fov: 62,
+  position: { x: 4.2, y: 3.65, z: -56.2 },
+  target: { x: 26.0, y: 5.3, z: -57.2 },
+} as const;
+
 const SOFTWARE_RENDERER_RE = /swiftshader|microsoft basic render|basic render|llvmpipe|softpipe|software/i;
 
 export function isSoftwareRendererString(rendererStr: string): boolean {
@@ -717,6 +723,66 @@ export class SceneManager {
       this.renderer.getSize(_renderSizeScratch);
       this.buyPreview.render(this.renderer, _renderSizeScratch.x, _renderSizeScratch.y);
     }
+  }
+
+  private setBombsiteStencilsVisible(visible: boolean): void {
+    for (let i = 0; i < this.worldScene.children.length; i++) {
+      const child = this.worldScene.children[i];
+      if (!child.userData?.isMapRoot) continue;
+      for (let j = 0; j < child.children.length; j++) {
+        const sub = child.children[j];
+        if (sub.userData?.isBombsiteStencil && sub.visible !== visible) {
+          sub.visible = visible;
+        }
+      }
+    }
+  }
+
+  public prepareLobbyWorldFrame(nowMs: number, bots: ReadonlyArray<{ mesh: THREE.Object3D }>): void {
+    if (Math.abs(this.worldCamera.fov - DUST2_LOBBY_CAMERA.fov) > 0.01) {
+      this.worldCamera.fov = DUST2_LOBBY_CAMERA.fov;
+      this.worldCamera.updateProjectionMatrix();
+    }
+    const t = nowMs * 0.00018;
+    this.worldCamera.position.set(
+      DUST2_LOBBY_CAMERA.position.x + Math.sin(t) * 0.22,
+      DUST2_LOBBY_CAMERA.position.y + Math.sin(t * 0.7) * 0.03,
+      DUST2_LOBBY_CAMERA.position.z + Math.cos(t * 0.85) * 0.18
+    );
+    this.worldCamera.lookAt(
+      DUST2_LOBBY_CAMERA.target.x,
+      DUST2_LOBBY_CAMERA.target.y,
+      DUST2_LOBBY_CAMERA.target.z
+    );
+    this.worldCamera.updateMatrixWorld(true);
+
+    this.playerFeetShadow.visible = false;
+    for (let i = 0; i < bots.length; i++) {
+      if (bots[i].mesh.visible) bots[i].mesh.visible = false;
+    }
+    this.setBombsiteStencilsVisible(false);
+  }
+
+  public restoreMatchWorldVisuals(bots: ReadonlyArray<{ mesh: THREE.Object3D }>, gameplayFov: number): void {
+    this.playerFeetShadow.visible = true;
+    if (Math.abs(this.worldCamera.fov - gameplayFov) > 0.01) {
+      this.worldCamera.fov = gameplayFov;
+      this.worldCamera.updateProjectionMatrix();
+    }
+    for (let i = 0; i < bots.length; i++) {
+      bots[i].mesh.visible = true;
+    }
+    this.setBombsiteStencilsVisible(true);
+  }
+
+  public renderLobbyShowcase(frameDelta: number, faction: 'Vanguard' | 'Syndicate'): void {
+    this.buyPreview.setMode('lobby');
+    this.buyPreview.setActive(true);
+    this.buyPreview.update(frameDelta, faction, this.buyPreview.getLobbyWeaponId());
+    this.renderer.clear();
+    this.renderer.render(this.worldScene, this.worldCamera);
+    this.renderer.getSize(_renderSizeScratch);
+    this.buyPreview.render(this.renderer, _renderSizeScratch.x, _renderSizeScratch.y);
   }
 
   public setFpsLimit(limit: FpsLimit): void {

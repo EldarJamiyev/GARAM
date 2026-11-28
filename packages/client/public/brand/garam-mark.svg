@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" role="img" aria-label="GARAM: ZERO HOUR">
+  <defs>
+    <linearGradient id="garam-bone" x1="16" y1="8" x2="84" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF7F2"/>
+      <stop offset="55%" stop-color="#ECE6DC"/>
+      <stop offset="100%" stop-color="#CFC7BA"/>
+    </linearGradient>
+    <linearGradient id="garam-bone-shadow" x1="50" y1="36" x2="86" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E5DFD5"/>
+      <stop offset="100%" stop-color="#B9B0A2"/>
+    </linearGradient>
+    <linearGradient id="garam-crimson" x1="40" y1="38" x2="84" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EE4444"/>
+      <stop offset="52%" stop-color="#D93838"/>
+      <stop offset="100%" stop-color="#A62020"/>
+    </linearGradient>
+  </defs>
+  <!-- Left & top beveled bone-white G shell -->
+  <path
+    d="M47.8 94L15 63.5V27.2L37.5 6H87L70.5 22H44.5L32.5 33.4V56.4L47.8 70.6V94Z"
+    fill="url(#garam-bone)"
+    stroke="#14181F"
+    stroke-width="1.6"
+    stroke-linejoin="miter"
+  />
+  <!-- Subtle top-left bevel highlight -->
+  <path
+    d="M17 28L38.3 8H82.2L79 11H39.6L20 29.4V62L17 59.2V28Z"
+    fill="#FFFFFF"
+    fill-opacity="0.48"
+  />
+  <!-- Lower-right beveled bone-white G arm (separated by center tactical split) -->
+  <path
+    d="M52.2 94V70.6L67.8 56.2V45.5L85 39.2V63.5L52.2 94Z"
+    fill="url(#garam-bone-shadow)"
+    stroke="#14181F"
+    stroke-width="1.6"
+    stroke-linejoin="miter"
+  />
+  <!-- Signature inner crimson diamond slash (#D93838) -->
+  <path
+    d="M54.5 36.8H84.5L68 53.2H38L54.5 36.8Z"
+    fill="url(#garam-crimson)"
+    stroke="#14181F"
+    stroke-width="1.5"
+    stroke-linejoin="miter"
+  />
+  <!-- Sharp specular edge along crimson diamond top -->
+  <path
+    d="M55.3 38.6H80.2L78.4 40.4H56.1L42.8 51.4H40.6L55.3 38.6Z"
+    fill="#FF8B8B"
+    fill-opacity="0.42"
+  />
+</svg>

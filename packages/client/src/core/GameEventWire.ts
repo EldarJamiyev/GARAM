@@ -333,6 +333,7 @@ function bindTeamChatAndMvpModals(ctx: GameContext): void {
       ctx.hud.hideMatchMvp();
       resetMatchStatsAndLoadout(ctx);
       ctx.hasMatchStarted.value = true;
+      ctx.sceneManager?.restoreMatchWorldVisuals(ctx.bots, settingsStore.settings.fov);
       ctx.roundManager?.startMatch();
       const blocker = document.getElementById('blocker');
       const overlay = document.getElementById('ui-overlay');
@@ -1266,6 +1267,12 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
     if (blocker) blocker.style.display = 'none';
     if (overlay) overlay.style.display = 'block';
     document.body.dataset.state = 'playing';
+    ctx.sceneManager?.buyPreview.setActive(false);
+    const activeGameplayFov =
+      ctx.weaponController && ctx.weaponController.zoomStage > 0
+        ? ctx.worldCamera.fov
+        : settingsStore.settings.fov;
+    ctx.sceneManager?.restoreMatchWorldVisuals(ctx.bots, activeGameplayFov);
     if (ctx.inputManager) {
       ctx.inputManager.uiState = 'PLAYING';
     }
@@ -1380,6 +1387,23 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
       ctx.hud.addRadioMessage(
         mode === 'hostage' ? 'Objective: Hostage Rescue' : 'Objective: Bomb Defusal'
       );
+    },
+    onPreviewWeapon: (weaponId: string) => {
+      ctx.sceneManager?.buyPreview.setLobbyWeapon(weaponId);
+    },
+    onKnifeEquipped: (knifeId: string) => {
+      void ctx.viewmodel.setKnifeModel(knifeId);
+      ctx.sceneManager?.buyPreview.setLobbyWeapon(knifeId);
+      ctx.hud.addRadioMessage(`Armory: Equipped ${knifeId.replace(/_/g, ' ').toUpperCase()}`);
+    },
+    onOperatorChanged: (faction: PlayerFaction, operatorId: string) => {
+      ctx.sceneManager?.buyPreview.setAgentModel(faction, operatorId);
+    },
+    onRotateOperator: (deltaPixelsX: number) => {
+      ctx.sceneManager?.buyPreview.addTurntableDelta(deltaPixelsX);
+    },
+    onUiClick: () => {
+      ctx.audio.playFireModeSwitch();
     },
   };
 }
@@ -1592,6 +1616,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   if (ctx.buyMenuUI?.isOpen) {
     ctx.buyMenuUI.refreshLiveState(rm.phase, rm.phaseTimer, playerFeet);
     if (ctx.sceneManager) {
+      ctx.sceneManager.buyPreview.setMode('buy');
       ctx.sceneManager.buyPreview.setActive(true);
       ctx.sceneManager.buyPreview.update(
         frameDelta,
@@ -1599,6 +1624,14 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
         ctx.buyMenuUI.getPreviewWeaponId()
       );
     }
+  } else if (document.body.dataset.state === 'paused' && ctx.sceneManager) {
+    ctx.sceneManager.buyPreview.setMode('lobby');
+    ctx.sceneManager.buyPreview.setActive(true);
+    ctx.sceneManager.buyPreview.update(
+      frameDelta,
+      settingsStore.settings.faction,
+      ctx.sceneManager.buyPreview.getLobbyWeaponId()
+    );
   } else if (ctx.sceneManager?.buyPreview.active) {
     ctx.sceneManager.buyPreview.setActive(false);
   }

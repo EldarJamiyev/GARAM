@@ -4,9 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>GARAM: ZERO HOUR</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/garam-mark.svg">
   <meta name="description" content="Browser-native 5v5 competitive tactical FPS featuring 128Hz deterministic kinematics, 5-zone ballistics, dual-pass viewmodels, and 64-tick authoritative multiplayer.">
   <meta property="og:title" content="GARAM: ZERO HOUR">
   <meta property="og:description" content="Browser-native 5v5 competitive tactical FPS featuring 128Hz deterministic kinematics, 5-zone ballistics, and 64-tick authoritative multiplayer.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
@@ -1670,159 +1674,845 @@
       }
     }
 
-    /* Start / Respawn Screen */
+    /* =====================================================================
+       GARAM // ZERO HOUR — AAA Tactical Full-Viewport Main Menu
+       ===================================================================== */
     #blocker {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: rgba(8, 11, 15, 0.64);
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background: transparent;
       display: flex;
       flex-direction: column;
-      justify-content: center;
-      align-items: center;
+      justify-content: space-between;
+      align-items: stretch;
       pointer-events: auto;
-      cursor: pointer;
+      cursor: default;
+      overflow: hidden;
       z-index: 200;
-    }
-    .title-banner {
-      font-size: 46px;
-      font-weight: 900;
-      letter-spacing: 8px;
-      color: #fff;
-      text-transform: uppercase;
-      margin-bottom: 2px;
-      line-height: 1.05;
-      text-shadow: 0 0 22px rgba(255, 51, 75, 0.65);
-    }
-    .subtitle {
-      font-size: 12px;
-      letter-spacing: 2.8px;
-      color: #a0aab5;
-      text-transform: uppercase;
-      text-align: center;
-      margin-bottom: 8px;
-    }
-    .lobby-section-label {
-      font-size: 10px;
-      letter-spacing: 1.8px;
-      color: #8892a0;
-      margin-top: 2px;
-      margin-bottom: 2px;
-      text-transform: uppercase;
-      font-weight: 700;
-    }
-    .start-prompt {
-      padding: 11px 26px;
-      background: #ff2a44;
-      border: 1px solid #ff596f;
-      color: #fff;
-      font-weight: 700;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-    }
-    .start-prompt:hover { background: #e01b33; transform: scale(1.015); }
-    .lobby-panel {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      background: rgba(10, 14, 20, 0.93);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 8px;
-      padding: 16px 30px;
-      box-shadow: 0 0 50px rgba(0, 0, 0, 0.85);
-      max-width: 660px;
-      width: 92%;
-      max-height: calc(100vh - 24px);
-      overflow-y: auto;
-    }
-    .lobby-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin: 4px 0 8px;
-      width: 100%;
-      justify-content: center;
-    }
-    .lobby-btn {
-      padding: 6px 13px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #c4cdd5;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1.3px;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .lobby-btn:hover {
-      background: rgba(255, 255, 255, 0.15);
-      color: #fff;
-    }
-    .lobby-btn.active {
-      background: #ff2a44;
-      border-color: #ff596f;
-      color: #fff;
-      box-shadow: 0 0 12px rgba(255, 42, 68, 0.5);
-    }
-    .lobby-btn.vanguard-btn.active {
-      background: #2563eb !important;
-      border-color: #60a5fa !important;
-      color: #ffffff !important;
-      box-shadow: 0 0 14px rgba(37, 99, 235, 0.6) !important;
-    }
-    .lobby-btn.syndicate-btn.active {
-      background: #f59e0b !important;
-      border-color: #fcd34d !important;
-      color: #0c0d0e !important;
-      font-weight: 800 !important;
-      box-shadow: 0 0 14px rgba(245, 158, 11, 0.6) !important;
-    }
-    .lobby-slider-row {
-      display: grid;
-      grid-template-columns: minmax(140px, 235px) minmax(110px, 1fr) 46px;
-      align-items: center;
-      gap: 10px;
-      width: 100%;
-      margin: 3px 0;
-      font-size: 11px;
-      color: #9ba3af;
-      letter-spacing: 1px;
-    }
-    .lobby-slider {
-      width: 100%;
-      accent-color: #ff2a44;
-      cursor: pointer;
-    }
-    .controls-help {
-      margin-top: 10px;
-      font-size: 11px;
-      color: #7b8590;
-      line-height: 1.45;
-      text-align: center;
+      font-family: 'Barlow Condensed', 'Bahnschrift', 'DIN Alternate', 'Segoe UI', sans-serif;
     }
 
-    /* Compact Inline Software WebGL Banner (Flex Flow Inside Lobby Panel — Zero Logo Overlap) */
+    /* Subtle left-side & bottom gradient vignette for legibility without dimming the sunlit DE_DUST2 operator */
+    .lobby-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background:
+        linear-gradient(90deg, rgba(8, 11, 16, 0.78) 0%, rgba(8, 11, 16, 0.48) 29%, rgba(8, 11, 16, 0.08) 54%, rgba(8, 11, 16, 0.0) 74%),
+        linear-gradient(0deg, rgba(8, 11, 16, 0.74) 0%, rgba(8, 11, 16, 0.22) 22%, rgba(8, 11, 16, 0.0) 44%);
+    }
+
+    /* Interactive 360-degree drag surface over the right-hand live 3D operator */
+    #lobby-turntable-stage {
+      position: absolute;
+      top: 56px;
+      right: 0;
+      bottom: 0;
+      left: 34%;
+      z-index: 2;
+      cursor: grab;
+      touch-action: none;
+    }
+    #lobby-turntable-stage.dragging {
+      cursor: grabbing;
+    }
+
+    /* Top Navigation Bar (56px matte dark glass) */
+    .lobby-topbar {
+      position: relative;
+      z-index: 20;
+      height: 56px;
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 0 0 0 22px;
+      background: rgba(12, 15, 20, 0.84);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.32);
+    }
+
+    .lobby-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .lobby-brand-mark {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
+    }
+    .lobby-brand-title {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: #F2EFE9;
+      line-height: 1;
+    }
+    .lobby-brand-sub {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      color: #7D8796;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    /* Center Navigation Tabs */
+    .lobby-nav {
+      display: flex;
+      align-items: stretch;
+      height: 56px;
+      gap: 6px;
+    }
+    .lobby-nav-tab {
+      position: relative;
+      height: 56px;
+      padding: 0 22px;
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      color: #9DA6B4;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+    }
+    .lobby-nav-tab:hover {
+      color: #F2EFE9;
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .lobby-nav-tab.active {
+      color: #F2EFE9;
+      border-bottom-color: #E03E3E;
+      background: linear-gradient(180deg, rgba(224, 62, 62, 0.0) 18%, rgba(224, 62, 62, 0.28) 100%);
+      text-shadow: 0 0 14px rgba(224, 62, 62, 0.35);
+    }
+
+    /* Top-Right Callsign + Rank Chevron + Help Trigger */
+    .lobby-profile-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      height: 56px;
+      gap: 10px;
+    }
+    .lobby-callsign-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 6px;
+      color: #F2EFE9;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .lobby-rank-chevron {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+    .lobby-help-icon-btn {
+      width: 52px;
+      height: 56px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.03);
+      border: none;
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+      color: #D5DCE6;
+      font-family: inherit;
+      font-size: 19px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .lobby-help-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #FFFFFF;
+    }
+
+    /* Top-Right Compact Sub-Bar (right beneath 56px top bar) */
+    .lobby-subbar {
+      position: absolute;
+      top: 66px;
+      right: 20px;
+      z-index: 18;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .lobby-subbar-btn {
+      height: 30px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      background: rgba(12, 15, 20, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 3px;
+      color: #DCE2EA;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .lobby-subbar-btn:hover {
+      background: rgba(28, 34, 44, 0.92);
+      border-color: rgba(255, 255, 255, 0.28);
+      color: #FFFFFF;
+    }
+    .lobby-subbar-btn.icon-only {
+      width: 30px;
+      padding: 0;
+    }
+    .lobby-subbar-btn.active {
+      border-color: #E03E3E;
+      color: #FFFFFF;
+    }
+
+    /* Bottom-Left PLAY Control Stack (No Boxed Modal Card) */
+    #lobby-play-stack {
+      position: absolute;
+      left: 38px;
+      bottom: 30px;
+      z-index: 15;
+      width: min(468px, calc(100vw - 48px));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    #lobby-play-stack.is-hidden {
+      opacity: 0;
+      transform: translateX(-14px);
+      pointer-events: none;
+    }
+
+    .lobby-field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .lobby-section-label {
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      color: #9AA3B0;
+      text-transform: uppercase;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .lobby-map-header-row {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+    }
+    #map-selector {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      justify-content: flex-start;
+    }
+    #map-selector .lobby-btn.map-heading-btn {
+      padding: 0;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      color: #F2EFE9;
+      font-family: inherit;
+      font-size: 27px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      line-height: 1.05;
+      text-align: left;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+    }
+    #map-selector .lobby-btn.map-heading-btn:hover {
+      background: transparent;
+      color: #FFFFFF;
+    }
+
+    .lobby-status-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: #4ADE80;
+      text-transform: uppercase;
+      line-height: 1;
+    }
+    .lobby-status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34D399;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.85);
+      flex-shrink: 0;
+    }
+    .lobby-progress-hairline {
+      width: 210px;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 1px;
+      overflow: hidden;
+      margin-top: 2px;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    #asset-progress-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #34D399, #4ADE80);
+      transition: width 0.18s ease;
+    }
+
+    .lobby-row {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 8px;
+      width: 100%;
+      justify-content: flex-start;
+    }
+    .lobby-btn {
+      position: relative;
+      flex: 1;
+      height: 36px;
+      padding: 0 12px;
+      background: rgba(13, 17, 23, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #C7CFD9;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-radius: 3px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .lobby-btn:hover {
+      background: rgba(26, 33, 44, 0.88);
+      border-color: rgba(255, 255, 255, 0.3);
+      color: #F2EFE9;
+    }
+    .lobby-btn.active {
+      background: rgba(34, 62, 102, 0.72);
+      border-color: #548DD4;
+      color: #F2EFE9;
+      box-shadow: inset 0 0 14px rgba(84, 141, 212, 0.2);
+    }
+    .lobby-btn.vanguard-btn.active {
+      background: linear-gradient(135deg, rgba(28, 57, 98, 0.86), rgba(20, 42, 74, 0.82));
+      border-color: #5C98E6;
+      color: #FFFFFF;
+      box-shadow: inset 0 0 16px rgba(74, 134, 216, 0.25);
+    }
+    .lobby-btn.vanguard-btn.active::after,
+    .lobby-btn.syndicate-btn.active::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 9px;
+      height: 9px;
+      background: linear-gradient(225deg, #E03E3E 50%, transparent 50%);
+      pointer-events: none;
+    }
+    .lobby-btn.syndicate-btn.active {
+      background: linear-gradient(135deg, rgba(102, 62, 20, 0.88), rgba(74, 42, 14, 0.84));
+      border-color: #E5A93C;
+      color: #FFF7E6;
+      box-shadow: inset 0 0 16px rgba(229, 169, 60, 0.24);
+    }
+
+    /* Compact Multiplayer Server Row (only shown when Online Multiplayer selected) */
+    #multiplayer-config-panel {
+      display: none;
+      background: rgba(12, 16, 22, 0.86);
+      border: 1px solid rgba(84, 141, 212, 0.36);
+      border-radius: 3px;
+      padding: 8px 10px;
+      width: 100%;
+    }
+    .lobby-mp-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      font-weight: 700;
+    }
+    .lobby-mp-inputs {
+      display: flex;
+      gap: 8px;
+    }
+    .lobby-text-input {
+      background: rgba(8, 11, 15, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 3px;
+      padding: 6px 10px;
+      color: #F2EFE9;
+      font-family: 'Inter', 'Segoe UI', sans-serif;
+      font-size: 12px;
+      outline: none;
+      user-select: text;
+    }
+    .lobby-text-input:focus {
+      border-color: #548DD4;
+    }
+
+    /* Primary CTA Row: Bone-White DEPLOY OPERATOR with crimson corner slashes + [F2] SANDBOX */
+    .lobby-cta-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      margin-top: 6px;
+    }
+    .start-prompt {
+      position: relative;
+      flex: 1.95;
+      height: 54px;
+      padding: 0 24px;
+      background: #F2EFE9;
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      color: #0D1015;
+      font-family: inherit;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      border-radius: 3px;
+      cursor: pointer;
+      overflow: hidden;
+      transition: background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
+    }
+    .start-prompt::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 14px;
+      height: 14px;
+      background: linear-gradient(225deg, #E03E3E 50%, transparent 50%);
+      pointer-events: none;
+    }
+    .start-prompt::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      right: 0;
+      width: 16px;
+      height: 16px;
+      background: linear-gradient(315deg, #E03E3E 50%, transparent 50%);
+      pointer-events: none;
+    }
+    .start-prompt:hover {
+      background: #FFFFFF;
+      transform: translateY(-1px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 18px rgba(242, 239, 233, 0.22);
+    }
+    .start-prompt:active {
+      transform: translateY(0);
+    }
+    .lobby-sandbox-cta {
+      flex: 1;
+      height: 54px;
+      padding: 0 16px;
+      background: rgba(13, 17, 23, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+      color: #F2EFE9;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .lobby-sandbox-cta:hover {
+      background: rgba(24, 31, 42, 0.94);
+      border-color: rgba(255, 255, 255, 0.42);
+    }
+
+    /* Centered Turntable Hint Beneath Operator's Boots */
+    .lobby-rotate-pill {
+      position: absolute;
+      left: 65.5%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 12;
+      padding: 5px 14px;
+      background: rgba(10, 13, 18, 0.44);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      color: rgba(242, 239, 233, 0.86);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* Bottom-Right Keybind Strip + Docked Software WebGL Warning */
+    .lobby-bottom-right {
+      position: absolute;
+      right: 20px;
+      bottom: 22px;
+      z-index: 16;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: none;
+    }
     #software-webgl-banner {
       display: none;
-      align-self: center;
-      margin: 0 0 8px;
       padding: 4px 12px;
       background: rgba(38, 22, 12, 0.92);
       border: 1px solid rgba(245, 158, 11, 0.55);
-      border-radius: 4px;
+      border-radius: 3px;
       color: #fbbf24;
+      font-family: 'Inter', 'Segoe UI', sans-serif;
       font-size: 11px;
       font-weight: 700;
-      letter-spacing: 0.4px;
-      text-align: center;
-      max-width: 100%;
+      letter-spacing: 0.3px;
+      text-align: right;
       pointer-events: none;
+    }
+    .lobby-keybind-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+      padding: 6px 14px;
+      background: rgba(12, 15, 20, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+      color: #B9C2CE;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .lobby-keybind-strip strong {
+      color: #F2EFE9;
+      margin-right: 4px;
+    }
+
+    /* Left-Side Translucent Tactical Drawers (LOADOUT / OPERATORS / SETTINGS) */
+    .lobby-drawer {
+      position: absolute;
+      top: 72px;
+      left: 36px;
+      bottom: 28px;
+      width: min(528px, calc(100vw - 48px));
+      max-width: 540px;
+      z-index: 18;
+      display: flex;
+      flex-direction: column;
+      background: rgba(11, 14, 20, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-top: 2px solid #E03E3E;
+      border-radius: 4px;
+      box-shadow: 0 18px 54px rgba(0, 0, 0, 0.68);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateX(-14px);
+      pointer-events: none;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .lobby-drawer.is-open {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+    .lobby-drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+    .lobby-drawer-title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: #F2EFE9;
+      text-transform: uppercase;
+    }
+    .lobby-drawer-meta {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: #8E98A8;
+      text-transform: uppercase;
+    }
+    .lobby-drawer-back {
+      padding: 4px 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 3px;
+      color: #D5DCE6;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+    }
+    .lobby-drawer-back:hover {
+      background: rgba(224, 62, 62, 0.22);
+      border-color: #E03E3E;
+      color: #FFFFFF;
+    }
+
+    .lobby-drawer-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 10px 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      flex-shrink: 0;
+    }
+    .lobby-cat-btn {
+      padding: 5px 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 3px;
+      color: #9FA8B6;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .lobby-cat-btn:hover {
+      color: #F2EFE9;
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .lobby-cat-btn.active {
+      background: rgba(224, 62, 62, 0.22);
+      border-color: #E03E3E;
+      color: #FFFFFF;
+    }
+
+    .lobby-drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    }
+
+    /* Loadout Weapon / Knife Cards */
+    .loadout-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .loadout-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .loadout-card:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+    .loadout-card.selected {
+      background: rgba(34, 62, 102, 0.45);
+      border-color: #5C98E6;
+    }
+    .loadout-card.equipped {
+      border-color: #E03E3E;
+      background: rgba(224, 62, 62, 0.14);
+    }
+    .loadout-card-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .loadout-card-name {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #F2EFE9;
+      text-transform: uppercase;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .loadout-card-price {
+      font-size: 12px;
+      font-weight: 700;
+      color: #4ADE80;
+      letter-spacing: 0.05em;
+      flex-shrink: 0;
+    }
+    .loadout-stat-row {
+      display: grid;
+      grid-template-columns: 30px 1fr 28px;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #8E98A8;
+    }
+    .loadout-stat-track {
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .loadout-stat-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #E03E3E, #F2EFE9);
+    }
+    .loadout-equip-btn {
+      margin-top: 2px;
+      height: 26px;
+      background: rgba(242, 239, 233, 0.12);
+      border: 1px solid rgba(242, 239, 233, 0.25);
+      border-radius: 2px;
+      color: #F2EFE9;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .loadout-equip-btn.is-equipped {
+      background: #E03E3E;
+      border-color: #E03E3E;
+      color: #FFFFFF;
+    }
+
+    /* Operators Grid */
+    .operators-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .operator-card {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 9px 11px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .operator-card:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .operator-card.active {
+      background: rgba(34, 62, 102, 0.56);
+      border-color: #5C98E6;
+    }
+    .operator-card.syndicate.active {
+      background: rgba(102, 62, 20, 0.58);
+      border-color: #E5A93C;
+    }
+    .operator-card-name {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #F2EFE9;
+      text-transform: uppercase;
+    }
+    .operator-card-id {
+      font-family: 'Inter', 'Segoe UI', sans-serif;
+      font-size: 10px;
+      color: #8490A0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Settings Drawer Sections */
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+    }
+    .settings-section-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: #F2EFE9;
+      text-transform: uppercase;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      padding-bottom: 6px;
+    }
+    .lobby-slider-row {
+      display: grid;
+      grid-template-columns: minmax(130px, 195px) 1fr 48px;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      font-size: 12px;
+      font-weight: 700;
+      color: #A6B0BD;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+    .lobby-slider {
+      width: 100%;
+      accent-color: #E03E3E;
+      cursor: pointer;
+    }
+    .lobby-slider-val {
+      color: #F2EFE9;
+      text-align: right;
+      font-weight: 700;
+      font-size: 13px;
     }
 
     #hud-weapon-name {
@@ -1947,30 +2637,48 @@
         gap: 4px;
       }
     }
+    @media (max-width: 1280px) {
+      #lobby-play-stack {
+        left: 26px;
+        bottom: 24px;
+        width: min(444px, calc(100vw - 36px));
+      }
+      .lobby-drawer {
+        left: 24px;
+        width: min(480px, calc(100vw - 36px));
+      }
+      .lobby-nav-tab {
+        padding: 0 16px;
+        font-size: 14px;
+      }
+    }
+    @media (max-width: 900px) {
+      .lobby-brand-sub { display: none; }
+      .lobby-rotate-pill { display: none; }
+      .lobby-keybind-strip { display: none; }
+      .lobby-subbar { top: 62px; right: 12px; }
+      #lobby-play-stack {
+        left: 16px;
+        bottom: 18px;
+        width: calc(100vw - 32px);
+      }
+      .lobby-drawer {
+        left: 14px;
+        right: 14px;
+        width: auto;
+        max-width: none;
+      }
+    }
     @media (max-width: 540px) {
-      .lobby-panel {
-        padding: 14px 14px;
-        width: 95%;
-      }
-      .title-banner {
-        font-size: 38px;
-        letter-spacing: 5px;
-      }
-      .subtitle {
-        font-size: 10px;
-        letter-spacing: 1.8px;
-        margin-bottom: 6px;
-      }
-      .lobby-btn {
-        padding: 5px 9px;
-        font-size: 10px;
-        letter-spacing: 1px;
-      }
-      .lobby-slider-row {
-        grid-template-columns: minmax(105px, 138px) 1fr 42px;
-        gap: 8px;
-        font-size: 10px;
-      }
+      .lobby-topbar { padding-left: 12px; }
+      .lobby-brand-title { font-size: 18px; }
+      .lobby-nav-tab { padding: 0 9px; font-size: 12px; }
+      .lobby-callsign-badge { display: none; }
+      .lobby-row { flex-wrap: wrap; }
+      .lobby-btn { font-size: 11px; height: 32px; }
+      .start-prompt { font-size: 17px; height: 48px; }
+      .lobby-sandbox-cta { height: 48px; font-size: 12px; }
+      .loadout-grid, .operators-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -2213,131 +2921,250 @@
     </div>
   </div>
 
-  <!-- Sleek Tactical Pre-Match Lobby & Pause Menu -->
-  <div id="blocker">
-    <div class="lobby-panel">
-      <div class="title-banner">GARAM</div>
-      <div class="subtitle">TACTICAL 5V5 COMPETITIVE SHOOTER</div>
+  <!-- AAA Full-Viewport Tactical Main Menu & Pause Overlay -->
+  <div id="blocker" data-active-tab="play">
+    <div class="lobby-vignette" aria-hidden="true"></div>
+    <div id="lobby-turntable-stage" aria-label="Drag horizontally to rotate 3D operator"></div>
+
+    <!-- Top Navigation Bar (56px matte dark glass) -->
+    <header class="lobby-topbar">
+      <div class="lobby-brand">
+        <svg class="lobby-brand-mark" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="nav-garam-bone" x1="16" y1="8" x2="84" y2="92" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FAF7F2"/>
+              <stop offset="60%" stop-color="#ECE6DC"/>
+              <stop offset="100%" stop-color="#C8C0B2"/>
+            </linearGradient>
+            <linearGradient id="nav-garam-crimson" x1="40" y1="38" x2="84" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#EF4444"/>
+              <stop offset="55%" stop-color="#D93838"/>
+              <stop offset="100%" stop-color="#A62020"/>
+            </linearGradient>
+          </defs>
+          <path d="M47.8 94L15 63.5V27.2L37.5 6H87L70.5 22H44.5L32.5 33.4V56.4L47.8 70.6V94Z" fill="url(#nav-garam-bone)"/>
+          <path d="M52.2 94V70.6L67.8 56.2V45.5L85 39.2V63.5L52.2 94Z" fill="#DBD4C8"/>
+          <path d="M54.5 36.8H84.5L68 53.2H38L54.5 36.8Z" fill="url(#nav-garam-crimson)"/>
+        </svg>
+        <span class="lobby-brand-title">GARAM</span>
+        <span class="lobby-brand-sub">// ZERO HOUR</span>
+      </div>
+
+      <nav class="lobby-nav" id="lobby-nav-tabs" aria-label="Main menu navigation">
+        <button type="button" class="lobby-nav-tab active" data-tab="play">PLAY</button>
+        <button type="button" class="lobby-nav-tab" data-tab="loadout">LOADOUT</button>
+        <button type="button" class="lobby-nav-tab" data-tab="operators">OPERATORS</button>
+        <button type="button" class="lobby-nav-tab" data-tab="settings">SETTINGS</button>
+      </nav>
+
+      <div class="lobby-profile-bar">
+        <div class="lobby-callsign-badge">
+          <span id="lobby-header-callsign">SOVEREIGN-1</span>
+          <svg class="lobby-rank-chevron" viewBox="0 0 24 24" fill="none" aria-label="Sovereign Rank">
+            <path d="M4 5.5L12 11L20 5.5V8.7L12 14.2L4 8.7V5.5Z" fill="#E0B66A"/>
+            <path d="M4 11L12 16.5L20 11V14.2L12 19.7L4 14.2V11Z" fill="#C79647"/>
+            <path d="M7.5 2.5L12 5.6L16.5 2.5V4.6L12 7.7L7.5 4.6V2.5Z" fill="#F2D18F"/>
+          </svg>
+        </div>
+        <button type="button" class="lobby-help-icon-btn" id="topbar-controls-btn" title="Keybindings & Controls" aria-label="Open Controls">?</button>
+      </div>
+    </header>
+
+    <!-- Top-Right Compact Utility Sub-Bar -->
+    <div class="lobby-subbar">
+      <button type="button" class="lobby-subbar-btn" id="top-sandbox-btn">[F2] SANDBOX</button>
+      <button type="button" class="lobby-subbar-btn" id="open-controls-btn">[?] CONTROLS</button>
+      <button type="button" class="lobby-subbar-btn icon-only" id="top-settings-btn" title="Settings" aria-label="Open Settings Tab">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Bottom-Left PLAY Control Stack (Default Active View) -->
+    <section id="lobby-play-stack" aria-label="Match deployment configuration">
+      <div class="lobby-field-group lobby-map-header-row">
+        <div class="lobby-section-label">MAP</div>
+        <div id="map-selector">
+          <button type="button" class="lobby-btn map-heading-btn active" data-map="de_dust2">DE_DUST2 // A-SITE</button>
+        </div>
+        <div class="lobby-status-line" id="asset-progress-container">
+          <span class="lobby-status-dot" aria-hidden="true"></span>
+          <span id="asset-progress-label">PRE-MATCH READY</span>
+          <span id="asset-progress-pct">100%</span>
+        </div>
+        <div class="lobby-progress-hairline">
+          <div id="asset-progress-fill"></div>
+        </div>
+      </div>
+
+      <div class="lobby-field-group">
+        <div class="lobby-section-label">GAME MODE</div>
+        <div class="lobby-row" id="mode-selector">
+          <button type="button" class="lobby-btn active" data-mode="offline">OFFLINE 5V5 PRACTICE</button>
+          <button type="button" class="lobby-btn" data-mode="multiplayer">ONLINE MULTIPLAYER (64-TICK)</button>
+        </div>
+      </div>
+
+      <!-- Multiplayer Server Config (Expands cleanly only when Online Multiplayer selected) -->
+      <div id="multiplayer-config-panel">
+        <div class="lobby-mp-header">
+          <span style="color: #5C98E6;">64-TICK SERVER CONNECTION</span>
+          <span id="server-status-badge" style="color: #4ADE80;">● SERVER READY</span>
+        </div>
+        <div class="lobby-mp-inputs">
+          <input type="text" class="lobby-text-input" id="player-callsign-input" value="SOVEREIGN-1" placeholder="Callsign" style="flex: 1;">
+          <input type="text" class="lobby-text-input" id="server-url-input" value="ws://localhost:2567" placeholder="ws://localhost:2567" style="flex: 1.4;">
+        </div>
+      </div>
+
+      <div class="lobby-field-group">
+        <div class="lobby-section-label">FACTION</div>
+        <div class="lobby-row" id="faction-selector">
+          <button type="button" class="lobby-btn vanguard-btn active" data-faction="Vanguard">VANGUARD (DEFENDERS)</button>
+          <button type="button" class="lobby-btn syndicate-btn" data-faction="Syndicate">SYNDICATE (ATTACKERS)</button>
+        </div>
+      </div>
+
+      <div class="lobby-field-group">
+        <div class="lobby-section-label">AI DIFFICULTY</div>
+        <div class="lobby-row" id="diff-selector">
+          <button type="button" class="lobby-btn" data-diff="Recruit">RECRUIT</button>
+          <button type="button" class="lobby-btn active" data-diff="Veteran">VETERAN</button>
+          <button type="button" class="lobby-btn" data-diff="Elite">ELITE</button>
+          <button type="button" class="lobby-btn" data-diff="Sovereign">SOVEREIGN</button>
+        </div>
+      </div>
+
+      <div class="lobby-cta-row">
+        <button type="button" class="start-prompt" id="spawn-btn" data-start="true">DEPLOY OPERATOR</button>
+        <button type="button" class="lobby-sandbox-cta" id="open-customizer-btn">[F2] SANDBOX</button>
+      </div>
+    </section>
+
+    <!-- LOADOUT Drawer (34 Firearms + 22 CS2 Knives + Utilities with live 3D preview) -->
+    <aside class="lobby-drawer" id="lobby-drawer-loadout" aria-label="Armory Loadout">
+      <div class="lobby-drawer-header">
+        <div>
+          <div class="lobby-drawer-title">ARMORY LOADOUT</div>
+          <div class="lobby-drawer-meta" id="loadout-active-summary">34 FIREARMS · 22 KNIVES · LIVE 3D PREVIEW</div>
+        </div>
+        <button type="button" class="lobby-drawer-back" data-return-play="true">[ESC] PLAY</button>
+      </div>
+      <div class="lobby-drawer-tabs" id="loadout-category-tabs">
+        <button type="button" class="lobby-cat-btn active" data-loadout-cat="rifles">RIFLES</button>
+        <button type="button" class="lobby-cat-btn" data-loadout-cat="smgs">SMGS</button>
+        <button type="button" class="lobby-cat-btn" data-loadout-cat="heavy">HEAVY</button>
+        <button type="button" class="lobby-cat-btn" data-loadout-cat="pistols">PISTOLS</button>
+        <button type="button" class="lobby-cat-btn" data-loadout-cat="knives">KNIVES (22)</button>
+        <button type="button" class="lobby-cat-btn" data-loadout-cat="utility">UTILITY</button>
+      </div>
+      <div class="lobby-drawer-body">
+        <div class="loadout-grid" id="lobby-loadout-grid"></div>
+      </div>
+    </aside>
+
+    <!-- OPERATORS Drawer (All 85 Kutuza Operators: 36 Vanguard CT + 49 Syndicate T) -->
+    <aside class="lobby-drawer" id="lobby-drawer-operators" aria-label="Tactical Operators">
+      <div class="lobby-drawer-header">
+        <div>
+          <div class="lobby-drawer-title">TACTICAL OPERATORS</div>
+          <div class="lobby-drawer-meta" id="operators-active-summary">85 KUTUZA MODELS · INSTANT 3D SWAP</div>
+        </div>
+        <button type="button" class="lobby-drawer-back" data-return-play="true">[ESC] PLAY</button>
+      </div>
+      <div class="lobby-drawer-tabs" id="operators-faction-tabs">
+        <button type="button" class="lobby-cat-btn active" data-op-faction="Vanguard">VANGUARD CT — 36</button>
+        <button type="button" class="lobby-cat-btn" data-op-faction="Syndicate">SYNDICATE T — 49</button>
+      </div>
+      <div class="lobby-drawer-body">
+        <div class="operators-grid" id="lobby-operators-grid"></div>
+      </div>
+    </aside>
+
+    <!-- SETTINGS Drawer (Display & Performance + Audio & Aim + Callsign) -->
+    <aside class="lobby-drawer" id="lobby-drawer-settings" aria-label="System Settings">
+      <div class="lobby-drawer-header">
+        <div>
+          <div class="lobby-drawer-title">SYSTEM SETTINGS</div>
+          <div class="lobby-drawer-meta">PERSISTED INSTANTLY TO PROFILE</div>
+        </div>
+        <button type="button" class="lobby-drawer-back" data-return-play="true">[ESC] PLAY</button>
+      </div>
+      <div class="lobby-drawer-body">
+        <div class="settings-section">
+          <div class="settings-section-title">DISPLAY &amp; PERFORMANCE</div>
+          <div class="lobby-section-label">GRAPHICS QUALITY</div>
+          <div class="lobby-row" id="quality-selector">
+            <button type="button" class="lobby-btn active" data-quality="AUTO">AUTO</button>
+            <button type="button" class="lobby-btn" data-quality="POTATO">POTATO</button>
+            <button type="button" class="lobby-btn" data-quality="LOW">LOW</button>
+            <button type="button" class="lobby-btn" data-quality="MEDIUM">MEDIUM</button>
+            <button type="button" class="lobby-btn" data-quality="HIGH">HIGH</button>
+          </div>
+          <div class="lobby-section-label">FRAME PACING</div>
+          <div class="lobby-row" id="fps-selector">
+            <button type="button" class="lobby-btn active" data-fps="VSYNC">VSYNC</button>
+            <button type="button" class="lobby-btn" data-fps="120">120 FPS</button>
+            <button type="button" class="lobby-btn" data-fps="240">240 FPS</button>
+            <button type="button" class="lobby-btn" data-fps="UNLIMITED">UNLIMITED</button>
+          </div>
+          <div class="lobby-slider-row">
+            <span>FIELD OF VIEW</span>
+            <input type="range" class="lobby-slider" id="fov-slider" min="70" max="110" step="1" value="90">
+            <span class="lobby-slider-val" id="fov-val">90°</span>
+          </div>
+          <div class="lobby-section-label">VIEWMODEL HAND</div>
+          <div class="lobby-row" id="cs16-options-selector">
+            <button type="button" class="lobby-btn active" id="btn-righthand" data-hand="right">VIEWMODEL: RIGHT HAND</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <div class="settings-section-title">AUDIO &amp; AIM</div>
+          <div class="lobby-slider-row">
+            <span>MASTER VOLUME</span>
+            <input type="range" class="lobby-slider" id="vol-slider" min="0" max="100" step="1" value="85">
+            <span class="lobby-slider-val" id="vol-val">85%</span>
+          </div>
+          <div class="lobby-slider-row">
+            <span>MOUSE SENSITIVITY</span>
+            <input type="range" class="lobby-slider" id="sens-slider" min="0.5" max="4.0" step="0.1" value="2.2">
+            <span class="lobby-slider-val" id="sens-val">2.2</span>
+          </div>
+          <div class="lobby-slider-row">
+            <span>SCOPED SENSITIVITY</span>
+            <input type="range" class="lobby-slider" id="scoped-sens-slider" min="0.2" max="1.5" step="0.05" value="0.8">
+            <span class="lobby-slider-val" id="scoped-sens-val">0.80x</span>
+          </div>
+          <div class="lobby-slider-row">
+            <span>OPERATOR CALLSIGN</span>
+            <input type="text" class="lobby-text-input" id="settings-callsign-input" value="SOVEREIGN-1" maxlength="24" placeholder="Callsign" style="grid-column: span 2;">
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Centered 3D Operator Rotation Hint -->
+    <div class="lobby-rotate-pill" aria-hidden="true">&#9664; CLICK &amp; DRAG TO ROTATE &#9654;</div>
+
+    <!-- Bottom-Right Keybind Strip + Conditional Software WebGL Banner -->
+    <div class="lobby-bottom-right">
       <div id="software-webgl-banner">Software WebGL detected — install GPU drivers for 60+ FPS</div>
-
-      <!-- Map Selection -->
-      <div class="lobby-section-label">TACTICAL ARENA (MAP)</div>
-      <div class="lobby-row" id="map-selector">
-        <button class="lobby-btn active" data-map="de_dust2">DE_DUST2 (A-SITE)</button>
-      </div>
-
-      <!-- CS 1.6 Classic Options -->
-      <div class="lobby-section-label">CS 1.6 CLASSIC OPTIONS</div>
-      <div class="lobby-row" id="cs16-options-selector">
-        <button class="lobby-btn active" id="btn-righthand" data-hand="right">VIEWMODEL: RIGHT HAND</button>
-      </div>
-
-      <!-- Faction Selection -->
-      <div class="lobby-section-label">STARTING FACTION</div>
-      <div class="lobby-row" id="faction-selector">
-        <button class="lobby-btn vanguard-btn active" data-faction="Vanguard">VANGUARD (DEFENDERS)</button>
-        <button class="lobby-btn syndicate-btn" data-faction="Syndicate">SYNDICATE (ATTACKERS)</button>
-      </div>
-
-      <!-- AI Difficulty -->
-      <div class="lobby-section-label">AI DIFFICULTY TIER</div>
-      <div class="lobby-row" id="diff-selector">
-        <button class="lobby-btn" data-diff="Recruit">RECRUIT</button>
-        <button class="lobby-btn active" data-diff="Veteran">VETERAN</button>
-        <button class="lobby-btn" data-diff="Elite">ELITE</button>
-        <button class="lobby-btn" data-diff="Sovereign">SOVEREIGN</button>
-      </div>
-
-      <!-- Game Mode -->
-      <div class="lobby-section-label">GAME MODE</div>
-      <div class="lobby-row" id="mode-selector">
-        <button class="lobby-btn active" data-mode="offline">OFFLINE 5V5 PRACTICE</button>
-        <button class="lobby-btn" data-mode="multiplayer">ONLINE MULTIPLAYER (64-TICK)</button>
-      </div>
-
-      <!-- Graphics Quality Preset -->
-      <div class="lobby-section-label">GRAPHICS QUALITY</div>
-      <div class="lobby-row" id="quality-selector">
-        <button class="lobby-btn active" data-quality="AUTO">AUTO</button>
-        <button class="lobby-btn" data-quality="POTATO">POTATO</button>
-        <button class="lobby-btn" data-quality="LOW">LOW</button>
-        <button class="lobby-btn" data-quality="MEDIUM">MEDIUM</button>
-        <button class="lobby-btn" data-quality="HIGH">HIGH</button>
-      </div>
-
-      <!-- Frame Pacing Preset -->
-      <div class="lobby-section-label">FRAME PACING</div>
-      <div class="lobby-row" id="fps-selector">
-        <button class="lobby-btn active" data-fps="VSYNC">VSYNC</button>
-        <button class="lobby-btn" data-fps="120">120 FPS</button>
-        <button class="lobby-btn" data-fps="240">240 FPS</button>
-        <button class="lobby-btn" data-fps="UNLIMITED">UNLIMITED FPS</button>
-      </div>
-
-      <!-- Multiplayer Config Panel (Shown when Multiplayer selected) -->
-      <div id="multiplayer-config-panel" style="display: none; background: rgba(14, 18, 24, 0.7); border: 1px solid rgba(59, 158, 255, 0.3); border-radius: 6px; padding: 8px 12px; margin-bottom: 6px; width: 100%;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-          <span style="font-size: 11px; letter-spacing: 2px; color: #3b9eff; font-weight: 800;">64-TICK SERVER CONNECTION</span>
-          <span id="server-status-badge" style="font-size: 11px; font-weight: 800; color: #00ff88; letter-spacing: 1px;">● SERVER READY</span>
-        </div>
-        <div style="display: flex; gap: 8px;">
-          <input type="text" id="player-callsign-input" value="Eldar Garamov" placeholder="Callsign" style="flex: 1; background: #0c0e12; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 6px 10px; color: #fff; font-size: 12px;">
-          <input type="text" id="server-url-input" value="ws://localhost:2567" placeholder="ws://localhost:2567" style="flex: 1.5; background: #0c0e12; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; padding: 6px 10px; color: #fff; font-size: 12px;">
-        </div>
-      </div>
-
-      <!-- Tactical Settings -->
-      <div class="lobby-section-label">TACTICAL SETTINGS</div>
-      <div class="lobby-slider-row">
-        <span>MASTER VOLUME</span>
-        <input type="range" class="lobby-slider" id="vol-slider" min="0" max="100" step="1" value="85">
-        <span id="vol-val" style="color: #fff; width: 44px; text-align: right;">85%</span>
-      </div>
-      <div class="lobby-slider-row">
-        <span>MOUSE SENSITIVITY</span>
-        <input type="range" class="lobby-slider" id="sens-slider" min="0.5" max="4.0" step="0.1" value="2.2">
-        <span id="sens-val" style="color: #fff; width: 44px; text-align: right;">2.2</span>
-      </div>
-      <div class="lobby-slider-row">
-        <span>SCOPED SENSITIVITY MULTIPLIER</span>
-        <input type="range" class="lobby-slider" id="scoped-sens-slider" min="0.2" max="1.5" step="0.05" value="0.8">
-        <span id="scoped-sens-val" style="color: #fff; width: 44px; text-align: right;">0.80x</span>
-      </div>
-      <div class="lobby-slider-row">
-        <span>FIELD OF VIEW</span>
-        <input type="range" class="lobby-slider" id="fov-slider" min="75" max="105" step="1" value="90">
-        <span id="fov-val" style="color: #fff; width: 44px; text-align: right;">90°</span>
-      </div>
-
-      <!-- First-Load Asset Progress Bar -->
-      <div id="asset-progress-container" style="width: 100%; margin-top: 6px;">
-        <div style="display: flex; justify-content: space-between; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; color: #8892a0; margin-bottom: 3px;">
-          <span id="asset-progress-label">STREAMING DE_DUST2 (A-SITE) 3D ARENA...</span>
-          <span id="asset-progress-pct" style="color: #00ff88;">100%</span>
-        </div>
-        <div style="width: 100%; height: 4px; background: rgba(255, 255, 255, 0.1); border-radius: 2px; overflow: hidden;">
-          <div id="asset-progress-fill" style="width: 100%; height: 100%; background: linear-gradient(90deg, #3b9eff, #00ff88); transition: width 0.15s ease;"></div>
-        </div>
-      </div>
-
-      <div style="display: flex; gap: 10px; width: 100%; margin-top: 8px;">
-        <button class="start-prompt" id="spawn-btn" data-start="true" style="flex: 2;">DEPLOY OPERATOR</button>
-        <button class="lobby-btn" id="open-customizer-btn" style="flex: 1; background: rgba(59, 158, 255, 0.2); border-color: #3b9eff; color: #fff; font-size: 12px;">[F2] SANDBOX</button>
-      </div>
-
-      <!-- Top 5 Core Controls Inline + [?] CONTROLS Modal Trigger -->
-      <div class="controls-help" style="display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
-        <span>[WASD] Move &nbsp;•&nbsp; [MOUSE 1/2] Fire / Scope &nbsp;•&nbsp; [B] Buy Menu &nbsp;•&nbsp; [HOLD E] Plant / Defuse &nbsp;•&nbsp; [TAB] Scoreboard</span>
-        <button type="button" class="lobby-btn" id="open-controls-btn" style="padding: 4px 10px; font-size: 10px; background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.25); color: #fff;">[?] CONTROLS</button>
+      <div class="lobby-keybind-strip">
+        <span><strong>[B]</strong>BUY</span>
+        <span><strong>[F]</strong>INSPECT</span>
+        <span><strong>[TAB]</strong>SCOREBOARD</span>
       </div>
     </div>
 
     <!-- Full Keybindings Matrix Modal -->
     <div id="controls-modal" style="display: none; position: fixed; inset: 0; background: rgba(6, 9, 14, 0.85); z-index: 300; align-items: center; justify-content: center; cursor: default;">
-      <div style="background: rgba(12, 16, 24, 0.98); border: 1px solid rgba(59, 158, 255, 0.4); border-radius: 8px; padding: 24px 32px; max-width: 580px; width: 92%; box-shadow: 0 0 40px rgba(0, 0, 0, 0.9);">
+      <div style="background: rgba(12, 16, 24, 0.98); border: 1px solid rgba(224, 62, 62, 0.42); border-radius: 6px; padding: 24px 32px; max-width: 580px; width: 92%; box-shadow: 0 0 40px rgba(0, 0, 0, 0.9); font-family: 'Inter', 'Segoe UI', sans-serif;">
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 12px; margin-bottom: 16px;">
-          <span style="font-size: 15px; font-weight: 800; letter-spacing: 2px; color: #fff;">TACTICAL KEYBINDINGS MATRIX</span>
-          <button type="button" class="lobby-btn" id="close-controls-btn" style="padding: 5px 12px; font-size: 11px;">[ESC] CLOSE</button>
+          <span style="font-family: 'Barlow Condensed', sans-serif; font-size: 20px; font-weight: 800; letter-spacing: 2px; color: #F2EFE9;">TACTICAL KEYBINDINGS MATRIX</span>
+          <button type="button" class="lobby-drawer-back" id="close-controls-btn">[ESC] CLOSE</button>
         </div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; font-size: 12px; color: #c4cdd5; line-height: 1.7;">
           <div><strong style="color: #fff;">[W / A / S / D]</strong> — Move / Counter-Strafe</div>

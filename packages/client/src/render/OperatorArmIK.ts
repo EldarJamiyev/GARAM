@@ -4,6 +4,7 @@ import { AssetManager } from './AssetManager.js';
 import {
   kutuzaCatalog,
   getKutuzaUrls,
+  KUTUZA_KNIFE_CATALOG,
   KUTUZA_WEAPON_3P_ROTATION,
   KUTUZA_WORLD_TARGET_LENGTH,
 } from './KutuzaAssetCatalog.js';
@@ -265,7 +266,33 @@ export const WORLD_WEAPON_CATALOG: Record<string, WorldWeaponSpec> = {
   g3sg1: { id: 'g3sg1', modelPath: '/models/awp.glb', targetLength: 0.96, stance: 'rifle', chestOffset: [-0.09, 0.06, 0.22], chestRotEuler: [0.02, 0.06, 0], gripRLocal: [0, 0, 0], gripLLocal: [0.014, 0.02, 0.24], muzzleFallback: [0, 0.090, 0.78] },
   // ─── Grenades & Equipment Preview Support ─────────────────────────────
   healthshot: { id: 'healthshot', modelPath: '/models/smoke_grenade.glb', targetLength: 0.18, stance: 'melee', chestOffset: [-0.14, 0.02, 0.34], chestRotEuler: [0.1, 0.15, 0], gripRLocal: [0, 0, 0], gripLLocal: null, muzzleFallback: [0, 0.04, 0.12] },
+  'smoke-grenade': { id: 'smoke-grenade', modelPath: '/models/smoke_grenade.glb', targetLength: 0.16, stance: 'melee', chestOffset: [-0.14, 0.02, 0.34], chestRotEuler: [0.08, 0.12, 0], gripRLocal: [0, 0, 0], gripLLocal: null, muzzleFallback: [0, 0.04, 0.12] },
+  flashbang: { id: 'flashbang', modelPath: '/models/smoke_grenade.glb', targetLength: 0.16, stance: 'melee', chestOffset: [-0.14, 0.02, 0.34], chestRotEuler: [0.08, 0.12, 0], gripRLocal: [0, 0, 0], gripLLocal: null, muzzleFallback: [0, 0.04, 0.12] },
+  'he-grenade': { id: 'he-grenade', modelPath: '/models/smoke_grenade.glb', targetLength: 0.15, stance: 'melee', chestOffset: [-0.14, 0.02, 0.34], chestRotEuler: [0.08, 0.12, 0], gripRLocal: [0, 0, 0], gripLLocal: null, muzzleFallback: [0, 0.04, 0.12] },
+  molotov: { id: 'molotov', modelPath: '/models/smoke_grenade.glb', targetLength: 0.26, stance: 'melee', chestOffset: [-0.14, 0.02, 0.34], chestRotEuler: [0.08, 0.12, 0], gripRLocal: [0, 0, 0], gripLLocal: null, muzzleFallback: [0, 0.04, 0.14] },
+  incendiary: { id: 'incendiary', modelPath: '/models/smoke_grenade.glb', targetLength: 0.18, stance: 'melee', chestOffset: [-0.14, 0.02, 0.34], chestRotEuler: [0.08, 0.12, 0], gripRLocal: [0, 0, 0], gripLLocal: null, muzzleFallback: [0, 0.04, 0.12] },
+  decoy: { id: 'decoy', modelPath: '/models/smoke_grenade.glb', targetLength: 0.16, stance: 'melee', chestOffset: [-0.14, 0.02, 0.34], chestRotEuler: [0.08, 0.12, 0], gripRLocal: [0, 0, 0], gripLLocal: null, muzzleFallback: [0, 0.04, 0.12] },
 };
+
+const DYNAMIC_KNIFE_SPECS: Record<string, WorldWeaponSpec> = {};
+for (const knife of KUTUZA_KNIFE_CATALOG) {
+  DYNAMIC_KNIFE_SPECS[knife.id] = {
+    id: knife.id,
+    modelPath: '/models/karambit.glb',
+    manifestKey: '__kutuza_only__',
+    targetLength: knife.targetLength,
+    stance: 'melee',
+    chestOffset: [-0.22, -0.02, 0.34],
+    chestRotEuler: [0.18, 0.22, -0.25],
+    gripRLocal: [0.0, 0.0, 0.0],
+    gripLLocal: null,
+    muzzleFallback: [0, 0.02, 0.14],
+  };
+}
+
+export function resolveWorldWeaponSpec(weaponId: string): WorldWeaponSpec | null {
+  return WORLD_WEAPON_CATALOG[weaponId] ?? DYNAMIC_KNIFE_SPECS[weaponId] ?? null;
+}
 
 export interface ArmIKBindings {
   root: THREE.Object3D;
@@ -450,7 +477,7 @@ export class OperatorArmIK {
   }
 
   public attachWeaponObject(weaponObj: THREE.Object3D, weaponId: string): void {
-    const spec = WORLD_WEAPON_CATALOG[weaponId] || WORLD_WEAPON_CATALOG['garam-47'];
+    const spec = resolveWorldWeaponSpec(weaponId) || WORLD_WEAPON_CATALOG['garam-47'];
     this.applyWeaponSpec(spec);
 
     if (this.activeWeaponNode) {
@@ -470,7 +497,7 @@ export class OperatorArmIK {
   }
 
   public async loadAndAttachWeapon(weaponId: string): Promise<boolean> {
-    const spec = WORLD_WEAPON_CATALOG[weaponId] || WORLD_WEAPON_CATALOG['garam-47'];
+    const spec = resolveWorldWeaponSpec(weaponId) || WORLD_WEAPON_CATALOG['garam-47'];
     this.applyWeaponSpec(spec);
 
     let model: THREE.Object3D | null = null;

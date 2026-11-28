@@ -175,6 +175,7 @@ export function buildDeDust2Map(scene: THREE.Scene, onGlbReady?: () => void): Ma
     );
     siteMesh.rotation.x = -Math.PI / 2;
     siteMesh.position.set(site.center.x, site.center.y + 0.03, site.center.z);
+    siteMesh.userData.isBombsiteStencil = true;
     siteMesh.geometry.computeBoundingSphere();
     siteMesh.frustumCulled = true;
     mapRoot.add(siteMesh);

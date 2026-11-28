@@ -223,14 +223,11 @@ export class GaramGame {
 
     if (!ctx.hasMatchStarted.value) {
       ctx.viewmodel.mesh.visible = false;
-      const t = now * 0.00016;
-      worldCamera.position.set(-8 + Math.sin(t) * 18, 12.2, 4 + Math.cos(t) * 16);
-      worldCamera.lookAt(-2, 4.2, -2);
+      this.sceneManager.prepareLobbyWorldFrame(now, ctx.bots);
       ctx.effects.update(frameDelta);
       this.sceneManager.update(frameDelta, worldCamera.position);
       this.sceneManager.updateShadows(frameDelta, true);
-      this.renderer.clear();
-      this.renderer.render(this.sceneManager.worldScene, worldCamera);
+      this.sceneManager.renderLobbyShowcase(frameDelta, settingsStore.settings.faction);
       this.sceneManager.scheduleNextFrame(this.boundLoop, true);
       return;
     }
