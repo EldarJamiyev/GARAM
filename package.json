@@ -13,7 +13,8 @@
     "build": "npm run build -w @garam/shared && npm run build -w @garam/server && npm run build -w @garam/client",
     "typecheck": "npm run build -w @garam/shared && npm run typecheck --workspaces",
     "lint": "npm run typecheck",
-    "test": "vitest run"
+    "test": "vitest run",
+    "assets:sync": "node scripts/sync-kutuza-assets.mjs"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",

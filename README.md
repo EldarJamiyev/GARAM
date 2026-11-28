@@ -223,6 +223,10 @@ npm run dev
 
 Alternatively, on Windows, double-click **`PLAY_GARAM.bat`** in the project root for one-click launch.
 
+### External CS2 3D & Audio Asset Catalog (`assets-glb` + `audio-manifest.json`)
+- **3D Models (163 Web-Ready GLBs):** Converted from the 86 Kutuza CS2 `.blend` archives ([Release `assets-kutuza-cs2-pack`](https://github.com/EldarJamiyev/GARAM/releases/tag/assets-kutuza-cs2-pack)) and hosted on the CORS-enabled [`assets-glb`](https://github.com/EldarJamiyev/GARAM/tree/assets-glb) branch. Indexed on `main` at [`packages/client/public/models/kutuza-manifest.json`](packages/client/public/models/kutuza-manifest.json) for direct browser loading or optional local sync via `npm run assets:sync` (see [`docs/KUTUZA_ASSET_INTEGRATION.md`](docs/KUTUZA_ASSET_INTEGRATION.md)).
+- **Tactical Audio (1,106 Files):** All 561 `weapons/` and 533 `player/` `.wav` clips plus 12 studio `.mp3` effects are bundled under `packages/client/public/audio/` and indexed in [`packages/client/public/audio/audio-manifest.json`](packages/client/public/audio/audio-manifest.json).
+
 ---
 
 ## 9. License & Credits

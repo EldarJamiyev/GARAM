@@ -29,6 +29,7 @@ _tmp_*.ts
 GARAM/
 .tmp_sketchfab/
 packages/client/public/models/cs_office_opt.glb
+packages/client/public/models/kutuza/
 
 # Environment and secrets
 .env
