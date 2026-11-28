@@ -14,7 +14,9 @@
     "typecheck": "npm run build -w @garam/shared && npm run typecheck --workspaces",
     "lint": "npm run typecheck",
     "test": "vitest run",
-    "assets:sync": "node scripts/sync-kutuza-assets.mjs"
+    "postinstall": "node scripts/patch-three.cjs",
+    "assets:sync": "node scripts/sync-kutuza-assets.mjs",
+    "assets:check": "node scripts/assets-check.mjs"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",

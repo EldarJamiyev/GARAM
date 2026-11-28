@@ -1,146 +1,130 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 520" width="1100" height="520">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 580" width="1100" height="580">
   <defs>
-    <linearGradient id="card-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="a-bg" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#0E131B"/>
       <stop offset="100%" stop-color="#080C11"/>
     </linearGradient>
-    <linearGradient id="shared-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#00F0FF"/>
-      <stop offset="100%" stop-color="#0080FF"/>
-    </linearGradient>
-    <linearGradient id="client-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#00FF88"/>
-      <stop offset="100%" stop-color="#00AA55"/>
-    </linearGradient>
-    <linearGradient id="server-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FF2A55"/>
-      <stop offset="100%" stop-color="#AA1030"/>
-    </linearGradient>
-    <pattern id="arch-grid" width="30" height="30" patternUnits="userSpaceOnUse">
-      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="rgba(255, 255, 255, 0.03)" stroke-width="1"/>
+    <pattern id="a-grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="rgba(255,255,255,0.03)" stroke-width="1"/>
     </pattern>
   </defs>
 
-  <!-- Container Box -->
-  <rect width="1100" height="520" rx="14" fill="url(#card-bg)" stroke="rgba(255, 255, 255, 0.12)" stroke-width="1.5"/>
-  <rect width="1100" height="520" rx="14" fill="url(#arch-grid)"/>
+  <rect width="1100" height="580" rx="14" fill="url(#a-bg)" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+  <rect width="1100" height="580" rx="14" fill="url(#a-grid)"/>
 
-  <!-- Title Header -->
-  <g transform="translate(40, 42)">
-    <text font-family="'Inter', sans-serif" font-size="22" font-weight="900" fill="#FFFFFF" letter-spacing="1">
-      GARAM: ZERO HOUR — MONOREPO &amp; NETWORKING ARCHITECTURE
-    </text>
-    <text y="24" font-family="'JetBrains Mono', monospace" font-size="12" font-weight="600" fill="rgba(0, 240, 255, 0.8)" letter-spacing="1.2">
-      DETERMINISTIC 128Hz KERNEL • SHARED MAPREGISTRY • 64-TICK BINARY REWIND
-    </text>
+  <!-- Title -->
+  <g transform="translate(40,42)">
+    <text font-family="'Inter',sans-serif" font-size="22" font-weight="900" fill="#FFFFFF" letter-spacing="1">GARAM: ZERO HOUR &#8212; MONOREPO &amp; NETWORKING ARCHITECTURE</text>
+    <text y="24" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="600" fill="rgba(0,240,255,0.8)" letter-spacing="1.2">DETERMINISTIC 128Hz KERNEL &#8226; SHARED MapRegistry &#8226; 64-TICK BINARY REWIND &#8226; 245 TESTS</text>
   </g>
 
   <!-- COLUMN 1: @garam/client -->
-  <g transform="translate(40, 95)">
-    <rect width="310" height="385" rx="10" fill="rgba(16, 24, 34, 0.9)" stroke="rgba(0, 255, 136, 0.4)" stroke-width="1.5"/>
-    <!-- Header Badge -->
-    <rect width="310" height="42" rx="10" fill="rgba(0, 255, 136, 0.12)"/>
-    <text x="18" y="26" font-family="'JetBrains Mono', monospace" font-size="14" font-weight="800" fill="#00FF88">@garam/client</text>
-    <text x="210" y="26" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600" fill="rgba(0, 255, 136, 0.7)">FRONTEND</text>
+  <g transform="translate(40,95)">
+    <rect width="310" height="420" rx="10" fill="rgba(16,24,34,0.9)" stroke="rgba(0,255,136,0.4)" stroke-width="1.5"/>
+    <rect width="310" height="42" rx="10" fill="rgba(0,255,136,0.12)"/>
+    <text x="18" y="26" font-family="'JetBrains Mono',monospace" font-size="14" font-weight="800" fill="#00FF88">@garam/client</text>
+    <text x="210" y="26" font-family="'JetBrains Mono',monospace" font-size="11" font-weight="600" fill="rgba(0,255,136,0.7)">FRONTEND</text>
 
-    <!-- Content Items -->
-    <g transform="translate(18, 65)">
-      <text font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Three.js WebGL2 PBR Pipeline</text>
-      <text y="18" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Dual-Pass Viewmodels (60°–66° FOV)</text>
-      <text y="34" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Biomechanical Physical Finger Grips</text>
-      <text y="50" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Faction Gloves (CT Navy / T Crimson)</text>
+    <g transform="translate(18,65)" font-family="'Inter',sans-serif">
+      <text font-size="13" font-weight="700" fill="#FFFFFF">Three.js WebGL2 PBR Pipeline</text>
+      <text y="18" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Source Viewmodel Projection (60&#176;&#8211;66&#176;)</text>
+      <text y="34" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; PVS Occlusion + KTX2/Meshopt/gzip</text>
+      <text y="50" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; SkinBaker (WGSL + WebGL2 Fallback)</text>
+      <text y="66" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; PMREM IBL + 3-Point Viewmodel Light</text>
 
-      <text y="82" font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">3P Operators &amp; Baked Radar</text>
-      <text y="100" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• OperatorArmIK Dual-Hand Socket Lock</text>
-      <text y="116" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Ortho-Baked Radar &amp; Spatial Audio</text>
-      <text y="132" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Adaptive AUTO Quality (Non-Sticky)</text>
+      <text y="96" font-size="13" font-weight="700" fill="#FFFFFF">3P Rigs, Radar &amp; Spatial Audio</text>
+      <text y="114" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Barycentric Locomotion + 128Hz Ragdolls</text>
+      <text y="130" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; 16Hz RadarContacts Fog-of-War [M]</text>
+      <text y="146" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; 11-Ray Doorway Acoustics + Kit Cues</text>
+      <text y="162" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Smoke Bullet Holes + InstancedMesh Tracers</text>
 
-      <text y="164" font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Zero-Overlap Match &amp; HUD UI</text>
-      <text y="182" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Lobby Map Switch + [?] Controls Modal</text>
-      <text y="198" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Zero-Collision HUD (Desktop &amp; Mobile)</text>
-      <text y="214" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Teammate Spectator &amp; Combat Report</text>
-      <text y="230" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Floor Weapons [G] / Walkover Looting</text>
+      <text y="192" font-size="13" font-weight="700" fill="#FFFFFF">Panorama UI &amp; 7-Tab Customizer</text>
+      <text y="210" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; CS2 5-Col Buy Menu + 3D Operator Preview</text>
+      <text y="226" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; ARIA Lab: Crosshair, Keys, Video, Audio</text>
+      <text y="242" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Public /lobbies + 6-Digit PIN Rooms</text>
+      <text y="258" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; 32MiB ServiceWorker Offline Cache</text>
 
-      <text y="262" font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Architectural Discipline</text>
-      <text y="280" font-family="'Inter', sans-serif" font-size="11" fill="rgba(0, 255, 136, 0.85)">• main.ts &lt;= 320 Lines Orchestrator</text>
-      <text y="296" font-family="'Inter', sans-serif" font-size="11" fill="rgba(0, 255, 136, 0.85)">• Clean GPU Disposal on Map Switch</text>
+      <text y="290" font-size="13" font-weight="700" fill="#FFFFFF">Architectural Discipline</text>
+      <text y="308" font-size="11" fill="rgba(0,255,136,0.85)">&#8226; main.ts &#8804; 320 Lines (Currently 277)</text>
+      <text y="324" font-size="11" fill="rgba(0,255,136,0.85)">&#8226; Patched Three.js 0.187 Leak-Free</text>
     </g>
   </g>
 
   <!-- COLUMN 2: @garam/shared -->
-  <g transform="translate(395, 95)">
-    <rect width="310" height="385" rx="10" fill="rgba(16, 24, 34, 0.9)" stroke="rgba(0, 240, 255, 0.45)" stroke-width="1.5"/>
-    <!-- Header Badge -->
-    <rect width="310" height="42" rx="10" fill="rgba(0, 240, 255, 0.12)"/>
-    <text x="18" y="26" font-family="'JetBrains Mono', monospace" font-size="14" font-weight="800" fill="#00F0FF">@garam/shared</text>
-    <text x="210" y="26" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600" fill="rgba(0, 240, 255, 0.7)">CORE KERNEL</text>
+  <g transform="translate(395,95)">
+    <rect width="310" height="420" rx="10" fill="rgba(16,24,34,0.9)" stroke="rgba(0,240,255,0.45)" stroke-width="1.5"/>
+    <rect width="310" height="42" rx="10" fill="rgba(0,240,255,0.12)"/>
+    <text x="18" y="26" font-family="'JetBrains Mono',monospace" font-size="14" font-weight="800" fill="#00F0FF">@garam/shared</text>
+    <text x="210" y="26" font-family="'JetBrains Mono',monospace" font-size="11" font-weight="600" fill="rgba(0,240,255,0.7)">CORE KERNEL</text>
 
-    <!-- Content Items -->
-    <g transform="translate(18, 65)">
-      <text font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">128Hz Smooth Step Kinematics</text>
-      <text y="18" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Circle-AABB SAT + SpatialGrid</text>
-      <text y="34" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• CS2 Step-Up / Step-Down Grounding</text>
-      <text y="50" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Bidirectional stepOffsetY Smoothing</text>
+    <g transform="translate(18,65)" font-family="'Inter',sans-serif">
+      <text font-size="13" font-weight="700" fill="#FFFFFF">128Hz Smooth Step Kinematics</text>
+      <text y="18" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Circle-AABB SAT + SpatialGrid Broad-Phase</text>
+      <text y="34" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; CS2 Step-Up / Step-Down Grounding</text>
+      <text y="50" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Bidirectional stepOffsetY Camera Smooth</text>
+      <text y="66" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; KinematicSnapshot Full Reconciliation</text>
 
-      <text y="82" font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Ballistics &amp; Utility Simulation</text>
-      <text y="100" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• 5 Hitboxes (Head 4x, Chest, Stom, Arm, Leg)</text>
-      <text y="116" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Pinpoint Stationary + AWP Collaterals</text>
-      <text y="132" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Sloped Ramp-Lip Grenade Deflection</text>
+      <text y="96" font-size="13" font-weight="700" fill="#FFFFFF">19 Capsules, Wallbangs &amp; Masks</text>
+      <text y="114" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; 19-Capsule Skeletal Hitbox System</text>
+      <text y="130" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; 4-Barrier Wallbang Penetration</text>
+      <text y="146" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Player/Bullet/Grenade Mask Separation</text>
+      <text y="162" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; KD-Tree C4 Field + RoundFacts/RadarContacts</text>
 
-      <text y="164" font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">MapRegistry &amp; A* NavGraph</text>
-      <text y="182" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• DE_DUST2 (271 AABBs) + CS_OFFICE</text>
-      <text y="198" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Anti-Prefire Perception &amp; Corner Slice</text>
-      <text y="214" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Binary v2 (36+29N B) &amp; 0x03 Input</text>
+      <text y="192" font-size="13" font-weight="700" fill="#FFFFFF">MapRegistry, Modes &amp; 20P Codec</text>
+      <text y="210" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; DE_DUST2, CS_OFFICE, DE_NUKE, +2 More</text>
+      <text y="226" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Competitive MR12 (5v5) + Casual (10v10)</text>
+      <text y="242" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; FFA Deathmatch + 20-Player Binary v2</text>
+      <text y="258" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; BotRoundStrategy + MatchMvp + Economy</text>
 
-      <text y="246" font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Zero DOM / Zero Three.js</text>
-      <text y="264" font-family="'Inter', sans-serif" font-size="11" fill="rgba(0, 240, 255, 0.85)">• 100% Deterministic Pure TypeScript</text>
-      <text y="280" font-family="'Inter', sans-serif" font-size="11" fill="rgba(0, 240, 255, 0.85)">• Shared Across Browser &amp; Node.js</text>
+      <text y="290" font-size="13" font-weight="700" fill="#FFFFFF">Zero DOM / Zero Three.js</text>
+      <text y="308" font-size="11" fill="rgba(0,240,255,0.85)">&#8226; 100% Deterministic Pure TypeScript</text>
+      <text y="324" font-size="11" fill="rgba(0,240,255,0.85)">&#8226; Shared Across Browser &amp; Node.js Server</text>
     </g>
   </g>
 
   <!-- COLUMN 3: @garam/server -->
-  <g transform="translate(750, 95)">
-    <rect width="310" height="385" rx="10" fill="rgba(16, 24, 34, 0.9)" stroke="rgba(255, 42, 85, 0.4)" stroke-width="1.5"/>
-    <!-- Header Badge -->
-    <rect width="310" height="42" rx="10" fill="rgba(255, 42, 85, 0.12)"/>
-    <text x="18" y="26" font-family="'JetBrains Mono', monospace" font-size="14" font-weight="800" fill="#FF2A55">@garam/server</text>
-    <text x="210" y="26" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600" fill="rgba(255, 42, 85, 0.7)">AUTHORITATIVE</text>
+  <g transform="translate(750,95)">
+    <rect width="310" height="420" rx="10" fill="rgba(16,24,34,0.9)" stroke="rgba(255,42,85,0.4)" stroke-width="1.5"/>
+    <rect width="310" height="42" rx="10" fill="rgba(255,42,85,0.12)"/>
+    <text x="18" y="26" font-family="'JetBrains Mono',monospace" font-size="14" font-weight="800" fill="#FF2A55">@garam/server</text>
+    <text x="210" y="26" font-family="'JetBrains Mono',monospace" font-size="11" font-weight="600" fill="rgba(255,42,85,0.7)">AUTHORITATIVE</text>
 
-    <!-- Content Items -->
-    <g transform="translate(18, 65)">
-      <text font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">64-Tick Server Simulation</text>
-      <text y="18" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• MapRegistry Colliders &amp; Spawns Sync</text>
-      <text y="34" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• 128Hz Kinematic Sub-Step Parity</text>
-      <text y="50" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• MR12 Halftime &amp; Bomb Mutexes</text>
+    <g transform="translate(18,65)" font-family="'Inter',sans-serif">
+      <text font-size="13" font-weight="700" fill="#FFFFFF">64-Tick Server Simulation</text>
+      <text y="18" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; MapRegistry Colliders + Spawn Sync</text>
+      <text y="34" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; 128Hz Kinematic Sub-Step Parity</text>
+      <text y="50" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; MR12 Halftime + Bomb Plant/Defuse Mutex</text>
+      <text y="66" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Authoritative Ballistics + Utility Sim</text>
 
-      <text y="82" font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Lag-Compensated Rewind</text>
-      <text y="100" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• 64-Slot Ring-Buffer Hitbox Rewind</text>
-      <text y="116" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Crouch &amp; Yaw-Aware Capsule Rewind</text>
-      <text y="132" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Live Smoke-Occluded PVS Visibility</text>
+      <text y="96" font-size="13" font-weight="700" fill="#FFFFFF">Lag-Compensated Rewind</text>
+      <text y="114" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; 64-Slot Ring-Buffer Hitbox Snapshots</text>
+      <text y="130" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Crouch + Yaw-Aware Capsule Rewind</text>
+      <text y="146" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Live Smoke-Occluded PVS Visibility</text>
+      <text y="162" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Half-RTT Interpolation Window</text>
 
-      <text y="164" font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Security &amp; RoomRegistry</text>
-      <text y="182" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• RTT Challenge + Origin Validation</text>
-      <text y="198" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Token-Bucket Rate &amp; 2KB Cap</text>
-      <text y="214" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255,255,255,0.6)">• Authoritative Ballistics &amp; Utility</text>
+      <text y="192" font-size="13" font-weight="700" fill="#FFFFFF">Security &amp; Anti-Cheat</text>
+      <text y="210" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; /lobbies HTTP + 6-Digit PIN Rooms</text>
+      <text y="226" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Token-Bucket Rate Limiting + IP Caps</text>
+      <text y="242" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; ping_challenge/pong_challenge Verify</text>
+      <text y="258" font-size="11" fill="rgba(255,255,255,0.6)">&#8226; Prototype-Pollution + 2KB Payload Defense</text>
 
-      <text y="246" font-family="'Inter', sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Deployment Ready</text>
-      <text y="264" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255, 42, 85, 0.85)">• Headless Node.js Worker</text>
-      <text y="280" font-family="'Inter', sans-serif" font-size="11" fill="rgba(255, 42, 85, 0.85)">• Zero Browser / DOM Overhead</text>
+      <text y="290" font-size="13" font-weight="700" fill="#FFFFFF">Deployment Ready</text>
+      <text y="308" font-size="11" fill="rgba(255,42,85,0.85)">&#8226; Headless Node.js Worker Process</text>
+      <text y="324" font-size="11" fill="rgba(255,42,85,0.85)">&#8226; Zero Browser / DOM Overhead</text>
     </g>
   </g>
 
-  <!-- Data Flow Arrows -->
-  <path d="M 350 200 L 395 200" stroke="#00F0FF" stroke-width="2" stroke-dasharray="4, 3"/>
-  <polygon points="395,200 387,196 387,204" fill="#00F0FF"/>
+  <!-- Data flow arrows -->
+  <path d="M 350 290 L 395 290" stroke="#00F0FF" stroke-width="2" stroke-dasharray="4,3"/>
+  <polygon points="395,290 387,286 387,294" fill="#00F0FF"/>
+  <path d="M 750 290 L 705 290" stroke="#00F0FF" stroke-width="2" stroke-dasharray="4,3"/>
+  <polygon points="705,290 713,286 713,294" fill="#00F0FF"/>
 
-  <path d="M 750 200 L 705 200" stroke="#00F0FF" stroke-width="2" stroke-dasharray="4, 3"/>
-  <polygon points="705,200 713,196 713,204" fill="#00F0FF"/>
-
-  <!-- Network Interconnect (Bottom) -->
-  <g transform="translate(200, 492)">
-    <line x1="0" y1="0" x2="700" y2="0" stroke="rgba(255, 255, 255, 0.2)" stroke-width="1.5" stroke-dasharray="6, 6"/>
-    <text x="350" y="-8" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="700" fill="#00F0FF" letter-spacing="1.5">
-      &lt;== BINARY v2 WEBSOCKET // 64-TICK STATE SYNC // MAPREGISTRY HANDSHAKE ==&gt;
+  <!-- Network bar -->
+  <g transform="translate(200,540)">
+    <line x1="0" y1="0" x2="700" y2="0" stroke="rgba(255,255,255,0.2)" stroke-width="1.5" stroke-dasharray="6,6"/>
+    <text x="350" y="-8" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="11" font-weight="700" fill="#00F0FF" letter-spacing="1.5">
+      &lt;== BINARY v2 WEBSOCKET // 64-TICK STATE SYNC // MapRegistry HANDSHAKE ==&gt;
     </text>
   </g>
 </svg>

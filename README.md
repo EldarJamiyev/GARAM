@@ -8,8 +8,8 @@
   <a href="https://github.com/EldarJamiyev/GARAM"><img src="https://img.shields.io/badge/GitHub-EldarJamiyev%2FGARAM-00F0FF?style=for-the-badge&logo=github" alt="GitHub Repository"></a>
   <img src="https://img.shields.io/badge/Tickrate-128Hz%20Parity%20Kinematics-00FF88?style=for-the-badge" alt="128Hz Physics">
   <img src="https://img.shields.io/badge/Netcode-64--Tick%20Clock--Synced-FF2A55?style=for-the-badge" alt="64-Tick Rewind">
-  <img src="https://img.shields.io/badge/Tests-204%20Passing-00FF88?style=for-the-badge" alt="204 Vitest Tests">
-  <img src="https://img.shields.io/badge/Assets-163%20GLBs%20%7C%201%2C106%20Audio-FFB800?style=for-the-badge" alt="100% Asset Coverage">
+  <img src="https://img.shields.io/badge/Tests-245%20Passing-00FF88?style=for-the-badge" alt="245 Vitest Tests">
+  <img src="https://img.shields.io/badge/Assets-163%20GLBs%20%7C%201%2C106%20Audio%20%7C%202%2C005%20Skins-FFB800?style=for-the-badge" alt="100% Asset Coverage">
   <img src="https://img.shields.io/badge/TypeScript-Strict%20Zero--Any-blue?style=for-the-badge&logo=typescript" alt="Strict TypeScript">
 </p>
 
@@ -26,10 +26,10 @@
   2. **Authoritative Anti-Cheat & Input Hardening:** Ray origin, deterministic PRNG spread (`BallisticsSpread`), per-weapon fire cooldowns, 180ms weapon-deploy lockouts, and bomb plant/defuse ownership mutexes are strictly enforced server-side. Includes atomic IP connection caps, smooth token-bucket rate limiting, trusted proxy hop parsing, strict production `Origin` validation, 2KB payload caps, full-RTT `ping_challenge`/`pong_challenge` verification, and recursive prototype-pollution defenses.
   3. **Zero Standing Spread RNG & Pinpoint First-Shot Invariant:** All primary rifles and pistols (`garam-47`, `vanguard-m4`, `m4a4`, `sovereign-awp`, `desert-eagle`, `usp-s`, `glock-18`) enforce `sprayPattern[0] = [0.0, 0.0]` with full magazine-length recoil arrays. Stationary shooting (`speed <= 0.38 m/s`) provides 100% deterministic, laser-precise first-shot accuracy, and scoped Sovereign AWP shots support high-penetration collateral hits (`penetrationPower >= 250`).
   4. **Human-Perception Tactical Bot AI (Zero Prefires, Anti-Clump & Counter-Strafe Footwork):** Collision-free tactical waypoint & nav-graph patrolling across both `DE_DUST2 (A-SITE)` and `CS_OFFICE (2-SITE)` with unique per-bot round-start hold destinations, `>= 2.05m` personal-space separation even while holding angles, `>= 3.0m` LOS-verified threat watch angles (eliminating wall-staring), forward-FOV visual perception, peripheral/distance/surprise reaction latencies, strict crosshair-alignment firing gates, counter-strafed burst-and-strafe combat footwork with natural mid-range tactical crouching, cover retreats on reload/low HP, flashbang blindness & smooth anti-flash turns, live mid-match difficulty re-scaling, and smoke-occluded `hasLineOfSight`.
-  5. **CS2 (Source 2) Dual-Pass PBR Rendering, AAA Full-Viewport Main Menu, 100% Kutuza 3D & Audio Coverage & Pure Combat HUD:** Depth-isolated viewmodel rendering (`60°–66°` FOV) with dedicated `RoomEnvironment` PMREM studio reflections, 3-point viewmodel lighting, calibrated per-weapon PBR materials, golden Mediterranean `DE_DUST2` daylight with roaming ambient chickens (`chicken.glb`), unified CS2 Rigify first-person arms (`cs2_fps_arms.glb`) with forearm twist distribution, per-weapon finger splay & mesh-anchored grip sockets, **100% of all 163 Kutuza `.glb` models** (all 34 CS2 firearms, 22 selectable knives, 6 grenades, 10 caliber-matched bullet/casing meshes, C4 + Defuse Multimeter, Zeus x27, Medi-Shot, live kill-counter StatTrak module, and all 85 Vanguard CT / Syndicate T operator agents), **100% of all 1,106 local audio files** (561 weapon `.wav`s, 533 player `.wav`s, and 12 studio `.mp3`s covering shots, distant cracks, reloads, silencer screwing, 9 knife audio families, 10 footstep/landing/suit-foley layers, C4 plant/defuse/urgent beep, pain/death/taser, and spray foley), CS2 5-column Buy Menu with live 3D operator preview, team-only chat log, Match MVP showcase, and a **full-viewport AAA Main Menu** featuring the vector `G` bevel brand mark (`/brand/garam-mark.svg`), interactive `PLAY` / `LOADOUT` / `OPERATORS` / `SETTINGS` navigation drawers, and a sunlit 360° rotatable 3D operator showcase.
-  6. **Shared `MapRegistry` & Adaptive Clock-Skew Immune 64-Tick Netcode:** Both client and authoritative 64-tick `GameRoom.ts` resolve map colliders, spawn points, buy zones, bombsites, and bot patrol routes through a single shared `MapRegistry` (`mapId` handshake on `join`/`welcome`), eliminating online server-client map desync alongside 64-slot ring-buffer `O(1)` half-RTT hitbox rewind, Int16-clamped Binary Protocol v2 (`36 + 29*N` bytes), and 2×128Hz batched binary inputs (`0x03`, 41 bytes).
-  7. **Authoritative Utility Physics & MR12 Halftime Rules:** Shared `UtilitySimulation` steps server-side bouncing grenade arcs with sloped voxel ramp-lip deflection, active `MapBounds`, LOS-occluded HE blast waves, and smoke-extinguishable 40 DPS Molotov zones alongside automatic MR12 Round 13 halftime side-swap and `$800` pistol-round resets.
-  8. **Zero-Quality-Loss WebGL2 Optimization & `UNLIMITED FPS` Pacing:** Static map/light matrix freezing (`matrixAutoUpdate = false`), freeze-time/throttled shadow updates (`invalidateShadows`/`updateShadows`), frustum-culled and behind-camera LOD-skipped 3P `OperatorRig` updates, blur-free HUD compositing, `TypedArray` zero-allocation `[F3]` frame-time telemetry, smart software-WebGL detection banner without overwriting saved GPU presets, and selectable Lobby frame pacing (`VSYNC`, `120 FPS`, `240 FPS`, `UNLIMITED FPS` via reusable `MessageChannel`).
+  5. **CS2 (Source 2) Dual-Pass PBR Rendering, AAA Full-Viewport Main Menu, 100% Kutuza 3D & Audio Coverage & Pure Combat HUD:** Depth-isolated viewmodel rendering (`60°–66°` FOV) with dedicated `RoomEnvironment` PMREM studio reflections, 3-point viewmodel lighting, calibrated per-weapon PBR materials, golden Mediterranean `DE_DUST2` daylight with roaming ambient chickens (`chicken.glb`), unified CS2 Rigify first-person arms (`cs2_fps_arms.glb`) with forearm twist distribution, per-weapon finger splay & mesh-anchored grip sockets, **100% of all 163 Kutuza `.glb` models** (all 34 CS2 firearms, 22 selectable knives, 6 grenades, 10 caliber-matched bullet/casing meshes, C4 + Defuse Multimeter, Zeus x27, Medi-Shot, live kill-counter StatTrak module, and all 85 Vanguard CT / Syndicate T operator agents), **100% of all 1,106 local audio files** (561 weapon `.wav`s, 533 player `.wav`s, and 12 studio `.mp3`s covering shots, distant cracks, reloads, silencer screwing, 9 knife audio families, 10 footstep/landing/suit-foley layers, C4 plant/defuse/urgent beep, pain/death/taser, and spray foley), CS2 5-column Buy Menu with live 3D operator preview, team-only chat log, Match MVP showcase, and a **full-viewport AAA Main Menu** featuring the vector `G` bevel brand mark, interactive `PLAY` / `LOADOUT` / `OPERATORS` / `SETTINGS` navigation drawers, and a sunlit 360° rotatable 3D operator showcase.
+  6. **Shared `MapRegistry` (5 Unlocked Arenas) & Adaptive 64-Tick Netcode:** Both client and authoritative 64-tick `GameRoom.ts` resolve map colliders, spawn points, buy zones, hinged doors, and bot routes across **`de_dust2`**, **`cs_office`**, **`de_nuke`**, **`de_inferno`**, and **`fy_snow`** via `MapRegistry`. Supports **Competitive MR12 (5v5)**, **Casual MR8 (10v10, up to 20 simultaneous players with auto armor+kit)**, and **FFA Deathmatch**, plus public `GET /lobbies` discovery and 6-digit PIN rooms.
+  7. **cs2go-Grade Viewmodels, Volumetric Smoke, Spatial Diffraction, 19-Capsule Hitboxes, PVS Culling & Armory Skins:** Features Source vertical/horizontal viewmodel projection & `[F2]` presets, 1-draw `InstancedMesh` tracers, 4-barrier wallbanging (`MAX_PENETRATION_BARRIERS = 4`), gunfire smoke-hole punching, 11-ray doorway audio diffraction + native acoustics + Kit music cues, 19-capsule skeletal hitboxes, barycentric 3P locomotion & 128Hz damped ragdolls, offline PVS `MapVisibilityCuller`, KD-tree `BakedBombDamage`, damage-invalidated equipment refunds, 16Hz `RadarContacts` fog-of-war radar (`[M]` overview), Stratum2 typography, a 7-tab ARIA Customizer/Settings Lab with live keybinding rebinding, offline `/sw.js`, and a feature-gated WebGPU WGSL + WebGL2 procedural `SkinBaker` (2,005 skins, wear floats, Park-Miller pattern seeds).
+  8. **Zero-Quality-Loss WebGL2 Optimization & `UNLIMITED FPS` Pacing:** Static map/light matrix freezing (`matrixAutoUpdate = false`), freeze-time/throttled shadow updates (`invalidateShadows`/`updateShadows`), Three.js `0.187` instanced raycast leak patch (`scripts/patch-three.cjs`), `KTX2Loader` / `MeshoptDecoder` / `.glb.gz` streaming, PVS nav-area visibility culling, blur-free HUD compositing, `TypedArray` `[F3]` frame telemetry, smart software-WebGL banner (`RendererDiagnostics`), and selectable pacing (`VSYNC`, `120 FPS`, `240 FPS`, `UNLIMITED FPS`).
 
 ---
 
@@ -47,17 +47,21 @@ The project is structured as an npm workspaces monorepo enforcing strict boundar
 
 ---
 
-## 3. Competitive Arena (`MapRegistry`: `DE_DUST2`)
+## 3. Competitive & Tactical Arenas (`MapRegistry`: 5 Unlocked Maps)
 
 <p align="center">
   <img src="docs/assets/decitadel-tactical-map.svg" alt="GARAM Tactical Radar Blueprint" width="100%">
 </p>
 
-The arena pool is dedicated exclusively to **`DE_DUST2 (A-SITE)` (`de_dust2`)**, synchronized between client and authoritative 64-tick server via `MapRegistry`:
+All five arenas synchronize deterministically between `@garam/client` and `@garam/server` via `MapRegistry`:
 
 1. **`DE_DUST2 (A-SITE)` (`de_dust2`, Active Competitive Arena):**
-   - Full Counter-Strike 2 Dust 2 GLB (`packages/client/public/models/de_dust_2_with_real_light.glb`) with embedded real lighting, paired with **watertight 0.24m precomputed AABB colliders** (`DeDust2Data.ts`), walkable doorway/stair clearances, and real-time Lobby progress streaming.
+   - Full Counter-Strike 2 Dust 2 GLB (`packages/client/public/models/de_dust_2_with_real_light.glb`) with embedded real lighting, paired with **watertight 0.24m precomputed AABB colliders** (`DeDust2Data.ts`), baked C4 KD-tree damage (`dust2-bomb.bin.gz`), native pathing acoustics (`dust2-pathing.bin.gz`), and real-time Lobby progress streaming.
    - Covers **CT Spawn**, **A Ramp**, **Bombsite A**, **A Pit**, **A Car**, **A Long Doors**, **A Short Catwalk**, **Mid Doors**, **B Tunnels**, and **Bombsite B** for authentic 5v5 executes and retakes.
+2. **`CS_OFFICE` (`cs_office`, Hostage Rescue):** Multi-wing interior corridors with interactive hostage extraction (`cs2_fps_arms.glb` viewmodels), glass breakables, and hinged tactical doors.
+3. **`DE_NUKE` (`de_nuke`, Multi-Floor Reactor):** Dual-elevation bomb sites with altitude-aware radar map swapping (`/maps/cs2go/nuke-radar.png` & `nuke-lower-radar.png`) and squeaky/secret doors.
+4. **`DE_INFERNO` (`de_inferno`, Classic Two-Site):** Banana/Mid/Apps lanes with sloped cover and chokepoint smoke geometry.
+5. **`FY_SNOW` (`fy_snow`, Classic Arena):** Fast-paced symmetrical skirmish lane built for AIM warmups and Deathmatch.
 
 ---
 
@@ -92,7 +96,18 @@ The arena pool is dedicated exclusively to **`DE_DUST2 (A-SITE)` (`de_dust2`)**,
 
 *Extended CS2 Armory (100% playable in `[B]` Buy Menu with dedicated Kutuza `.glb` models, caliber-matched casings/slugs, and `.wav` sound sets):* **AUG**, **SG 553**, **SCAR-20**, **G3SG1**, **M249**, **Negev**, **MAC-10**, **MP7**, **UMP-45**, **PP-Bizon**, **MAG-7**, **Sawed-Off**, **P2000**, **P250**, **Five-SeveN**, **Tec-9**, **CZ75-Auto**, **R8 Revolver**, **Zeus x27**, **Incendiary Grenade**, **Decoy Grenade**, and **Medi-Shot (`healthshot`)**.
 
+### Spray Pattern Analysis
+
+<p align="center">
+  <img src="docs/assets/spray-patterns.svg" alt="GARAM Recoil Spray Pattern Maps" width="100%">
+</p>
+
 ### 5-Zone Raycast Ballistics Multipliers
+
+<p align="center">
+  <img src="docs/assets/hitbox-zones.svg" alt="GARAM 5-Zone Hitbox Damage Model" width="100%">
+</p>
+
 - **Head (`HEAD`):** 4.00x multiplier (Instant lethal rifle/sniper hit)
 - **Chest (`CHEST`):** 1.00x baseline damage
 - **Stomach (`STOMACH`):** 1.15x multiplier
@@ -123,56 +138,81 @@ The arena pool is dedicated exclusively to **`DE_DUST2 (A-SITE)` (`de_dust2`)**,
 | **CS 1.6 Tactical Radio Comms** | `H` then `1–9` | — | Issues voiced team callouts & commands (`Cover Me`, `Follow Me`, `Hold Position`, `Regroup`, etc.) obeyed by bots. |
 | **Spray Emblem / NightVision** | `T` / `N` | — | Stamps custom CS 1.6 spray decal on walls (`T`); toggles tactical green NVG (`N`, requires $1,250 NVG). |
 | **Performance Monitor Overlay** | `F3` | — | Real-time FPS, frame time, latency, draw calls, triangles. |
-| **Sandbox Customizer Panel** | `F2` | — | Live crosshairs, infinite ammo, bot freeze, and practice cash. |
+| **Radar Overview Toggle** | `M` | — | Toggles zoomed player-follow radar vs full-arena orthographic overview. |
+| **Sandbox, Settings & Skin Studio** | `F2` | — | 7-tab ARIA Lab: Crosshair, Viewmodel, Keybindings, Video/PVS, Audio/HUD, Weapon Lab, Armory (`2,005` skins + Wear + Seed). |
 | **Scoreboard / Combat Status** | `Tab` | — | Displays live player stats, K/D/A, ping, and bot rosters. |
 | **Spectator Teammate & Mode Cycle** | `Mouse 1` / `Mouse 2` | `Space` | Cycles living allies (`M1`/`M2`) and switches First-Person / Chase / Free-Look (`Space`). |
 
 ---
 
-## 6. Development Roadmap & Verification
+## 6. Engine Telemetry & Verification
+
+<p align="center">
+  <img src="docs/assets/stats-dashboard.svg" alt="GARAM Engine Telemetry Dashboard" width="100%">
+</p>
+
+## 7. Development Roadmap & Verification
 
 <p align="center">
   <img src="docs/assets/roadmap-progress.svg" alt="GARAM Development Roadmap Progress" width="100%">
 </p>
 
-### Test Suite Coverage (198 Passing Tests Across 24 Suites)
-Run the automated test suite across all packages:
+### Test Suite Coverage (245 Passing Tests Across 39 Suites)
+Run the automated test suite and runtime asset integrity verification across all packages:
 ```bash
-npm test
+npm run typecheck && npm run assets:check && npm test
 ```
 ```text
- ✓ packages/client/src/__tests__/client-systems.test.ts       (24 tests)
- ✓ packages/client/src/__tests__/cs2-buy-hud.test.ts          (5 tests)
- ✓ packages/client/src/__tests__/kutuza-assets.test.ts        (6 tests — 163/163 GLBs & 1,106/1,106 audio verified)
- ✓ packages/client/src/__tests__/viewmodel-rig.test.ts        (12 tests)
- ✓ packages/client/src/__tests__/operator-rig.test.ts         (2 tests)
- ✓ packages/server/src/__tests__/gameroom.integration.test.ts (10 tests)
- ✓ packages/server/src/__tests__/pvs.test.ts                  (1 test)
- ✓ packages/server/src/__tests__/registry.test.ts             (6 tests)
- ✓ packages/shared/src/__tests__/botai.test.ts                (9 tests)
- ✓ packages/shared/src/__tests__/botprofiles.test.ts          (3 tests)
- ✓ packages/shared/src/__tests__/kinematics.test.ts           (16 tests)
- ✓ packages/shared/src/__tests__/ballistics.test.ts           (26 tests)
- ✓ packages/shared/src/__tests__/simulation.test.ts           (11 tests)
- ✓ packages/shared/src/__tests__/spatial.test.ts              (3 tests)
- ✓ packages/shared/src/__tests__/binarycodec.test.ts          (6 tests)
- ✓ packages/shared/src/__tests__/security.test.ts             (8 tests)
- ✓ packages/shared/src/__tests__/lagcomp.test.ts              (8 tests)
- ✓ packages/shared/src/__tests__/navgraph.test.ts             (12 tests)
- ✓ packages/shared/src/__tests__/callout.test.ts              (5 tests)
- ✓ packages/shared/src/__tests__/dedust2.test.ts              (8 tests)
- ✓ packages/shared/src/__tests__/economy.test.ts              (5 tests)
- ✓ packages/shared/src/__tests__/cs16-pack.test.ts            (5 tests)
- ✓ packages/shared/src/__tests__/match-mvp.test.ts            (4 tests)
- ✓ packages/shared/src/__tests__/docs-sync.test.ts            (3 tests)
+ Shared Kernel & Simulation (22 suites)
+ ✓ packages/shared/src/__tests__/kinematics.test.ts             (16 tests)
+ ✓ packages/shared/src/__tests__/ballistics.test.ts             (26 tests)
+ ✓ packages/shared/src/__tests__/ballistics-smoke-p1.test.ts    (3 tests — 4-barrier wallbangs & smoke holes)
+ ✓ packages/shared/src/__tests__/hitboxes-locomotion-p2.test.ts (3 tests — 19 capsules & barycentric gait)
+ ✓ packages/shared/src/__tests__/doors-bomb-mask-p2.test.ts     (3 tests — hinged doors, KD C4, masks)
+ ✓ packages/shared/src/__tests__/modes-receipts-strategy-p2.test.ts (4 tests — Casual 10v10/DM, 20P codec, receipts)
+ ✓ packages/shared/src/__tests__/round-facts-radar-p3.test.ts   (2 tests — RoundFacts MVP & 16Hz RadarContacts)
+ ✓ packages/shared/src/__tests__/weapon-actions.test.ts         (3 tests — AWP bolt, shell reload, suppressors)
+ ✓ packages/shared/src/__tests__/dedust2.test.ts                (8 tests)
+ ✓ packages/shared/src/__tests__/navgraph.test.ts               (12 tests)
+ ✓ packages/shared/src/__tests__/simulation.test.ts             (11 tests)
+ ✓ packages/shared/src/__tests__/botai.test.ts                  (9 tests)
+ ✓ packages/shared/src/__tests__/botprofiles.test.ts            (3 tests)
+ ✓ packages/shared/src/__tests__/lagcomp.test.ts                (8 tests)
+ ✓ packages/shared/src/__tests__/security.test.ts               (8 tests)
+ ✓ packages/shared/src/__tests__/binarycodec.test.ts            (6 tests)
+ ✓ packages/shared/src/__tests__/callout.test.ts                (5 tests)
+ ✓ packages/shared/src/__tests__/economy.test.ts                (5 tests)
+ ✓ packages/shared/src/__tests__/cs16-pack.test.ts              (5 tests — 5 unlocked arenas & presets)
+ ✓ packages/shared/src/__tests__/match-mvp.test.ts              (4 tests)
+ ✓ packages/shared/src/__tests__/spatial.test.ts                (3 tests)
+ ✓ packages/shared/src/__tests__/docs-sync.test.ts              (3 tests)
 
- Test Files  24 passed (24)
-      Tests  198 passed (198)
+ Authoritative Server & Client Systems (17 suites)
+ ✓ packages/server/src/__tests__/gameroom.integration.test.ts   (10 tests)
+ ✓ packages/server/src/__tests__/registry.test.ts               (6 tests)
+ ✓ packages/server/src/__tests__/lobbies-p3.test.ts             (1 test — public /lobbies & PIN directory)
+ ✓ packages/server/src/__tests__/pvs.test.ts                    (1 test)
+ ✓ packages/client/src/__tests__/client-systems.test.ts         (24 tests)
+ ✓ packages/client/src/__tests__/viewmodel-rig.test.ts          (14 tests)
+ ✓ packages/client/src/__tests__/lobby-menu.test.ts             (8 tests)
+ ✓ packages/client/src/__tests__/kutuza-assets.test.ts          (6 tests)
+ ✓ packages/client/src/__tests__/cs2-buy-hud.test.ts            (5 tests)
+ ✓ packages/client/src/__tests__/three-patch-and-loader.test.ts (3 tests — KTX2, Meshopt & gzip loader)
+ ✓ packages/client/src/__tests__/inventory-actions.test.ts      (3 tests)
+ ✓ packages/client/src/__tests__/audio-and-smoke-p1.test.ts     (3 tests — 11-ray acoustics & smoke holes)
+ ✓ packages/client/src/__tests__/ui-settings-sw-p3.test.ts      (3 tests — server norm, diffing, HUD)
+ ✓ packages/client/src/__tests__/skin-baker-p4.test.ts          (2 tests — SkinBaker WebGL2/WGSL & seeds)
+ ✓ packages/client/src/__tests__/ragdoll-p2.test.ts             (2 tests)
+ ✓ packages/client/src/__tests__/pvs-doors-p2.test.ts           (2 tests)
+ ✓ packages/client/src/__tests__/operator-rig.test.ts           (2 tests)
+
+ Test Files  39 passed (39)
+      Tests  245 passed (245)
 ```
 
 ---
 
-## 7. In-Engine Gameplay & Visual Telemetry
+## 8. In-Engine Gameplay & Visual Telemetry
 
 The screenshots below are captured directly from live headless Chrome WebGL2 playtests at 1440×900 via `scripts/visual-audit.cjs`, demonstrating the Source 2 optical pipeline, 6 photographic PBR texture sets, procedural architecture, and unified viewmodel rig:
 
@@ -199,7 +239,7 @@ The screenshots below are captured directly from live headless Chrome WebGL2 pla
 
 ---
 
-## 8. Quick Start & Developer Guide
+## 9. Quick Start & Developer Guide
 
 ### Prerequisites
 - Node.js >= 18.0.0
@@ -235,7 +275,7 @@ Alternatively, on Windows, double-click **`PLAY_GARAM.bat`** in the project root
 
 ---
 
-## 9. License & Credits
+## 10. License & Credits
 
-Built with precision by **Eldar Jamiyev** & the GARAM Systems Team.  
+Built with precision by **Eldar Jamiyev** & the GARAM Systems Team.
 All gameplay systems, deterministic kinematics, and architectural specifications are maintained under the MIT License.

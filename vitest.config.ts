@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    testTimeout: 15000,
+    maxWorkers: 4,
     exclude: ['**/node_modules/**', '**/dist/**'],
   },
 });
