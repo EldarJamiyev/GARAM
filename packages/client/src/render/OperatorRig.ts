@@ -152,6 +152,7 @@ export class OperatorRig {
   private uiCtx: CanvasRenderingContext2D;
   private uiTexture: THREE.CanvasTexture;
   private lastBillboardKey = '';
+  private billboardEnabled = true;
   private ownedMaterials: THREE.Material[] = [];
   private ownedGeometries: THREE.BufferGeometry[] = [];
 
@@ -834,7 +835,18 @@ export class OperatorRig {
     this.updateBillboard(state.healthRatio, state.team, state.name, isBehind);
   }
 
+  public setBillboardEnabled(enabled: boolean): void {
+    this.billboardEnabled = enabled;
+    if (!enabled) {
+      this.uiBillboard.visible = false;
+    }
+  }
+
   private updateBillboard(hpRatio: number, team: 'Vanguard' | 'Syndicate', name: string, isBehind = false): void {
+    if (!this.billboardEnabled) {
+      this.uiBillboard.visible = false;
+      return;
+    }
     const localTeam = settingsStore.settings.faction;
     const isAlly = team === localTeam;
 

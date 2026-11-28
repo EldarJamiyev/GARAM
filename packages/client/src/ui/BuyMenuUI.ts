@@ -6,6 +6,14 @@ import { HUDManager } from './HUDManager.js';
 import { WEAPONS, ECONOMY, computeAutoBuySequence, computeRebuySequence } from '@garam/shared';
 import { settingsStore } from '../core/SettingsStore.js';
 import type { UtilityType } from '../utility/UtilityManager.js';
+import {
+  BUY_COLUMNS,
+  BuyColumnId,
+  BuyStateInput,
+  computeBuyTileStates,
+  getBuyCatalogForFaction,
+  getBuyItemSilhouetteSvg,
+} from './BuyMenuCatalog.js';
 
 export interface BuyMenuStateSnapshot {
   phase: string;
@@ -30,6 +38,26 @@ const UTILITY_PRICES: Record<UtilityType, {
   'molotov': { price: 400, label: 'Incendiary Molotov' },
 };
 
+const UTILITY_ORDER: readonly UtilityType[] = ['flashbang', 'smoke-grenade', 'he-grenade', 'molotov'];
+
+export function computeBuyTimeRemainingSec(phase: string, phaseTimer: number): number {
+  if (phase === 'FREEZE_TIME') {
+    return Math.max(0, Math.ceil(phaseTimer + ECONOMY.buyWindowSec));
+  }
+  if (phase === 'ROUND_LIVE') {
+    const elapsed = ECONOMY.roundLiveSec - phaseTimer;
+    return Math.max(0, Math.ceil(ECONOMY.buyWindowSec - elapsed));
+  }
+  return 0;
+}
+
+export function formatBuyTimeMMSS(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export class BuyMenuUI {
   private economy: EconomyManager;
   private inventory: InventoryManager;
@@ -37,6 +65,10 @@ export class BuyMenuUI {
   private hud: HUDManager;
   private callbacks: BuyMenuUICallbacks;
   public isOpen = false;
+  public selectedColumn: BuyColumnId | null = null;
+  private lastGridRenderKey = '';
+  private lastLoadoutKey = '';
+  private rejectionUntilMs = 0;
 
   constructor(
     economy: EconomyManager,
@@ -52,6 +84,20 @@ export class BuyMenuUI {
     this.callbacks = callbacks;
 
     this.bindEvents();
+    this.refreshLiveState('FREEZE_TIME', ECONOMY.freezeTimeSec);
+  }
+
+  public getPreviewWeaponId(): string | null {
+    return this.inventory.slots[1]?.weaponId ?? this.inventory.slots[2]?.weaponId ?? null;
+  }
+
+  public handleEscape(): boolean {
+    if (this.selectedColumn !== null) {
+      this.selectedColumn = null;
+      this.refreshCurrentState();
+      return true;
+    }
+    return false;
   }
 
   public toggle(
@@ -63,31 +109,226 @@ export class BuyMenuUI {
     const buyMenu = document.getElementById('buy-menu');
     if (!buyMenu) return;
 
-    this.isOpen = forceState !== undefined ? forceState : buyMenu.style.display !== 'block';
+    const currentlyVisible =
+      buyMenu.style.display !== '' && buyMenu.style.display !== 'none';
+    this.isOpen = forceState !== undefined ? forceState : !currentlyVisible;
 
     if (this.isOpen) {
+      this.selectedColumn = null;
+      this.rejectionUntilMs = 0;
       const live = this.callbacks.getBuyState?.();
       const activePhase = phase ?? live?.phase ?? 'ROUND_LIVE';
       const activeTimer = phaseTimer ?? live?.phaseTimer ?? 0;
       const activePos = playerPos ?? live?.playerPos;
 
-      const check = activePos
-        ? this.economy.canBuy(activePhase, activeTimer, activePos)
-        : { canBuy: true };
-
-      const statusEl = document.getElementById('buy-zone-status');
-      if (statusEl) {
-        statusEl.innerText = check.canBuy ? 'BUY ZONE ACTIVE' : (check.reason || 'CANNOT BUY');
-        statusEl.style.color = check.canBuy ? '#00ff88' : '#ff4444';
-      }
-
-      buyMenu.style.display = 'block';
+      buyMenu.style.display = 'flex';
       document.body.dataset.state = 'buy_menu';
+      this.refreshLiveState(activePhase, activeTimer, activePos);
       this.callbacks.onTogglePointerLock(false);
     } else {
+      this.selectedColumn = null;
       buyMenu.style.display = 'none';
       this.callbacks.onTogglePointerLock(true);
     }
+  }
+
+  public refreshCurrentState(): void {
+    const live = this.callbacks.getBuyState?.();
+    this.refreshLiveState(
+      live?.phase ?? 'ROUND_LIVE',
+      live?.phaseTimer ?? 0,
+      live?.playerPos
+    );
+  }
+
+  public refreshLiveState(
+    phase: string,
+    phaseTimer: number,
+    playerPos?: THREE.Vector3
+  ): void {
+    const faction = settingsStore.settings.faction;
+    const buyMenu = document.getElementById('buy-menu');
+    if (buyMenu) {
+      buyMenu.dataset.faction = faction === 'Syndicate' ? 'syndicate' : 'vanguard';
+    }
+
+    const check = playerPos
+      ? this.economy.canBuy(phase, phaseTimer, playerPos)
+      : { canBuy: phase === 'FREEZE_TIME' || phase === 'ROUND_LIVE', reason: undefined };
+
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const statusEl = document.getElementById('buy-zone-status');
+    if (statusEl && nowMs >= this.rejectionUntilMs) {
+      if (this.selectedColumn) {
+        const colDef = BUY_COLUMNS.find((c) => c.id === this.selectedColumn);
+        statusEl.textContent = `${colDef?.title.toUpperCase() ?? 'CATEGORY'} — PRESS [1–6] TO BUY · [ESC] BACK`;
+        statusEl.dataset.status = 'column';
+      } else {
+        statusEl.textContent = check.canBuy ? 'BUY ZONE ACTIVE' : (check.reason || 'CANNOT BUY');
+        statusEl.dataset.status = check.canBuy ? 'active' : 'blocked';
+      }
+    }
+
+    const cashText = `$${this.economy.cash}`;
+    const headerCashEl = document.getElementById('buy-cash-display');
+    if (headerCashEl) headerCashEl.textContent = cashText;
+    const bottomCashEl = document.getElementById('buy-bottom-cash');
+    if (bottomCashEl) bottomCashEl.textContent = cashText;
+
+    const timerEl = document.getElementById('buy-timer-display');
+    if (timerEl) {
+      const remainingSec = computeBuyTimeRemainingSec(phase, phaseTimer);
+      timerEl.textContent = formatBuyTimeMMSS(remainingSec);
+      timerEl.dataset.expired = remainingSec <= 0 ? 'true' : 'false';
+    }
+
+    const buyState = this.buildBuyStateInput(faction, check.canBuy);
+    this.renderGrid(buyState);
+    this.renderBottomLoadout();
+  }
+
+  private buildBuyStateInput(
+    faction: 'Vanguard' | 'Syndicate',
+    canBuyInZone: boolean
+  ): BuyStateInput {
+    const primarySlot = this.inventory.slots[1];
+    const secondarySlot = this.inventory.slots[2];
+    const primaryDef = primarySlot ? WEAPONS[primarySlot.weaponId] : null;
+    const secondaryDef = secondarySlot ? WEAPONS[secondarySlot.weaponId] : null;
+
+    return {
+      faction,
+      cash: this.economy.cash,
+      armor: this.economy.armor,
+      hasHelmet: this.economy.hasHelmet,
+      hasDefuseKit: this.economy.hasDefuseKit,
+      hasNightVision: this.economy.hasNightVision,
+      ownedUtilities: { ...this.economy.ownedUtilities },
+      practiceInfiniteUtility: this.economy.practiceInfiniteUtility,
+      equippedPrimaryId: primarySlot?.weaponId ?? null,
+      equippedSecondaryId: secondarySlot?.weaponId ?? null,
+      primaryAmmoFull: Boolean(
+        primarySlot && primaryDef && primaryDef.magCapacity > 0 && primarySlot.reserveAmmo >= primaryDef.reserveAmmo
+      ),
+      secondaryAmmoFull: Boolean(
+        secondarySlot && secondaryDef && secondaryDef.magCapacity > 0 && secondarySlot.reserveAmmo >= secondaryDef.reserveAmmo
+      ),
+      canBuyInZone,
+    };
+  }
+
+  private renderGrid(state: BuyStateInput): void {
+    const gridEl = document.getElementById('cs2-buy-grid');
+    if (!gridEl) return;
+
+    const utilSig = UTILITY_ORDER.map((u) => state.ownedUtilities[u] ?? 0).join(',');
+    const renderKey = [
+      state.faction,
+      this.selectedColumn ?? '',
+      state.cash,
+      state.canBuyInZone ? 1 : 0,
+      state.armor,
+      state.hasHelmet ? 1 : 0,
+      state.hasDefuseKit ? 1 : 0,
+      state.hasNightVision ? 1 : 0,
+      state.practiceInfiniteUtility ? 1 : 0,
+      state.equippedPrimaryId ?? '',
+      state.equippedSecondaryId ?? '',
+      state.primaryAmmoFull ? 1 : 0,
+      state.secondaryAmmoFull ? 1 : 0,
+      utilSig,
+    ].join('|');
+
+    if (renderKey === this.lastGridRenderKey) return;
+    this.lastGridRenderKey = renderKey;
+
+    const catalog = getBuyCatalogForFaction(state.faction);
+    const tileStates = computeBuyTileStates(catalog, state);
+
+    const colHtml = BUY_COLUMNS.map((col) => {
+      const isColSelected = this.selectedColumn === col.id;
+      const colTiles = tileStates.filter((t) => t.item.column === col.id);
+      const tilesHtml = colTiles
+        .map(({ item, isOwnedOrEquipped, canAfford, isDisabled }) => {
+          const classes = ['buy-card'];
+          if (isOwnedOrEquipped) classes.push('is-owned');
+          if (!canAfford && !isOwnedOrEquipped) classes.push('is-unaffordable');
+          if (!state.canBuyInZone) classes.push('is-locked');
+
+          const activeDot = isOwnedOrEquipped
+            ? '<span class="buy-tile-active-dot" aria-label="Equipped"></span>'
+            : '';
+
+          return (
+            `<button type="button" class="${classes.join(' ')}" data-buy="${item.id}" data-col="${col.id}" data-slot="${item.slotKey}" aria-disabled="${isDisabled ? 'true' : 'false'}">` +
+              `<div class="buy-tile-top">` +
+                `<span class="buy-tile-num">${item.slotKey}</span>` +
+                `<span class="buy-tile-name">${item.name}</span>` +
+              `</div>` +
+              `<div class="buy-tile-art">${getBuyItemSilhouetteSvg(item.id)}</div>` +
+              `<div class="buy-tile-bottom">` +
+                `<span class="buy-tile-dot-slot">${activeDot}</span>` +
+                `<span class="buy-tile-price">$${item.price}</span>` +
+              `</div>` +
+            `</button>`
+          );
+        })
+        .join('');
+
+      return (
+        `<div class="cs2-buy-col${isColSelected ? ' is-selected' : ''}" data-col-id="${col.id}" data-col-key="${col.key}">` +
+          `<div class="cs2-col-head">` +
+            `<span class="cs2-col-num">${col.key}</span>` +
+            `<span class="cs2-col-title">${col.title}</span>` +
+          `</div>` +
+          `<div class="cs2-col-items">${tilesHtml}</div>` +
+        `</div>`
+      );
+    }).join('');
+
+    gridEl.innerHTML = colHtml;
+  }
+
+  private renderBottomLoadout(): void {
+    const stripEl = document.getElementById('buy-loadout-strip');
+    if (!stripEl) return;
+
+    const primaryId = this.inventory.slots[1]?.weaponId ?? null;
+    const secondaryId = this.inventory.slots[2]?.weaponId ?? null;
+    const knifeId = this.inventory.slots[3]?.weaponId ?? 'garam-karambit';
+    const utilCounts = UTILITY_ORDER.map((u) => this.economy.ownedUtilities[u] ?? 0);
+    const key = [
+      primaryId ?? '',
+      secondaryId ?? '',
+      knifeId,
+      this.economy.armor,
+      this.economy.hasHelmet ? 1 : 0,
+      this.economy.hasDefuseKit ? 1 : 0,
+      ...utilCounts,
+    ].join('|');
+
+    if (key === this.lastLoadoutKey) return;
+    this.lastLoadoutKey = key;
+
+    const armorBadge =
+      this.economy.armor > 0
+        ? `<div class="buy-loadout-gear" title="Armor">${getBuyItemSilhouetteSvg(this.economy.hasHelmet ? 'kevlar-helmet' : 'kevlar')}</div>`
+        : '';
+    const kitBadge = this.economy.hasDefuseKit
+      ? `<div class="buy-loadout-gear" title="Defuse Kit">${getBuyItemSilhouetteSvg('defuse-kit')}</div>`
+      : '';
+    const utilPips = UTILITY_ORDER.map((u) => {
+      const owned = (this.economy.ownedUtilities[u] ?? 0) > 0;
+      return `<span class="buy-loadout-pip${owned ? ' owned' : ''}" title="${u}"></span>`;
+    }).join('');
+
+    stripEl.innerHTML =
+      `<div class="buy-loadout-icons">` +
+        (primaryId ? `<div class="buy-loadout-weapon primary">${getBuyItemSilhouetteSvg(primaryId)}</div>` : '') +
+        (secondaryId ? `<div class="buy-loadout-weapon secondary">${getBuyItemSilhouetteSvg(secondaryId)}</div>` : '') +
+        `<div class="buy-loadout-weapon melee">${getBuyItemSilhouetteSvg(knifeId)}</div>` +
+      `</div>` +
+      `<div class="buy-loadout-meta">${armorBadge}${kitBadge}<div class="buy-loadout-pips">${utilPips}</div></div>`;
   }
 
   public handleBuyByKey(
@@ -96,20 +337,30 @@ export class BuyMenuUI {
     phaseTimer?: number,
     playerPos?: THREE.Vector3
   ): void {
-    const keyMap: Record<number, string> = {
-      1: 'usp-s',
-      2: 'glock-18',
-      3: 'desert-eagle',
-      4: 'mp9',
-      5: 'garam-47',
-      6: 'vanguard-m4',
-      7: 'm4a4',
-      8: 'sovereign-awp',
-      9: 'kevlar-helmet',
-    };
-    const item = keyMap[key];
-    if (item) {
-      this.executePurchase(item, phase, phaseTimer, playerPos);
+    const faction = settingsStore.settings.faction;
+
+    // CS2 two-step buying: 1-5 picks column, then 1-6 buys item inside that column
+    if (this.selectedColumn === null) {
+      const col = BUY_COLUMNS.find((c) => c.key === key);
+      if (!col) return;
+      this.selectedColumn = col.id;
+      this.refreshLiveState(
+        phase ?? this.callbacks.getBuyState?.()?.phase ?? 'ROUND_LIVE',
+        phaseTimer ?? this.callbacks.getBuyState?.()?.phaseTimer ?? 0,
+        playerPos ?? this.callbacks.getBuyState?.()?.playerPos
+      );
+      return;
+    }
+
+    const catalog = getBuyCatalogForFaction(faction);
+    const match = catalog.find(
+      (item) => item.column === this.selectedColumn && item.slotKey === key
+    );
+    this.selectedColumn = null;
+    if (match) {
+      this.executePurchase(match.id, phase, phaseTimer, playerPos);
+    } else {
+      this.refreshCurrentState();
     }
   }
 
@@ -179,6 +430,10 @@ export class BuyMenuUI {
     // Forward authoritative buy request when connected to a multiplayer room
     this.callbacks.onOnlineBuy?.(item);
 
+    const finalizeSuccess = () => {
+      this.refreshLiveState(activePhase, activeTimer, activePos);
+    };
+
     if (item === 'kevlar') {
       if (this.economy.armor >= 100) {
         this.triggerRejectionCue('ARMOR ALREADY FULL');
@@ -189,6 +444,7 @@ export class BuyMenuUI {
         this.captureRebuy();
         this.hud.addRadioMessage('Purchased Kevlar Vest ($650)');
         this.audio.playReload();
+        finalizeSuccess();
       } else {
         this.triggerRejectionCue('INSUFFICIENT FUNDS');
       }
@@ -206,6 +462,7 @@ export class BuyMenuUI {
         this.captureRebuy();
         this.hud.addRadioMessage('Purchased Kevlar + Tactical Helmet ($1,000)');
         this.audio.playReload();
+        finalizeSuccess();
       } else {
         this.triggerRejectionCue('INSUFFICIENT FUNDS');
       }
@@ -223,6 +480,7 @@ export class BuyMenuUI {
         this.captureRebuy();
         this.hud.addRadioMessage(`Purchased Fast Defusal Kit ($${kitPrice})`);
         this.audio.playReload();
+        finalizeSuccess();
       } else {
         this.triggerRejectionCue('INSUFFICIENT FUNDS');
       }
@@ -240,6 +498,7 @@ export class BuyMenuUI {
         this.captureRebuy();
         this.hud.addRadioMessage(`Purchased NightVision Goggles ($${nvgPrice}) — Press [N]`);
         this.audio.playNvgToggle(true);
+        finalizeSuccess();
       } else {
         this.triggerRejectionCue('INSUFFICIENT FUNDS');
       }
@@ -270,6 +529,7 @@ export class BuyMenuUI {
           `Bought ${item === 'primammo' ? 'Primary' : 'Secondary'} Ammo Clip ($${clipCost})`
         );
         this.audio.playReload();
+        finalizeSuccess();
       } else {
         this.triggerRejectionCue('INSUFFICIENT FUNDS');
       }
@@ -293,6 +553,7 @@ export class BuyMenuUI {
         this.captureRebuy();
         this.hud.addRadioMessage(`Purchased ${utilInfo.label} ($${utilInfo.price})`);
         this.audio.playReload();
+        finalizeSuccess();
       } else {
         this.triggerRejectionCue('INSUFFICIENT FUNDS');
       }
@@ -304,6 +565,10 @@ export class BuyMenuUI {
       const def = WEAPONS[item];
       if (def.id === 'tactical-shield' && settingsStore.settings.faction !== 'Vanguard') {
         this.triggerRejectionCue('VANGUARD ONLY');
+        return;
+      }
+      if (this.inventory.slots[def.slot]?.weaponId === def.id) {
+        this.triggerRejectionCue('ALREADY EQUIPPED');
         return;
       }
       if (this.economy.spendCash(def.price)) {
@@ -318,6 +583,7 @@ export class BuyMenuUI {
         this.captureRebuy();
         this.hud.addRadioMessage(`Requisitioned ${def.name} ($${def.price})`);
         this.audio.playReload();
+        finalizeSuccess();
       } else {
         this.triggerRejectionCue('INSUFFICIENT FUNDS');
       }
@@ -326,16 +592,13 @@ export class BuyMenuUI {
 
   private triggerRejectionCue(reason: string): void {
     this.audio.playBuyRejection();
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.rejectionUntilMs = nowMs + 1400;
+
     const statusEl = document.getElementById('buy-zone-status');
     if (statusEl) {
-      statusEl.innerText = `REJECTED: ${reason.toUpperCase()}`;
-      statusEl.style.color = '#ff3344';
-      statusEl.style.transform = 'scale(1.05)';
-      setTimeout(() => {
-        if (statusEl) {
-          statusEl.style.transform = 'scale(1.0)';
-        }
-      }, 200);
+      statusEl.textContent = `REJECTED: ${reason.toUpperCase()}`;
+      statusEl.dataset.status = 'rejected';
     }
     const cashEl = document.getElementById('hud-cash');
     if (cashEl) {
@@ -357,6 +620,7 @@ export class BuyMenuUI {
       practiceBtn.addEventListener('click', () => {
         this.economy.devPracticeMoney();
         this.hud.addRadioMessage('Practice Mode: $16,000 Cash + Infinite Utility Granted');
+        this.refreshCurrentState();
       });
     }
 
@@ -392,16 +656,18 @@ export class BuyMenuUI {
       });
     }
 
-    const buyCards = document.querySelectorAll('.buy-card');
-    buyCards.forEach((card) => {
-      card.addEventListener('click', () => {
-        const item = card.getAttribute('data-buy');
+    const gridEl = document.getElementById('cs2-buy-grid');
+    if (gridEl) {
+      gridEl.addEventListener('click', (e) => {
+        const target = e.target as { closest?: (sel: string) => Element | null } | null;
+        const card = target?.closest?.('.buy-card');
+        const item = card?.getAttribute('data-buy');
         if (item) {
+          this.selectedColumn = null;
           const live = this.callbacks.getBuyState?.();
           this.executePurchase(item, live?.phase, live?.phaseTimer, live?.playerPos);
         }
       });
-    });
+    }
   }
 }
-

@@ -1502,7 +1502,195 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
       }
     });
   });
+
+  describe('CS2 5-Column Buy Menu Catalog, State & Operator Preview', () => {
+    it('builds complete 5-column catalogs for Vanguard and Syndicate with valid SVG silhouettes and owned/affordable tile states', async () => {
+      const {
+        BUY_COLUMNS,
+        getBuyCatalogForFaction,
+        computeBuyTileStates,
+        getBuyItemSilhouetteSvg,
+      } = await import('../ui/BuyMenuCatalog.js');
+      const { resolvePreviewWeaponId } = await import('../ui/BuyOperatorPreview.js');
+
+      expect(BUY_COLUMNS.map((c) => c.title)).toEqual([
+        'Equipment',
+        'Pistols',
+        'Mid-Tier',
+        'Rifles',
+        'Grenades',
+      ]);
+
+      for (const faction of ['Vanguard', 'Syndicate'] as const) {
+        const catalog = getBuyCatalogForFaction(faction);
+        const colSet = new Set(catalog.map((i) => i.column));
+        expect(colSet.size).toBe(5);
+        for (const item of catalog) {
+          const svg = getBuyItemSilhouetteSvg(item.id);
+          expect(svg).toContain('<svg');
+          expect(item.slotKey).toBeGreaterThanOrEqual(1);
+          expect(item.slotKey).toBeLessThanOrEqual(6);
+        }
+      }
+
+      const vanguardStates = computeBuyTileStates(getBuyCatalogForFaction('Vanguard'), {
+        faction: 'Vanguard',
+        cash: 1200,
+        armor: 100,
+        hasHelmet: false,
+        hasDefuseKit: true,
+        hasNightVision: false,
+        ownedUtilities: { 'smoke-grenade': 1 },
+        equippedPrimaryId: null,
+        equippedSecondaryId: 'usp-s',
+        canBuyInZone: true,
+      });
+
+      const usps = vanguardStates.find((t) => t.item.id === 'usp-s')!;
+      const awp = vanguardStates.find((t) => t.item.id === 'sovereign-awp')!;
+      const kevlarHelmet = vanguardStates.find((t) => t.item.id === 'kevlar-helmet')!;
+      const flashbang = vanguardStates.find((t) => t.item.id === 'flashbang')!;
+
+      expect(usps.isOwnedOrEquipped).toBe(true);
+      expect(usps.isDisabled).toBe(true);
+      expect(awp.canAfford).toBe(false);
+      expect(awp.isDisabled).toBe(true);
+      expect(kevlarHelmet.isOwnedOrEquipped).toBe(false);
+      expect(kevlarHelmet.canAfford).toBe(true);
+      expect(flashbang.isOwnedOrEquipped).toBe(false);
+      expect(flashbang.isDisabled).toBe(false);
+
+      expect(resolvePreviewWeaponId('Vanguard', 'garam-47')).toBe('garam-47');
+      expect(resolvePreviewWeaponId('Vanguard', null)).toBe('usp-s');
+      expect(resolvePreviewWeaponId('Syndicate', 'smoke-grenade')).toBe('glock-18');
+    });
+
+    it('renders 5-column DOM grid, computes MM:SS buy time, toggles cleanly, and supports two-step keyboard buying', async () => {
+      const { EconomyManager } = await import('../match/EconomyManager.js');
+      const { InventoryManager } = await import('../combat/InventoryManager.js');
+      const { BuyMenuUI, computeBuyTimeRemainingSec, formatBuyTimeMMSS } = await import('../ui/BuyMenuUI.js');
+      const { settingsStore } = await import('../core/SettingsStore.js');
+
+      expect(formatBuyTimeMMSS(computeBuyTimeRemainingSec('FREEZE_TIME', 8))).toBe('00:28');
+      expect(formatBuyTimeMMSS(computeBuyTimeRemainingSec('ROUND_LIVE', 105))).toBe('00:10');
+      expect(formatBuyTimeMMSS(computeBuyTimeRemainingSec('ROUND_LIVE', 80))).toBe('00:00');
+
+      const origDoc = globalThis.document;
+      const origWin = globalThis.window;
+      const origFaction = settingsStore.settings.faction;
+
+      const makeMockEl = (id: string) => ({
+        id,
+        textContent: '',
+        innerHTML: '',
+        dataset: {} as Record<string, string>,
+        style: {} as Record<string, string>,
+        addEventListener: () => {},
+      });
+
+      const els = new Map([
+        ['buy-menu', makeMockEl('buy-menu')],
+        ['buy-cash-display', makeMockEl('buy-cash-display')],
+        ['buy-bottom-cash', makeMockEl('buy-bottom-cash')],
+        ['buy-timer-display', makeMockEl('buy-timer-display')],
+        ['buy-zone-status', makeMockEl('buy-zone-status')],
+        ['cs2-buy-grid', makeMockEl('cs2-buy-grid')],
+        ['buy-loadout-strip', makeMockEl('buy-loadout-strip')],
+      ]);
+
+      (globalThis as unknown as { document: unknown }).document = {
+        getElementById: (id: string) => els.get(id) ?? null,
+        querySelectorAll: () => [],
+        body: makeMockEl('body'),
+      };
+      (globalThis as unknown as { window: unknown }).window = {
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+      };
+
+      try {
+        settingsStore.settings.faction = 'Vanguard';
+        const economy = new EconomyManager();
+        economy.cash = 16000;
+        const inventory = new InventoryManager();
+        inventory.slots[1] = null;
+        inventory.slots[2] = { weaponId: 'usp-s', currentAmmo: 12, reserveAmmo: 24 };
+        const mockAudio = {
+          playReload: () => {},
+          playBuyRejection: () => {},
+          playNvgToggle: () => {},
+        };
+        const mockHud = { addRadioMessage: () => {} };
+        let lockState: boolean | null = null;
+        let equippedSlot: number | null = null;
+
+        const buyUI = new BuyMenuUI(
+          economy,
+          inventory,
+          mockAudio as never,
+          mockHud as never,
+          {
+            onTogglePointerLock: (lock) => {
+              lockState = lock;
+            },
+            onWeaponEquipped: (slot) => {
+              equippedSlot = slot;
+            },
+          }
+        );
+
+        buyUI.toggle(true, 'FREEZE_TIME', 8);
+        expect(buyUI.isOpen).toBe(true);
+        expect(lockState).toBe(false);
+        expect(buyUI.getPreviewWeaponId()).toBe('usp-s');
+        expect(els.get('buy-menu')!.style.display).toBe('flex');
+        expect(els.get('buy-menu')!.dataset.faction).toBe('vanguard');
+        expect(els.get('buy-cash-display')!.textContent).toBe('$16000');
+        expect(els.get('buy-bottom-cash')!.textContent).toBe('$16000');
+        expect(els.get('buy-timer-display')!.textContent).toBe('00:28');
+        expect(els.get('cs2-buy-grid')!.innerHTML).toContain('Equipment');
+        expect(els.get('cs2-buy-grid')!.innerHTML).toContain('Pistols');
+        expect(els.get('cs2-buy-grid')!.innerHTML).toContain('Mid-Tier');
+        expect(els.get('cs2-buy-grid')!.innerHTML).toContain('Rifles');
+        expect(els.get('cs2-buy-grid')!.innerHTML).toContain('Grenades');
+        expect(els.get('cs2-buy-grid')!.innerHTML).toContain('data-buy="garam-47"');
+
+        // Two-step buy: press 4 (Rifles), verify Escape cancels selection without closing menu
+        buyUI.handleBuyByKey(4, 'FREEZE_TIME', 8);
+        expect(buyUI.selectedColumn).toBe('rifles');
+        expect(buyUI.handleEscape()).toBe(true);
+        expect(buyUI.selectedColumn).toBeNull();
+        expect(buyUI.isOpen).toBe(true);
+
+        // Two-step buy: press 4 (Rifles) -> press 4 (Garam-47 for Vanguard, $2700)
+        buyUI.handleBuyByKey(4, 'FREEZE_TIME', 8);
+        buyUI.handleBuyByKey(4, 'FREEZE_TIME', 8);
+        expect(buyUI.selectedColumn).toBeNull();
+        const purchasedPrimary = inventory.slots[1] as { weaponId: string } | null;
+        expect(purchasedPrimary?.weaponId).toBe('garam-47');
+        expect(equippedSlot).toBe(1);
+        expect(economy.cash).toBe(13300);
+        expect(els.get('buy-cash-display')!.textContent).toBe('$13300');
+        expect(buyUI.getPreviewWeaponId()).toBe('garam-47');
+
+        // Re-buying already-equipped Garam-47 does not double-spend cash
+        buyUI.executePurchase('garam-47', 'FREEZE_TIME', 8);
+        expect(economy.cash).toBe(13300);
+
+        // Toggle closed
+        buyUI.toggle(false);
+        expect(buyUI.isOpen).toBe(false);
+        expect(lockState).toBe(true);
+        expect(els.get('buy-menu')!.style.display).toBe('none');
+      } finally {
+        settingsStore.settings.faction = origFaction;
+        (globalThis as unknown as { document: unknown }).document = origDoc;
+        (globalThis as unknown as { window: unknown }).window = origWin;
+      }
+    });
+  });
 });
+
 
 
 

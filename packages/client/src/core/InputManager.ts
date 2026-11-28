@@ -19,6 +19,7 @@ export interface InputCallbacks {
   onSlotSelect: (slot: 1 | 2 | 3 | 4 | 5) => void;
   onToggleBuyMenu: () => void;
   onBuyItem?: (itemKey: number) => void;
+  onBuyMenuEscape?: () => boolean;
   onInteractDown: () => void; // E key for plant / defuse
   onInteractUp: () => void;
   onPracticeToggle: () => void; // P key for $16K dev test
@@ -243,15 +244,15 @@ export class InputManager {
         return;
       }
 
-      // If Buy Menu is open (both state AND visible DOM), Digit 1-8 buy items directly
+      // If Buy Menu is open (both state AND visible DOM), Digit/Numpad 1-9 drive category/item buy
       const buyMenuEl = document.getElementById('buy-menu');
       const isBuyMenuOpen =
         this.uiState === 'BUY_MENU' ||
-        (buyMenuEl !== null && getComputedStyle(buyMenuEl).display === 'block');
+        (buyMenuEl !== null && getComputedStyle(buyMenuEl).display !== 'none');
       if (isBuyMenuOpen) {
-        if (e.code.startsWith('Digit') && !e.repeat) {
-          const num = parseInt(e.code.replace('Digit', ''), 10);
-          if (num >= 1 && num <= 8 && this.callbacks.onBuyItem) {
+        if ((e.code.startsWith('Digit') || e.code.startsWith('Numpad')) && !e.repeat) {
+          const num = parseInt(e.code.replace('Digit', '').replace('Numpad', ''), 10);
+          if (!Number.isNaN(num) && num >= 1 && num <= 9 && this.callbacks.onBuyItem) {
             this.callbacks.onBuyItem(num);
             return;
           }
@@ -284,6 +285,9 @@ export class InputManager {
           return;
         }
         if (isBuyMenuOpen) {
+          if (this.callbacks.onBuyMenuEscape?.()) {
+            return;
+          }
           this.callbacks.onToggleBuyMenu();
           return;
         }

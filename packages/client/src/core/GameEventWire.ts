@@ -183,6 +183,7 @@ export function presentMatchEndMvp(
     if (buyMenu) buyMenu.style.display = 'none';
     ctx.buyMenuUI.isOpen = false;
   }
+  ctx.sceneManager?.buyPreview.setActive(false);
   const sb = document.getElementById('scoreboard-modal');
   if (sb) sb.style.display = 'none';
 
@@ -1015,6 +1016,9 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
         ctx.roundManager?.phaseTimer ?? 0,
         _playerFeetScratch
       );
+      if (ctx.sceneManager) {
+        ctx.sceneManager.buyPreview.setActive(ctx.buyMenuUI?.isOpen ?? false);
+      }
     },
     onBuyItem: (key: number) => {
       _playerFeetScratch.set(ctx.player.state.x, ctx.player.state.y, ctx.player.state.z);
@@ -1025,8 +1029,10 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
         _playerFeetScratch
       );
     },
+    onBuyMenuEscape: () => ctx.buyMenuUI?.handleEscape() ?? false,
     onPracticeToggle: () => {
       ctx.economy.devPracticeMoney();
+      ctx.buyMenuUI?.refreshCurrentState();
       ctx.hud.addRadioMessage('Practice Mode: $16,000 Cash + Infinite Utility Granted');
     },
     onInspectWeapon: () => ctx.weaponController?.inspectWeapon(),
@@ -1267,6 +1273,7 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
     onFactionChanged: (faction: PlayerFaction) => {
       ctx.viewmodel.setFaction(faction);
       ctx.hud.setFactionTheme(faction);
+      ctx.buyMenuUI?.refreshCurrentState();
       syncTeamChatTheme(faction);
       ctx.hud.clearTeamChat();
       const desc = getMapDescriptor(settingsStore.settings.mapId);
@@ -1499,6 +1506,20 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   }
   ctx.hud.updateAliveCounts(ctAlive, tAlive);
   ctx.hud.updateCallout(currentZone);
+
+  if (ctx.buyMenuUI?.isOpen) {
+    ctx.buyMenuUI.refreshLiveState(rm.phase, rm.phaseTimer, playerFeet);
+    if (ctx.sceneManager) {
+      ctx.sceneManager.buyPreview.setActive(true);
+      ctx.sceneManager.buyPreview.update(
+        frameDelta,
+        settingsStore.settings.faction,
+        ctx.buyMenuUI.getPreviewWeaponId()
+      );
+    }
+  } else if (ctx.sceneManager?.buyPreview.active) {
+    ctx.sceneManager.buyPreview.setActive(false);
+  }
 }
 
 

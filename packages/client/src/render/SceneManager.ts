@@ -5,8 +5,11 @@ import { AssetManager } from './AssetManager.js';
 import { PostProcessPipeline } from './PostProcessPipeline.js';
 import { ViewmodelLighting } from './ViewmodelLighting.js';
 import { computeViewmodelFov, VIEWMODEL_NEAR_PLANE } from '../viewmodel/ViewmodelRig.js';
+import { BuyOperatorPreview } from '../ui/BuyOperatorPreview.js';
 
 import { QualityTier, FpsLimit } from '../core/SettingsStore.js';
+
+const _renderSizeScratch = new THREE.Vector2();
 
 const SOFTWARE_RENDERER_RE = /swiftshader|microsoft basic render|basic render|llvmpipe|softpipe|software/i;
 
@@ -45,6 +48,7 @@ export class SceneManager {
   public envMap: THREE.Texture;
   public postProcess: PostProcessPipeline;
   public viewmodelLighting: ViewmodelLighting;
+  public readonly buyPreview: BuyOperatorPreview;
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
   private vmEnvRenderTarget: THREE.WebGLRenderTarget | null = null;
   private renderer: THREE.WebGLRenderer;
@@ -183,6 +187,9 @@ export class SceneManager {
     this.playerFeetShadow.castShadow = false;
     this.playerFeetShadow.receiveShadow = false;
     this.worldScene.add(this.playerFeetShadow);
+
+    // 10. CS2 Buy Menu Full-Body Operator Showcase & World Scrim Pass
+    this.buyPreview = new BuyOperatorPreview(this.vmEnvRenderTarget.texture);
   }
 
   private generateProceduralPMREM(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
@@ -706,6 +713,10 @@ export class SceneManager {
       this.viewmodelCamera,
       renderViewmodel
     );
+    if (this.buyPreview.active) {
+      this.renderer.getSize(_renderSizeScratch);
+      this.buyPreview.render(this.renderer, _renderSizeScratch.x, _renderSizeScratch.y);
+    }
   }
 
   public setFpsLimit(limit: FpsLimit): void {
@@ -850,6 +861,7 @@ export class SceneManager {
     (this.horizonMesh.material as THREE.Material).dispose();
     this.playerFeetShadow.geometry.dispose();
     (this.playerFeetShadow.material as THREE.Material).dispose();
+    this.buyPreview.dispose();
     this.postProcess.dispose();
   }
 }
