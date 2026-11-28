@@ -136,6 +136,36 @@ export class AssetManager {
   }
 
   /**
+   * Tries an ordered list of candidate URLs/paths (e.g., GitHub raw -> jsDelivr CDN -> local fallback)
+   * and returns the first model that loads cleanly.
+   */
+  public async loadModelWithFallback(
+    paths: readonly string[],
+    options: ModelNormalizationOptions = {}
+  ): Promise<THREE.Object3D | null> {
+    for (let i = 0; i < paths.length; i++) {
+      const candidate = paths[i];
+      if (!candidate || this.failedPaths.has(candidate)) continue;
+      const model = await this.loadModel(candidate, options);
+      if (model) return model;
+    }
+    return null;
+  }
+
+  public async loadModelWithAnimationsFallback(
+    paths: readonly string[],
+    options: ModelNormalizationOptions = {}
+  ): Promise<{ model: THREE.Object3D; animations: THREE.AnimationClip[] } | null> {
+    for (let i = 0; i < paths.length; i++) {
+      const candidate = paths[i];
+      if (!candidate || this.failedPaths.has(candidate)) continue;
+      const res = await this.loadModelWithAnimations(candidate, options);
+      if (res) return res;
+    }
+    return null;
+  }
+
+  /**
    * Loads a .glb / .gltf model along with its embedded THREE.AnimationClip array.
    */
   public async loadModelWithAnimations(
@@ -337,12 +367,36 @@ export class AssetManager {
     finalBox.getSize(finalSize);
     finalBox.getCenter(finalCenter);
 
-    // Detect primary longitudinal barrel axis (longest bounding dimension)
-    // Sign points toward whichever bounding extreme is farther from the grip/origin (muzzle end > stock end)
+    // Detect primary longitudinal barrel axis and muzzle tip.
+    // Prefer an explicit `muzzle` socket bone (present on all Kutuza CS2 firearms) so multi-barrel
+    // or wide-bounding weapons (e.g., Dual Berettas) always orient cleanly along their true barrel axis.
+    let explicitMuzzleObj: THREE.Object3D | null = null;
+    inner.traverse((obj) => {
+      if (explicitMuzzleObj || !obj.name) return;
+      const lower = obj.name.toLowerCase();
+      if (lower === 'muzzle' || lower === 'muzzle_flash' || lower === 'v_weapon_muzzle') {
+        explicitMuzzleObj = obj;
+      }
+    });
+
     const barrelAxisLocal = new THREE.Vector3(0, 0, -1);
     const muzzleTipLocal = new THREE.Vector3(finalCenter.x, finalBox.min.y + finalSize.y * 0.68, finalCenter.z);
 
-    if (finalSize.z >= finalSize.x && finalSize.z >= finalSize.y) {
+    if (explicitMuzzleObj) {
+      const muzzleWorld = new THREE.Vector3();
+      (explicitMuzzleObj as THREE.Object3D).getWorldPosition(muzzleWorld);
+      const muzzleLocal = wrapper.worldToLocal(muzzleWorld);
+      muzzleTipLocal.copy(muzzleLocal);
+
+      // Snap barrel axis to the dominant horizontal component of muzzle relative to origin
+      const absX = Math.abs(muzzleLocal.x);
+      const absZ = Math.abs(muzzleLocal.z);
+      if (absZ >= absX && absZ > 0.04) {
+        barrelAxisLocal.set(0, 0, muzzleLocal.z >= 0 ? 1 : -1);
+      } else if (absX > 0.04) {
+        barrelAxisLocal.set(muzzleLocal.x >= 0 ? 1 : -1, 0, 0);
+      }
+    } else if (finalSize.z >= finalSize.x && finalSize.z >= finalSize.y) {
       const forwardSign = Math.abs(finalBox.max.z) >= Math.abs(finalBox.min.z) ? 1 : -1;
       barrelAxisLocal.set(0, 0, forwardSign);
       muzzleTipLocal.set(

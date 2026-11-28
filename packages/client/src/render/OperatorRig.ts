@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { settingsStore } from '../core/SettingsStore.js';
 import { AssetManager } from './AssetManager.js';
+import {
+  kutuzaCatalog,
+  getKutuzaUrls,
+  KUTUZA_OPERATOR_ROTATION,
+} from './KutuzaAssetCatalog.js';
 import { OperatorArmIK, WORLD_WEAPON_CATALOG } from './OperatorArmIK.js';
 
 const _headWorld = new THREE.Vector3();
@@ -171,7 +176,12 @@ export class OperatorRig {
   private deathStartY = 0;
   private lodTickCounter = 0;
 
-  constructor(team: 'Vanguard' | 'Syndicate', name: string, skipAsyncLoad = false) {
+  constructor(
+    team: 'Vanguard' | 'Syndicate',
+    name: string,
+    skipAsyncLoad = false,
+    preferredKutuzaId?: string
+  ) {
     this.root = new THREE.Group();
     this.root.userData.isOperatorRig = true;
     this.proceduralGroup = new THREE.Group();
@@ -346,7 +356,7 @@ export class OperatorRig {
     this.updateBillboard(1.0, team, name);
 
     if (!skipAsyncLoad) {
-      void this.loadCharacterGLB(team);
+      void this.loadCharacterGLB(team, name, preferredKutuzaId);
     }
   }
 
@@ -421,9 +431,10 @@ export class OperatorRig {
       else if (n.startsWith('leg_lower_r')) legLowerR = bindBone(node);
     });
 
-    const sortByLocalY = (a: THREE.Object3D, b: THREE.Object3D) => a.position.y - b.position.y;
-    armLowerTwistL.sort(sortByLocalY);
-    armLowerTwistR.sort(sortByLocalY);
+    const sortByDistFromParent = (a: THREE.Object3D, b: THREE.Object3D) =>
+      a.position.lengthSq() - b.position.lengthSq();
+    armLowerTwistL.sort(sortByDistFromParent);
+    armLowerTwistR.sort(sortByDistFromParent);
 
     const spineAnchor = spine2?.bone ?? spine1?.bone ?? agentModel;
     agentModel.traverse((node) => {
@@ -498,23 +509,42 @@ export class OperatorRig {
     return armIK;
   }
 
-  private async loadCharacterGLB(team: 'Vanguard' | 'Syndicate'): Promise<void> {
+  private async loadCharacterGLB(
+    team: 'Vanguard' | 'Syndicate',
+    operatorName: string,
+    preferredKutuzaId?: string
+  ): Promise<void> {
     const assetManager = AssetManager.getInstance();
-    const modelPath =
+    const fallbackModelPath =
       team === 'Vanguard' ? '/models/operator_vanguard.glb' : '/models/operator_syndicate.glb';
     const initialWeaponId = team === 'Vanguard' ? 'vanguard-m4' : 'garam-47';
 
-    const agentModel = await assetManager.loadModel(modelPath, {
-      targetHeight: 1.82,
-      centerAtFeet: true,
-      envMapIntensity: 1.35,
-      castShadow: true,
-      receiveShadow: true,
-    });
+    let agentModel: THREE.Object3D | null = null;
+    const kutuzaEntry = await kutuzaCatalog.getOperatorEntry(team, operatorName, preferredKutuzaId);
+    if (kutuzaEntry) {
+      agentModel = await assetManager.loadModelWithFallback(getKutuzaUrls(kutuzaEntry), {
+        targetHeight: 1.82,
+        centerAtFeet: true,
+        rotationEuler: KUTUZA_OPERATOR_ROTATION,
+        envMapIntensity: 1.35,
+        castShadow: true,
+        receiveShadow: true,
+      });
+    }
+
+    if (!agentModel) {
+      agentModel = await assetManager.loadModel(fallbackModelPath, {
+        targetHeight: 1.82,
+        centerAtFeet: true,
+        envMapIntensity: 1.35,
+        castShadow: true,
+        receiveShadow: true,
+      });
+    }
     if (this.isDisposed || !agentModel) return;
 
-    const armIK = this.bindAgentScene(agentModel, initialWeaponId);
-    await armIK.loadAndAttachWeapon(initialWeaponId);
+    const armIK = this.bindAgentScene(agentModel, this.currentWorldWeaponId || initialWeaponId);
+    await armIK.loadAndAttachWeapon(this.currentWorldWeaponId || initialWeaponId);
     if (this.isDisposed) return;
 
     this.applySkeletalPose(0, false, 0, 0, 0, 0);

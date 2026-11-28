@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { MapBlockCollider, intersectRayAABB } from '@garam/shared';
 import { ProceduralAudioCS16 } from './ProceduralAudioCS16.js';
+import {
+  WEAPON_AUDIO_CATALOG,
+  FOOTSTEP_AUDIO_POOLS,
+  TACTICAL_AUDIO_POOLS,
+  CORE_PREFETCH_AUDIO_PATHS,
+  getWeaponPreloadPaths,
+} from './CS2AudioCatalog.js';
 
 export type SurfaceMaterialType =
   | 'CONCRETE'
@@ -38,6 +45,10 @@ export class ProceduralAudio {
   private audioBufferCache: Map<string, AudioBuffer> = new Map();
   private rawSampleCache: Map<string, ArrayBuffer> = new Map();
   private decodingSamples: Set<string> = new Set();
+  private inflightFetches: Set<string> = new Set();
+  private failedSamples: Set<string> = new Set();
+  private poolCursor: Map<string, number> = new Map();
+  private preloadedWeapons: Set<string> = new Set();
   private sharedNoiseBuffer: AudioBuffer | null = null;
   private activeSpatialVoices: Array<{
     panner: PannerNode;
@@ -47,35 +58,54 @@ export class ProceduralAudio {
     endTime: number;
   }> = [];
   private activeReloadNodes: Array<{ osc: OscillatorNode; gain: GainNode }> = [];
+  private activeReloadBuffers: Array<{ src: AudioBufferSourceNode; gain: GainNode }> = [];
 
   constructor() {
-    // Pre-fetch ElevenLabs synthesized tactical audio bytes without creating an AudioContext before user gesture
-    this.prefetchRawAudio('/audio/ak47_shot.mp3');
-    this.prefetchRawAudio('/audio/m4_suppressed.mp3');
-    this.prefetchRawAudio('/audio/m4a4_shot.mp3');
-    this.prefetchRawAudio('/audio/mp9_shot.mp3');
-    this.prefetchRawAudio('/audio/deagle_shot.mp3');
-    this.prefetchRawAudio('/audio/usps_shot.mp3');
-    this.prefetchRawAudio('/audio/glock18_shot.mp3');
-    this.prefetchRawAudio('/audio/awp_shot.mp3');
-    this.prefetchRawAudio('/audio/headshot_dink.mp3');
-    this.prefetchRawAudio('/audio/c4_beep.mp3');
-    this.prefetchRawAudio('/audio/knife_draw.mp3');
-    this.prefetchRawAudio('/audio/low_ammo_click.mp3');
+    // Pre-fetch lightweight core tactical .wavs & starter weapon pools without creating an AudioContext before user gesture
+    for (const url of CORE_PREFETCH_AUDIO_PATHS) {
+      void this.prefetchRawAudio(url);
+    }
+    this.preloadWeaponAudio('garam-47');
+    this.preloadWeaponAudio('vanguard-m4');
+    this.preloadWeaponAudio('usp-s');
+    this.preloadWeaponAudio('glock-18');
+  }
+
+  public preloadWeaponAudio(weaponId: string): void {
+    if (this.preloadedWeapons.has(weaponId)) return;
+    this.preloadedWeapons.add(weaponId);
+    const urls = getWeaponPreloadPaths(weaponId);
+    for (let i = 0; i < urls.length; i++) {
+      void this.prefetchRawAudio(urls[i]);
+    }
   }
 
   private async prefetchRawAudio(url: string): Promise<void> {
-    if (this.rawSampleCache.has(url) || this.audioBufferCache.has(url)) return;
+    if (
+      this.rawSampleCache.has(url) ||
+      this.audioBufferCache.has(url) ||
+      this.inflightFetches.has(url) ||
+      this.failedSamples.has(url)
+    ) {
+      return;
+    }
+    if (typeof fetch !== 'function') return;
+    this.inflightFetches.add(url);
     try {
       const res = await fetch(url);
-      if (!res.ok) return;
+      if (!res.ok) {
+        this.failedSamples.add(url);
+        return;
+      }
       const arrayBuf = await res.arrayBuffer();
       this.rawSampleCache.set(url, arrayBuf);
       if (this.ctx) {
         void this.decodeCachedSample(url);
       }
     } catch {
-      // Graceful procedural synthesis fallback
+      this.failedSamples.add(url);
+    } finally {
+      this.inflightFetches.delete(url);
     }
   }
 
@@ -123,23 +153,105 @@ export class ProceduralAudio {
     return null;
   }
 
-  private playCachedBuffer(url: string, volume = 0.5, destination?: AudioNode): boolean {
+  private playCachedBuffer(
+    url: string,
+    volume = 0.5,
+    destination?: AudioNode,
+    delaySeconds = 0,
+    playbackRate = 1.0,
+    trackReload = false
+  ): boolean {
     const buf = this.audioBufferCache.get(url);
     if (!buf || !this.ctx || !this.masterGain) return false;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
+    if (playbackRate !== 1.0) {
+      src.playbackRate.setValueAtTime(playbackRate, this.ctx.currentTime + delaySeconds);
+    }
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(volume, this.ctx.currentTime);
+    gain.gain.setValueAtTime(volume, this.ctx.currentTime + delaySeconds);
     src.connect(gain);
     gain.connect(destination || this.masterGain);
+
+    const entry = trackReload ? { src, gain } : null;
+    if (entry) {
+      this.activeReloadBuffers.push(entry);
+    }
+
     src.onended = () => {
+      if (entry) {
+        const idx = this.activeReloadBuffers.indexOf(entry);
+        if (idx !== -1) this.activeReloadBuffers.splice(idx, 1);
+      }
       try {
         src.disconnect();
         gain.disconnect();
       } catch {}
     };
-    src.start();
+    src.start(this.ctx.currentTime + Math.max(0, delaySeconds));
     return true;
+  }
+
+  /**
+   * Plays a round-robin variant from a verified local .wav sample pool.
+   * Lazily prefetches & decodes unseen variants in the background while falling back to
+   * any already-decoded clip in the same pool (or returning false for seamless procedural DSP).
+   */
+  private playSamplePool(
+    pool: readonly string[] | undefined,
+    options: {
+      volume?: number;
+      destination?: AudioNode;
+      delaySeconds?: number;
+      pitchJitter?: number;
+      trackReload?: boolean;
+    } = {}
+  ): boolean {
+    if (!pool || pool.length === 0 || !this.ctx || !this.masterGain) return false;
+    const key = pool[0];
+    const cursor = this.poolCursor.get(key) ?? 0;
+    const idx = cursor % pool.length;
+    this.poolCursor.set(key, cursor + 1);
+
+    const primaryUrl = pool[idx];
+    const nextUrl = pool[(idx + 1) % pool.length];
+    const vol = options.volume ?? 0.65;
+    const jitter = options.pitchJitter ?? 0.02;
+    const rate = jitter > 0 ? 1 + (Math.random() * 2 - 1) * jitter : 1.0;
+
+    if (this.audioBufferCache.has(primaryUrl)) {
+      if (nextUrl && nextUrl !== primaryUrl) {
+        void this.prefetchRawAudio(nextUrl);
+      }
+      return this.playCachedBuffer(
+        primaryUrl,
+        vol,
+        options.destination,
+        options.delaySeconds ?? 0,
+        rate,
+        options.trackReload ?? false
+      );
+    }
+
+    // Trigger lazy download + decode for primary clip
+    void this.prefetchRawAudio(primaryUrl);
+
+    // If any sibling variant in the pool is already decoded, play it immediately
+    for (let i = 0; i < pool.length; i++) {
+      const candidate = pool[i];
+      if (this.audioBufferCache.has(candidate)) {
+        return this.playCachedBuffer(
+          candidate,
+          vol,
+          options.destination,
+          options.delaySeconds ?? 0,
+          rate,
+          options.trackReload ?? false
+        );
+      }
+    }
+
+    return false;
   }
 
   private initContext() {
@@ -374,20 +486,43 @@ export class ProceduralAudio {
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
 
-    // When M4A1-S or USP-S has its suppressor detached, synthesize crisp unsilenced report
+    const dist = worldPos && listenerPos ? worldPos.distanceTo(listenerPos) : 0;
+
+    // 1. Play authentic multi-variant CS2 local .wav weapon gunshot (close, distant, or unsilenced)
+    const wavSpec = WEAPON_AUDIO_CATALOG[weaponType];
+    if (wavSpec) {
+      const useDistant = dist > 28 && wavSpec.distantShots && wavSpec.distantShots.length > 0;
+      const useUnsilenced = !isSilenced && wavSpec.unsilencedShots && wavSpec.unsilencedShots.length > 0;
+      const pool = useDistant
+        ? wavSpec.distantShots!
+        : useUnsilenced
+          ? wavSpec.unsilencedShots!
+          : wavSpec.shots;
+      const vol = useDistant
+        ? (wavSpec.distantVolume ?? wavSpec.volume * 0.85)
+        : useUnsilenced
+          ? (wavSpec.unsilencedVolume ?? wavSpec.volume)
+          : wavSpec.volume;
+
+      if (this.playSamplePool(pool, { volume: vol, destination: destinationNode, pitchJitter: 0.025 })) {
+        return;
+      }
+    }
+
+    // 2. When M4A1-S or USP-S has its suppressor detached, synthesize crisp unsilenced report while decoding
     if (!isSilenced && (weaponType === 'vanguard-m4' || weaponType === 'usp-s') && this.sharedNoiseBuffer) {
       if (ProceduralAudioCS16.playWeaponSynth(this.ctx, destinationNode, this.sharedNoiseBuffer, weaponType, false)) {
         return;
       }
     }
 
-    // Use studio-synthesized ElevenLabs MP3 sample when loaded (routed through spatial/occlusion chain)
+    // 3. Fallback to bundled MP3 sample if already decoded
     const sample = WEAPON_SAMPLE_MAP[weaponType];
     if (sample && this.playCachedBuffer(sample.url, sample.volume, destinationNode)) {
       return;
     }
 
-    // Synthesize dedicated CS 1.6 firearms (MP5, FAMAS, Galil, Scout, P90, M3, XM1014, Dual Elites)
+    // 4. Fallback procedural synth while .wav decodes
     if (
       this.sharedNoiseBuffer &&
       ProceduralAudioCS16.playWeaponSynth(this.ctx, destinationNode, this.sharedNoiseBuffer, weaponType, isSilenced)
@@ -528,6 +663,17 @@ export class ProceduralAudio {
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
 
+    const footPool = FOOTSTEP_AUDIO_POOLS[surface] || FOOTSTEP_AUDIO_POOLS.CONCRETE;
+    if (
+      this.playSamplePool(footPool, {
+        volume: worldPos ? 0.56 : 0.36,
+        destination: destinationNode,
+        pitchJitter: 0.045,
+      })
+    ) {
+      return;
+    }
+
     if (this.sharedNoiseBuffer) {
       ProceduralAudioCS16.playSurfaceFootstep(this.ctx, destinationNode, this.sharedNoiseBuffer, surface);
       return;
@@ -585,24 +731,86 @@ export class ProceduralAudio {
   }
 
   public cancelReloadAudio(): void {
-    if (this.activeReloadNodes.length === 0) return;
-    for (const node of this.activeReloadNodes) {
-      try {
-        node.osc.stop();
-        node.osc.disconnect();
-        node.gain.disconnect();
-      } catch {}
+    if (this.activeReloadNodes.length > 0) {
+      for (const node of this.activeReloadNodes) {
+        try {
+          node.osc.stop();
+          node.osc.disconnect();
+          node.gain.disconnect();
+        } catch {}
+      }
+      this.activeReloadNodes = [];
     }
-    this.activeReloadNodes = [];
+    if (this.activeReloadBuffers.length > 0) {
+      for (const entry of this.activeReloadBuffers) {
+        try {
+          entry.src.stop();
+          entry.src.disconnect();
+          entry.gain.disconnect();
+        } catch {}
+      }
+      this.activeReloadBuffers = [];
+    }
   }
 
-  public playReload(isEmpty = false): void {
+  public playReload(isEmpty = false, weaponId?: string): void {
     this.cancelReloadAudio();
+    this.initContext();
+    const spec = weaponId ? WEAPON_AUDIO_CATALOG[weaponId] : undefined;
+    if (spec) {
+      const playedOut = this.playSamplePool(spec.clipOut, {
+        volume: 0.54,
+        delaySeconds: 0.0,
+        pitchJitter: 0.015,
+        trackReload: true,
+      });
+      const playedIn = this.playSamplePool(spec.clipIn, {
+        volume: 0.58,
+        delaySeconds: 0.48,
+        pitchJitter: 0.015,
+        trackReload: true,
+      });
+      if (isEmpty && spec.boltRack) {
+        const playedBolt = this.playSamplePool(spec.boltRack, {
+          volume: 0.56,
+          delaySeconds: 0.96,
+          pitchJitter: 0.015,
+          trackReload: true,
+        });
+        if (!playedBolt) this.playBoltRack(0.95);
+      }
+      if (!playedOut) this.playMagOut();
+      if (!playedIn) this.playMagIn(0.45);
+      return;
+    }
+
     this.playMagOut();
     this.playMagIn(0.45);
     if (isEmpty) {
       this.playBoltRack(0.95);
     }
+  }
+
+  public playWeaponDraw(weaponId: string): void {
+    this.preloadWeaponAudio(weaponId);
+    if (weaponId === 'garam-karambit') {
+      this.playKnifeDraw();
+      return;
+    }
+    this.initContext();
+    const spec = WEAPON_AUDIO_CATALOG[weaponId];
+    if (spec?.draw?.length) {
+      this.playSamplePool(spec.draw, { volume: 0.46, pitchJitter: 0.02 });
+    }
+  }
+
+  public playScopeZoom(isZoomIn: boolean, weaponId?: string): void {
+    this.initContext();
+    const spec = weaponId ? WEAPON_AUDIO_CATALOG[weaponId] : WEAPON_AUDIO_CATALOG['sovereign-awp'];
+    const pool = isZoomIn
+      ? (spec?.zoomIn ?? WEAPON_AUDIO_CATALOG['sovereign-awp'].zoomIn)
+      : (spec?.zoomOut ?? WEAPON_AUDIO_CATALOG['sovereign-awp'].zoomOut);
+    this.playSamplePool(pool, { volume: 0.48, pitchJitter: 0.01 });
   }
 
   private registerReloadNode(osc: OscillatorNode, gain: GainNode): void {
@@ -722,6 +930,10 @@ export class ProceduralAudio {
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
 
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.bodyHitKevlar, { volume: 0.62, destination: dest, pitchJitter: 0.04 })) {
+      return;
+    }
+
     // Low fleshy impact thump
     const osc = this.ctx.createOscillator();
     const oscGain = this.ctx.createGain();
@@ -754,9 +966,12 @@ export class ProceduralAudio {
     noise.stop(t + 0.07);
   }
 
-  public playDryFire(): void {
+  public playDryFire(weaponId?: string): void {
     this.initContext();
     if (!this.ctx) return;
+    const isPistol = weaponId ? !!WEAPON_AUDIO_CATALOG[weaponId]?.isPistol : false;
+    const pool = isPistol ? TACTICAL_AUDIO_POOLS.dryFirePistol : TACTICAL_AUDIO_POOLS.dryFireRifle;
+    if (this.playSamplePool(pool, { volume: 0.48, pitchJitter: 0.02 })) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -774,6 +989,7 @@ export class ProceduralAudio {
   public playHeadshotDink(): void {
     this.initContext();
     if (!this.ctx) return;
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.headshotArmor, { volume: 0.78, pitchJitter: 0.025 })) return;
     if (this.playCachedBuffer('/audio/headshot_dink.mp3', 0.82)) return;
     const t = this.ctx.currentTime;
 
@@ -833,9 +1049,13 @@ export class ProceduralAudio {
     }
   }
 
-  public playShellClink(delaySeconds = 0.42): void {
+  public playShellClink(delaySeconds = 0.42, isShotgun = false): void {
     this.initContext();
     if (!this.ctx || !this.masterGain) return;
+    const pool = isShotgun ? TACTICAL_AUDIO_POOLS.shotgunShellClink : TACTICAL_AUDIO_POOLS.shellClink;
+    if (this.playSamplePool(pool, { volume: 0.24, delaySeconds, pitchJitter: 0.06 })) {
+      return;
+    }
     const t = this.ctx.currentTime + delaySeconds;
     const baseFreq = 5200 + Math.random() * 1400;
     const osc = this.ctx.createOscillator();
@@ -863,6 +1083,18 @@ export class ProceduralAudio {
     const dest = worldPos
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
+
+    if (surface === 'METAL_SHEET' || surface === 'CONCRETE') {
+      if (
+        this.playSamplePool(TACTICAL_AUDIO_POOLS.ricochet, {
+          volume: surface === 'METAL_SHEET' ? 0.34 : 0.22,
+          destination: dest,
+          pitchJitter: 0.08,
+        })
+      ) {
+        return;
+      }
+    }
 
     if (surface === 'METAL_SHEET') {
       const osc = this.ctx.createOscillator();
@@ -897,9 +1129,11 @@ export class ProceduralAudio {
     }
   }
 
-  public playKnifeSlash(): void {
+  public playKnifeSlash(isHeavyStab = false): void {
     this.initContext();
     if (!this.ctx) return;
+    const pool = isHeavyStab ? TACTICAL_AUDIO_POOLS.knifeStab : TACTICAL_AUDIO_POOLS.knifeSlash;
+    if (this.playSamplePool(pool, { volume: 0.56, pitchJitter: 0.04 })) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -939,6 +1173,7 @@ export class ProceduralAudio {
     const dest = worldPos
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Beep, { volume: 0.58, destination: dest, pitchJitter: 0 })) return;
     if (this.playCachedBuffer('/audio/c4_beep.mp3', 0.58, dest)) return;
 
     const t = this.ctx.currentTime;
@@ -962,6 +1197,12 @@ export class ProceduralAudio {
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
 
+    const dist = worldPos && listenerPos ? worldPos.distanceTo(listenerPos) : 0;
+    const pool = dist > 28 ? TACTICAL_AUDIO_POOLS.heDistant : TACTICAL_AUDIO_POOLS.heDetonate;
+    if (this.playSamplePool(pool, { volume: 0.88, destination: dest, pitchJitter: 0.03 })) {
+      return;
+    }
+
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
@@ -975,9 +1216,54 @@ export class ProceduralAudio {
     osc.stop(t + 0.7);
   }
 
+  public playMolotovDetonate(worldPos?: THREE.Vector3, listenerPos?: THREE.Vector3, blocks: MapBlockCollider[] = []): void {
+    this.initContext();
+    if (!this.ctx) return;
+    const dest = worldPos
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      : this.masterGain!;
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovSmash, { volume: 0.62, destination: dest, pitchJitter: 0.04 });
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovDetonate, { volume: 0.78, destination: dest, pitchJitter: 0.03 })) {
+      return;
+    }
+    this.playGrenadeExplosion(worldPos, listenerPos, blocks);
+  }
+
+  public playGrenadeBounce(
+    type: 'smoke-grenade' | 'flashbang' | 'he-grenade' | 'molotov' = 'he-grenade',
+    worldPos?: THREE.Vector3,
+    listenerPos?: THREE.Vector3,
+    blocks: MapBlockCollider[] = []
+  ): void {
+    this.initContext();
+    if (!this.ctx) return;
+    const dest = worldPos
+      ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
+      : this.masterGain!;
+    const pool =
+      type === 'smoke-grenade'
+        ? TACTICAL_AUDIO_POOLS.smokeBounce
+        : type === 'flashbang'
+          ? TACTICAL_AUDIO_POOLS.flashBounce
+          : TACTICAL_AUDIO_POOLS.heBounce;
+    if (this.playSamplePool(pool, { volume: 0.45, destination: dest, pitchJitter: 0.06 })) {
+      return;
+    }
+    this.playFootstep('CONCRETE', worldPos, listenerPos, blocks);
+  }
+
+  public playGrenadeThrow(): void {
+    this.initContext();
+    if (!this.ctx) return;
+    this.playSamplePool(TACTICAL_AUDIO_POOLS.grenadeThrow, { volume: 0.52, pitchJitter: 0.04 });
+  }
+
   public playSmokeDeploy(): void {
     this.initContext();
     if (!this.ctx) return;
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.smokeDeploy, { volume: 0.64, pitchJitter: 0.02 })) {
+      return;
+    }
     const t = this.ctx.currentTime;
     const noise = this.ctx.createBufferSource();
     if (this.sharedNoiseBuffer) {
@@ -1006,6 +1292,9 @@ export class ProceduralAudio {
   public playFlashbangDetonate(): void {
     this.initContext();
     if (!this.ctx) return;
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.flashDetonate, { volume: 0.82, pitchJitter: 0.02 })) {
+      return;
+    }
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -1032,8 +1321,9 @@ export class ProceduralAudio {
   }
 
   public playKnifeDraw(): void {
-    if (this.playCachedBuffer('/audio/knife_draw.mp3', 0.6)) return;
     this.initContext();
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.knifeDeploy, { volume: 0.56, pitchJitter: 0.02 })) return;
+    if (this.playCachedBuffer('/audio/knife_draw.mp3', 0.6)) return;
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
 
@@ -1077,8 +1367,9 @@ export class ProceduralAudio {
   }
 
   public playLowAmmoClick(): void {
-    if (this.playCachedBuffer('/audio/low_ammo_click.mp3', 0.5)) return;
     this.initContext();
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.lowAmmo, { volume: 0.48, pitchJitter: 0.02 })) return;
+    if (this.playCachedBuffer('/audio/low_ammo_click.mp3', 0.5)) return;
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -1121,6 +1412,7 @@ export class ProceduralAudio {
   public playWeaponPickup(): void {
     this.initContext();
     if (!this.ctx) return;
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.weaponPickup, { volume: 0.44, pitchJitter: 0.03 })) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -1192,24 +1484,39 @@ export class ProceduralAudio {
   public playBulletWhiz(distMeters: number): void {
     this.initContext();
     if (!this.ctx || !this.sharedNoiseBuffer || !this.masterGain) return;
+    const vol = Math.max(0.16, Math.min(0.68, 1.0 - distMeters / 8.0));
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.bulletWhiz, { volume: vol, pitchJitter: 0.05 })) {
+      return;
+    }
     ProceduralAudioCS16.playBulletWhiz(this.ctx, this.masterGain, this.sharedNoiseBuffer, distMeters);
   }
 
   public playFlashTinnitus(durationSec: number): void {
     this.initContext();
     if (!this.ctx || !this.masterGain) return;
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.flashRing, { volume: Math.min(0.55, 0.25 + durationSec * 0.12), pitchJitter: 0 })) {
+      return;
+    }
     ProceduralAudioCS16.playFlashTinnitus(this.ctx, this.masterGain, durationSec);
   }
 
   public playSprayAerosol(): void {
     this.initContext();
     if (!this.ctx || !this.sharedNoiseBuffer || !this.masterGain) return;
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.spray, { volume: 0.58, pitchJitter: 0.03 })) {
+      return;
+    }
     ProceduralAudioCS16.playSprayAerosol(this.ctx, this.masterGain, this.sharedNoiseBuffer);
   }
 
-  public playSilencerToggle(attach: boolean): void {
+  public playSilencerToggle(attach: boolean, weaponId?: string): void {
     this.initContext();
     if (!this.ctx || !this.masterGain) return;
+    const spec = weaponId ? WEAPON_AUDIO_CATALOG[weaponId] : WEAPON_AUDIO_CATALOG['vanguard-m4'];
+    const pool = attach ? spec?.silencerOn : spec?.silencerOff;
+    if (this.playSamplePool(pool, { volume: 0.55, pitchJitter: 0.01 })) {
+      return;
+    }
     ProceduralAudioCS16.playSilencerToggle(this.ctx, this.masterGain, attach);
   }
 
@@ -1222,6 +1529,9 @@ export class ProceduralAudio {
   public playShieldRicochet(): void {
     this.initContext();
     if (!this.ctx || !this.masterGain) return;
+    if (this.playSamplePool(TACTICAL_AUDIO_POOLS.ricochet, { volume: 0.56, pitchJitter: 0.06 })) {
+      return;
+    }
     ProceduralAudioCS16.playShieldRicochet(this.ctx, this.masterGain);
   }
 

@@ -199,7 +199,7 @@ export class GaramGame {
       this.ctx.hud.setScopeOverlay(false);
       this.ctx.inputManager?.setSensitivity(settingsStore.settings.mouseSensitivity);
     }
-    if (active.id === 'garam-karambit') this.ctx.audio.playKnifeDraw();
+    this.ctx.audio.playWeaponDraw(active.id);
     this.ctx.viewmodel.setWeapon(active.id);
     this.ctx.viewmodel.setSilencerAttached(this.ctx.inventory.isSilencerAttached(active.id));
     if (active.id !== 'tactical-shield') this.ctx.viewmodel.setShieldRaised(false);

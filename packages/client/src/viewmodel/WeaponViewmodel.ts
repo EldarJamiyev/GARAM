@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { AssetManager } from '../render/AssetManager.js';
+import {
+  kutuzaCatalog,
+  getKutuzaUrls,
+  KUTUZA_WEAPON_1P_ROTATION,
+  KUTUZA_VIEWMODEL_TARGET_LENGTH,
+} from '../render/KutuzaAssetCatalog.js';
 import { buildProceduralCS2Weapon } from '../render/ProceduralWeaponBuilder.js';
 import { ArmIKSolver } from './ArmIKSolver.js';
 import {
@@ -857,6 +863,9 @@ export class WeaponViewmodel {
 
   // Track weapons whose high-fidelity CS2 GLB is mounted
   private glbLoadedWeapons: Set<string> = new Set();
+  // Weapons currently showing procedural fallback that can lazily upgrade to Kutuza CS2 GLBs on equip
+  private proceduralFallbackWeapons: Set<string> = new Set();
+  private kutuzaUpgradePending: Set<string> = new Set();
 
   // Spring physics states
   private targetPos = new THREE.Vector3(0.14, -0.13, -0.32);
@@ -1426,6 +1435,7 @@ export class WeaponViewmodel {
               wrapper.userData.muzzleTipLocal = new THREE.Vector3(-m.x, m.y, -m.z);
             }
             loadedModel = wrapper;
+            this.proceduralFallbackWeapons.add(weaponId);
           }
 
           if (!loadedModel) return;
@@ -1554,6 +1564,141 @@ export class WeaponViewmodel {
     }
     if (this.isLeftHanded) {
       this.setLeftHanded(true);
+    }
+    if (this.proceduralFallbackWeapons.has(this.currentWeaponId)) {
+      void this.tryUpgradeWeaponWithKutuzaGLB(this.currentWeaponId);
+    }
+  }
+
+  /**
+   * Lazily downloads and hot-swaps a Kutuza CS2 GLB for weapons that booted with a
+   * procedural placeholder (FAMAS, Galil, Scout, P90, MP5, M3/Nova, XM1014, Dual Elites,
+   * grenades, C4) so startup stays instantaneous while every equipped weapon upgrades to
+   * authentic CS2 PBR geometry.
+   */
+  private async tryUpgradeWeaponWithKutuzaGLB(weaponId: string): Promise<void> {
+    if (!this.proceduralFallbackWeapons.has(weaponId) || this.kutuzaUpgradePending.has(weaponId)) {
+      return;
+    }
+    this.kutuzaUpgradePending.add(weaponId);
+    try {
+      const entry = await kutuzaCatalog.getWeaponEntry(weaponId);
+      if (!entry) return;
+
+      const cfg = WEAPON_SOCKET_CONFIGS[weaponId];
+      if (!cfg) return;
+
+      const isGrenadeOrC4 =
+        weaponId === 'smoke-grenade' ||
+        weaponId === 'flashbang' ||
+        weaponId === 'he-grenade' ||
+        weaponId === 'molotov' ||
+        weaponId === 'pulse-core';
+
+      const loadedModel = await AssetManager.getInstance().loadModelWithFallback(
+        getKutuzaUrls(entry),
+        {
+          targetLength: KUTUZA_VIEWMODEL_TARGET_LENGTH[weaponId] ?? cfg.targetLength,
+          anchorBoneName: isGrenadeOrC4 ? undefined : cfg.anchorBoneName,
+          centerPivot: isGrenadeOrC4,
+          rotationEuler: KUTUZA_WEAPON_1P_ROTATION,
+          envMapIntensity: 1.85,
+          castShadow: false,
+          receiveShadow: false,
+        }
+      );
+      if (!loadedModel) return;
+
+      const barrelAxis =
+        loadedModel.userData.barrelAxisLocal instanceof THREE.Vector3
+          ? loadedModel.userData.barrelAxisLocal.clone().normalize()
+          : new THREE.Vector3(0, 0, -1);
+      const rearAxisWrapper = barrelAxis.clone().negate();
+
+      loadedModel.traverse((node) => {
+        const nameLower = node.name.toLowerCase();
+        if (nameLower.includes('slide')) {
+          node.userData.basePos = node.position.clone();
+          node.userData.recoilStepPerMeter = computeRecoilStepPerMeter(
+            loadedModel,
+            node,
+            rearAxisWrapper
+          );
+          this.slideMeshes.set(weaponId, node);
+        } else if (
+          nameLower.includes('bolt_action') ||
+          (nameLower.includes('bolt') && !nameLower.includes('rail'))
+        ) {
+          node.userData.basePos = node.position.clone();
+          node.userData.recoilStepPerMeter = computeRecoilStepPerMeter(
+            loadedModel,
+            node,
+            rearAxisWrapper
+          );
+          this.boltMeshes.set(weaponId, node);
+        } else if (nameLower.includes('clip') || nameLower.includes('mag')) {
+          node.userData.basePos = node.position.clone();
+          node.userData.baseY = node.position.y;
+          this.magMeshes.set(weaponId, node);
+        }
+      });
+
+      const muzzleHelper = new THREE.Object3D();
+      const detectedMuzzle = loadedModel.userData.muzzleTipLocal;
+      if (detectedMuzzle instanceof THREE.Vector3) {
+        muzzleHelper.position.copy(detectedMuzzle);
+      } else {
+        muzzleHelper.position.set(
+          cfg.muzzleLocalPos[0],
+          cfg.muzzleLocalPos[1],
+          cfg.muzzleLocalPos[2]
+        );
+      }
+      loadedModel.add(muzzleHelper);
+      this.muzzleHelpers.set(weaponId, muzzleHelper);
+
+      if (cfg.leftHandAnchorLocal) {
+        const gripAnchor = new THREE.Object3D();
+        gripAnchor.name = 'left_hand_grip_anchor';
+        gripAnchor.position.set(
+          cfg.leftHandAnchorLocal[0],
+          cfg.leftHandAnchorLocal[1],
+          cfg.leftHandAnchorLocal[2]
+        );
+        loadedModel.add(gripAnchor);
+        this.leftHandGripAnchors.set(weaponId, gripAnchor);
+      }
+
+      calibrateWeaponPBRMaterials(loadedModel, weaponId);
+
+      const socketHolder = this.glbWeaponRoots.get(weaponId);
+      if (socketHolder) {
+        while (socketHolder.children.length > 0) {
+          const child = socketHolder.children[0];
+          socketHolder.remove(child);
+        }
+        socketHolder.add(loadedModel);
+      } else {
+        const proceduralGroup = this.weaponMeshes.get(weaponId);
+        if (proceduralGroup) {
+          proceduralGroup.children.forEach((c) => {
+            c.visible = false;
+          });
+          proceduralGroup.add(loadedModel);
+        }
+      }
+
+      this.proceduralFallbackWeapons.delete(weaponId);
+      if (this.isLeftHanded) {
+        this.setLeftHanded(true);
+      }
+      if (weaponId === this.currentWeaponId) {
+        this.syncArmVisibility();
+      }
+    } catch {
+      // Keep procedural CS2 fallback intact
+    } finally {
+      this.kutuzaUpgradePending.delete(weaponId);
     }
   }
 
@@ -1757,6 +1902,9 @@ export class WeaponViewmodel {
     this.syncArmVisibility();
     const drawScale = this.isCS2ArmsRig ? 1.35 : 1.8;
     this.playWeaponAnimation(cfg.clips.draw ? 'draw' : 'idle', drawScale);
+    if (this.proceduralFallbackWeapons.has(weaponId)) {
+      void this.tryUpgradeWeaponWithKutuzaGLB(weaponId);
+    }
   }
 
   private syncMuzzleTipPosition(): void {

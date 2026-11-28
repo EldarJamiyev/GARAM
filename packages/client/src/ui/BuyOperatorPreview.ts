@@ -107,7 +107,9 @@ export class BuyOperatorPreview {
   private ensureRig(faction: BuyPreviewFaction): OperatorRig {
     let rig = this.rigs[faction];
     if (!rig) {
-      rig = new OperatorRig(faction, '', false);
+      const preferredKutuzaId =
+        faction === 'Vanguard' ? 'ct_sas_ctm_sas' : 't_phoenix_tm_phoenix';
+      rig = new OperatorRig(faction, '', false, preferredKutuzaId);
       rig.setBillboardEnabled(false);
       rig.root.position.set(1.1, 0, 0);
       rig.root.rotation.set(0, -0.58, 0);

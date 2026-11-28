@@ -968,7 +968,7 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
       const slotState = ctx.inventory.getActiveSlotState();
       ctx.viewmodel.isEmptyReload = slotState.currentAmmo === 0;
       if (ctx.inventory.startReload()) {
-        ctx.audio.playReload(ctx.viewmodel.isEmptyReload);
+        ctx.audio.playReload(ctx.viewmodel.isEmptyReload, ctx.inventory.getActiveWeapon().id);
         ctx.viewmodel.isReloading = true;
         if (ctx.networkClient?.isConnected) {
           ctx.networkClient.sendReload();

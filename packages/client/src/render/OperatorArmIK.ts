@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { solveTwoBoneIK, extractYTwistAngle } from '../viewmodel/ArmIKSolver.js';
 import { AssetManager } from './AssetManager.js';
+import {
+  kutuzaCatalog,
+  getKutuzaUrls,
+  KUTUZA_WEAPON_3P_ROTATION,
+  KUTUZA_WORLD_TARGET_LENGTH,
+} from './KutuzaAssetCatalog.js';
 import { buildProceduralCS2Weapon } from './ProceduralWeaponBuilder.js';
 
 export interface WorldWeaponSpec {
@@ -448,6 +454,24 @@ export class OperatorArmIK {
         castShadow: true,
         receiveShadow: true,
       });
+    }
+
+    if (!model) {
+      const kutuzaEntry = await kutuzaCatalog.getWeaponEntry(spec.id);
+      if (kutuzaEntry) {
+        model = await AssetManager.getInstance().loadModelWithFallback(
+          getKutuzaUrls(kutuzaEntry),
+          {
+            targetLength: KUTUZA_WORLD_TARGET_LENGTH[spec.id] ?? spec.targetLength,
+            anchorBoneName: spec.stance === 'melee' ? undefined : 'weapon_hand_r',
+            centerPivot: spec.stance === 'melee',
+            rotationEuler: KUTUZA_WEAPON_3P_ROTATION,
+            envMapIntensity: 1.5,
+            castShadow: true,
+            receiveShadow: true,
+          }
+        );
+      }
     }
 
     if (!model) {

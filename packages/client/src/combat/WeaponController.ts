@@ -170,7 +170,7 @@ export class WeaponController {
     const canFireCheck = this.inventory.canFire(now, true);
     if (!canFireCheck.canFire) {
       if (canFireCheck.reason === 'out_of_ammo') {
-        this.audio.playDryFire();
+        this.audio.playDryFire(weapon.id);
         this.viewmodel.isEmptyReload = true;
         this.inventory.startReload();
       }
@@ -218,7 +218,10 @@ export class WeaponController {
     _right.setFromMatrixColumn(camera.matrixWorld, 0);
     _up.setFromMatrixColumn(camera.matrixWorld, 1);
     this.effects.spawnShellCasing(camera.position, _forward, _right, weapon.id);
-    this.audio.playShellClink(0.38 + Math.random() * 0.12);
+    this.audio.playShellClink(
+      0.38 + Math.random() * 0.12,
+      weapon.id === 'leone-m3' || weapon.id === 'xm1014'
+    );
 
     const dynamicSpread = computeWeaponSpread(weapon, currentSpeed, isGrounded, isCrouching, wasScoped, this.consecutiveShots);
     const spreadX = (Math.random() - 0.5) * dynamicSpread;
@@ -504,7 +507,7 @@ export class WeaponController {
     if (weapon.secondaryAction === 'toggle_silencer') {
       const attached = this.inventory.toggleSilencer(weapon.id);
       this.viewmodel.setSilencerAttached(attached);
-      this.audio.playSilencerToggle(attached);
+      this.audio.playSilencerToggle(attached, weapon.id);
       this.callbacks.onSecondaryToggle?.(weapon.id, 'silencer');
       this.callbacks.onRadioNotice?.(
         attached ? `${weapon.name}: Suppressor Attached` : `${weapon.name}: Suppressor Detached`
@@ -548,6 +551,7 @@ export class WeaponController {
       }
 
       this.viewmodel.isScoped = this.zoomStage > 0;
+      this.audio.playScopeZoom(this.zoomStage > 0, weapon.id);
       this.callbacks.onScopeChanged(this.zoomStage, fov, sens);
     }
   }
@@ -568,7 +572,7 @@ export class WeaponController {
     if (now < this.nextMeleeTime) return;
 
     this.nextMeleeTime = now + (isHeavyStab ? 850 : 450);
-    this.audio.playKnifeSlash();
+    this.audio.playKnifeSlash(isHeavyStab);
 
     if (isHeavyStab) {
       this.viewmodel.triggerStab();

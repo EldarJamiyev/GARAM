@@ -11,6 +11,7 @@ import {
 import { ProceduralAudio } from '../audio/ProceduralAudio.js';
 import { BotEntity } from '../maps/DeCitadelMap.js';
 import { AssetManager } from '../render/AssetManager.js';
+import { kutuzaCatalog, getKutuzaUrls } from '../render/KutuzaAssetCatalog.js';
 
 export type UtilityType = 'smoke-grenade' | 'flashbang' | 'he-grenade' | 'molotov';
 export type ThrowMode = 'long' | 'medium' | 'short';
@@ -260,18 +261,21 @@ export class UtilityManager {
     grenadeGroup.add(fallbackMesh);
     grenadeGroup.position.copy(eyePos).addScaledVector(viewDir, 0.5);
     this.scene.add(grenadeGroup);
+    this.audio.playGrenadeThrow();
 
-    void AssetManager.getInstance()
-      .loadModel('/models/grenade.glb', {
-        targetLength: 0.14,
+    void (async () => {
+      const targetLen = type === 'molotov' ? 0.28 : 0.14;
+      const entry = await kutuzaCatalog.getWeaponEntry(type);
+      const urls = entry ? [...getKutuzaUrls(entry), '/models/grenade.glb'] : ['/models/grenade.glb'];
+      const glb = await AssetManager.getInstance().loadModelWithFallback(urls, {
+        targetLength: targetLen,
         centerPivot: true,
         envMapIntensity: 1.5,
-      })
-      .then((glb) => {
-        if (!glb || !grenadeGroup.parent) return;
-        fallbackMesh.visible = false;
-        grenadeGroup.add(glb);
       });
+      if (!glb || !grenadeGroup.parent) return;
+      fallbackMesh.visible = false;
+      grenadeGroup.add(glb);
+    })();
 
     const mesh = grenadeGroup;
 
@@ -336,7 +340,7 @@ export class UtilityManager {
 
       if (stepRes.bounced && g.bounces < 4) {
         g.bounces++;
-        this.audio.playFootstep();
+        this.audio.playGrenadeBounce(g.type, g.position, playerPos, blocks);
       }
 
       g.mesh.position.copy(g.position);
@@ -591,7 +595,7 @@ export class UtilityManager {
   }
 
   private detonateMolotov(pos: THREE.Vector3): void {
-    this.audio.playGrenadeExplosion();
+    this.audio.playMolotovDetonate(pos);
 
     const radius = 3.4;
     const fireGroup = new THREE.Group();
