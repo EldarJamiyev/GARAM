@@ -128,6 +128,7 @@ interface HumanSession {
   shellReloadTimer: number;
   rebuySnapshot: RebuySnapshot;
   lastSprayMs: number;
+  lastTeamChatMs: number;
 }
 
 interface ServerBot {
@@ -637,6 +638,7 @@ export class GameRoom {
           utilities: ['smoke-grenade', 'flashbang', 'he-grenade', 'molotov'],
         },
         lastSprayMs: 0,
+        lastTeamChatMs: 0,
       };
 
       this.sessions.set(sessionId, session);
@@ -768,6 +770,23 @@ export class GameRoom {
             team: session.team,
             text,
             callout: packet.callout,
+          });
+        }
+      });
+      return;
+    }
+
+    if (packet.type === 'team_chat') {
+      if (now - session.lastTeamChatMs < 300) return;
+      session.lastTeamChatMs = now;
+      this.sessions.forEach((target) => {
+        if (target.team === session.team) {
+          this.sendToSession(target.id, {
+            type: 'team_chat_broadcast',
+            senderId: session.id,
+            senderName: session.name,
+            team: session.team,
+            text: packet.text,
           });
         }
       });

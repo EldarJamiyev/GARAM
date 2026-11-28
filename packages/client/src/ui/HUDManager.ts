@@ -1,5 +1,7 @@
+import { MatchMvpSummary, formatKdRatio } from '@garam/shared';
 import { BotEntity } from '../maps/DeCitadelMap.js';
 import { settingsStore } from '../core/SettingsStore.js';
+import { TeamChatBuffer, TeamChatEntry, ChatTeam } from './TeamChatManager.js';
 
 export interface ScoreboardPlayer {
   id: string;
@@ -142,6 +144,10 @@ export class HUDManager {
   private roundTimerEl = document.getElementById('round-timer');
   private killfeedEl = document.getElementById('killfeed');
   private radioFeedEl = document.getElementById('cs2-radio-feed');
+  private teamChatLogEl = document.getElementById('team-chat-log');
+  private teamChatFormEl = document.getElementById('team-chat-form') as HTMLFormElement | null;
+  private teamChatInputEl = document.getElementById('team-chat-input') as HTMLInputElement | null;
+  private matchMvpModalEl = document.getElementById('match-mvp-modal');
   private sniperScopeEl = document.getElementById('sniper-scope');
   private nvgOverlayEl = document.getElementById('nvg-overlay');
   private calloutEl = document.getElementById('hud-callout');
@@ -150,6 +156,7 @@ export class HUDManager {
   private killFlareEl = document.getElementById('cs2-kill-flare');
   private factionEmblemEl = document.getElementById('cs2-faction-emblem');
   private tacticalToastEl = document.getElementById('cs2-tactical-toast');
+  private teamChatBuffer = new TeamChatBuffer();
   private slotEls: (HTMLElement | null)[] = [
     null,
     document.getElementById('slot-1'),
@@ -514,6 +521,68 @@ export class HUDManager {
     setTimeout(() => line.remove(), 3500);
   }
 
+  public addTeamChatMessage(entry: TeamChatEntry, localTeam?: ChatTeam): boolean {
+    const activeTeam = localTeam ?? settingsStore.settings.faction;
+    const accepted = this.teamChatBuffer.addMessage(entry, activeTeam);
+    if (!accepted) return false;
+
+    if (!this.teamChatLogEl) this.teamChatLogEl = document.getElementById('team-chat-log');
+    if (!this.teamChatLogEl) return true;
+
+    this.renderTeamChatLog();
+    return true;
+  }
+
+  public clearTeamChat(): void {
+    this.teamChatBuffer.clear();
+    if (!this.teamChatLogEl) this.teamChatLogEl = document.getElementById('team-chat-log');
+    if (this.teamChatLogEl) {
+      this.teamChatLogEl.innerHTML = '';
+    }
+  }
+
+  public setTeamChatInputOpen(open: boolean): HTMLInputElement | null {
+    if (!this.teamChatFormEl) {
+      this.teamChatFormEl = document.getElementById('team-chat-form') as HTMLFormElement | null;
+    }
+    if (!this.teamChatInputEl) {
+      this.teamChatInputEl = document.getElementById('team-chat-input') as HTMLInputElement | null;
+    }
+    if (this.teamChatFormEl) {
+      this.teamChatFormEl.style.display = open ? 'flex' : 'none';
+    }
+    if (this.teamChatInputEl) {
+      if (open) {
+        this.teamChatInputEl.value = '';
+        this.teamChatInputEl.focus();
+      } else {
+        this.teamChatInputEl.value = '';
+        this.teamChatInputEl.blur();
+      }
+    }
+    return this.teamChatInputEl;
+  }
+
+  private renderTeamChatLog(): void {
+    if (!this.teamChatLogEl) return;
+    const messages = this.teamChatBuffer.getVisibleMessages();
+    this.teamChatLogEl.innerHTML = '';
+    for (const msg of messages) {
+      const line = document.createElement('div');
+      const teamClass = msg.team === 'Vanguard' ? 'ct' : 't';
+      line.className = `team-chat-line ${teamClass}${msg.isLocal ? ' local' : ''}`;
+      const calloutHtml = msg.callout
+        ? `<span class="team-chat-loc">@ ${escapeHtml(msg.callout)}</span>`
+        : '';
+      line.innerHTML =
+        `<span class="team-chat-tag">[TEAM]</span>` +
+        `<span class="team-chat-sender ${teamClass}">${escapeHtml(msg.senderName)}</span>` +
+        calloutHtml +
+        `<span class="team-chat-text">: ${escapeHtml(msg.text)}</span>`;
+      this.teamChatLogEl.appendChild(line);
+    }
+  }
+
   public addKillEntry(data: KillFeedEntryData): void {
     if (!this.killfeedEl) this.killfeedEl = document.getElementById('killfeed');
     if (!this.killfeedEl) return;
@@ -863,6 +932,97 @@ export class HUDManager {
       ind.style.transition = 'opacity 0.57s ease-out';
       ind.style.opacity = '0';
     }, 80);
+  }
+
+  public showMatchMvp(summary: MatchMvpSummary): void {
+    if (!this.matchMvpModalEl) this.matchMvpModalEl = document.getElementById('match-mvp-modal');
+    const modal = this.matchMvpModalEl;
+    if (!modal) return;
+
+    const accent = summary.winner === 'Vanguard' ? '#68a8e8' : '#e8b85a';
+    const accentBar = document.getElementById('mvp-accent-bar');
+    if (accentBar) accentBar.style.background = accent;
+
+    const titleEl = document.getElementById('mvp-match-title');
+    if (titleEl) {
+      titleEl.textContent =
+        summary.winner === 'Vanguard' ? 'VANGUARD VICTORY' : 'SYNDICATE VICTORY';
+      titleEl.style.color = accent;
+    }
+
+    const ctEl = document.getElementById('mvp-score-ct');
+    const tEl = document.getElementById('mvp-score-t');
+    if (ctEl) ctEl.textContent = summary.ctScore.toString();
+    if (tEl) tEl.textContent = summary.tScore.toString();
+
+    const mvp = summary.mvp;
+    const nameEl = document.getElementById('mvp-player-name');
+    const factionEl = document.getElementById('mvp-player-faction');
+    const killsEl = document.getElementById('mvp-kills');
+    const deathsEl = document.getElementById('mvp-deaths');
+    const kdEl = document.getElementById('mvp-kd');
+    const spotlightEl = document.getElementById('mvp-spotlight');
+
+    if (mvp) {
+      const mvpColor = mvp.team === 'Vanguard' ? '#68a8e8' : '#e8b85a';
+      if (spotlightEl) spotlightEl.style.borderLeftColor = mvpColor;
+      if (nameEl) {
+        nameEl.textContent = mvp.isLocalPlayer ? `${mvp.name} (YOU)` : mvp.name;
+        nameEl.style.color = mvpColor;
+      }
+      if (factionEl) {
+        const tieNote = summary.isTiedTopKills ? ' · TIE-BREAK WIN' : '';
+        factionEl.textContent = `${mvp.team.toUpperCase()} · MOST ELIMINATIONS${tieNote}`;
+      }
+      if (killsEl) killsEl.textContent = mvp.kills.toString();
+      if (deathsEl) deathsEl.textContent = mvp.deaths.toString();
+      if (kdEl) kdEl.textContent = summary.kdRatio;
+    } else {
+      if (nameEl) nameEl.textContent = 'No MVP Recorded';
+      if (factionEl) factionEl.textContent = 'MATCH COMPLETE';
+      if (killsEl) killsEl.textContent = '0';
+      if (deathsEl) deathsEl.textContent = '0';
+      if (kdEl) kdEl.textContent = '0.00';
+    }
+
+    const standingsEl = document.getElementById('mvp-standings');
+    if (standingsEl) {
+      const renderTeamCol = (label: string, cls: 'ct' | 't', rows: typeof summary.standings.vanguard) => {
+        const rowsHtml = rows
+          .slice(0, 5)
+          .map((p) => {
+            const isMvp = mvp && p.id === mvp.id;
+            const youTag = p.isLocalPlayer ? ' <span class="mvp-you-tag">YOU</span>' : '';
+            const star = isMvp ? '<span class="mvp-row-star" title="Match MVP">&#x2605;</span> ' : '';
+            return (
+              `<div class="mvp-standing-row${isMvp ? ' is-mvp' : ''}">` +
+              `<span class="mvp-standing-name">${star}${escapeHtml(p.name)}${youTag}</span>` +
+              `<span class="mvp-standing-kd">${p.kills} / ${p.deaths} <small>(${formatKdRatio(p.kills, p.deaths)})</small></span>` +
+              `</div>`
+            );
+          })
+          .join('');
+        return (
+          `<div class="mvp-standing-col ${cls}">` +
+          `<div class="mvp-standing-head">${escapeHtml(label)}</div>` +
+          (rowsHtml || '<div class="mvp-standing-empty">No operators</div>') +
+          `</div>`
+        );
+      };
+
+      standingsEl.innerHTML =
+        renderTeamCol('GARAM VANGUARD', 'ct', summary.standings.vanguard) +
+        renderTeamCol('OBSIDIAN SYNDICATE', 't', summary.standings.syndicate);
+    }
+
+    modal.style.display = 'flex';
+  }
+
+  public hideMatchMvp(): void {
+    if (!this.matchMvpModalEl) this.matchMvpModalEl = document.getElementById('match-mvp-modal');
+    if (this.matchMvpModalEl) {
+      this.matchMvpModalEl.style.display = 'none';
+    }
   }
 }
 

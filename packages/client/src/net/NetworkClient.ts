@@ -11,9 +11,10 @@ import {
   BinaryCodec,
   BinaryInputData,
   MapId,
+  MatchParticipantScore,
 } from '@garam/shared';
 import { OperatorRig } from '../render/OperatorRig.js';
-import { HUDManager } from '../ui/HUDManager.js';
+import { HUDManager, ScoreboardPlayer } from '../ui/HUDManager.js';
 
 export interface UnackInput {
   seq: number;
@@ -74,6 +75,18 @@ export interface NetworkClientCallbacks {
     text: string;
     callout: string;
   }) => void;
+  onTeamChatBroadcast?: (payload: {
+    senderId: string;
+    senderName: string;
+    team: 'Vanguard' | 'Syndicate';
+    text: string;
+  }) => void;
+  onMatchComplete?: (
+    winner: 'Vanguard' | 'Syndicate',
+    ctScore: number,
+    tScore: number,
+    participants: MatchParticipantScore[]
+  ) => void;
   onBreakableBroken?: (blockId: string) => void;
   onSprayEvent?: (payload: {
     emblemId: string;
@@ -191,6 +204,7 @@ export class NetworkClient {
   private unackInputs: UnackInput[] = [];
   private remotePlayers = new Map<string, RemotePlayer>();
   private rosterBySlot = new Map<number, NetRosterEntry>();
+  private latestParticipantScores = new Map<string, MatchParticipantScore>();
   private localPlayerRef: KinematicPlayerController | null = null;
   private pingTimerHandle: number | null = null;
 
@@ -340,6 +354,7 @@ export class NetworkClient {
     this.localEntitySlot = -1;
     this.pendingInputBatch.length = 0;
     this.rosterBySlot.clear();
+    this.latestParticipantScores.clear();
     this.clearRemoteRigs();
   }
 
@@ -432,6 +447,13 @@ export class NetworkClient {
   public sendRadioCmd(commandId: string, callout = 'ARENA'): void {
     if (!this.isConnected) return;
     this.send({ type: 'radio_cmd', commandId, callout });
+  }
+
+  public sendTeamChat(text: string): void {
+    if (!this.isConnected) return;
+    const trimmed = text.trim().slice(0, 120);
+    if (!trimmed) return;
+    this.send({ type: 'team_chat', text: trimmed });
   }
 
   public sendSprayLogo(
@@ -588,10 +610,19 @@ export class NetworkClient {
     }
 
     if (packet.type === 'round_event') {
-      if (packet.winner) {
+      this.callbacks.onScoresUpdated?.(packet.ctScore, packet.tScore);
+      if (packet.phase === 'MATCH_OVER') {
+        const winner: 'Vanguard' | 'Syndicate' =
+          packet.winner === 'Syndicate' || packet.tScore > packet.ctScore ? 'Syndicate' : 'Vanguard';
+        this.callbacks.onMatchComplete?.(
+          winner,
+          packet.ctScore,
+          packet.tScore,
+          Array.from(this.latestParticipantScores.values())
+        );
+      } else if (packet.winner) {
         this.hud.showCenterBanner(`${packet.winner.toUpperCase()} WINS`, packet.reason || '', 4000);
       }
-      this.callbacks.onScoresUpdated?.(packet.ctScore, packet.tScore);
       return;
     }
 
@@ -601,6 +632,16 @@ export class NetworkClient {
         team: packet.team,
         text: packet.text,
         callout: packet.callout,
+      });
+      return;
+    }
+
+    if (packet.type === 'team_chat_broadcast') {
+      this.callbacks.onTeamChatBroadcast?.({
+        senderId: packet.senderId,
+        senderName: packet.senderName,
+        team: packet.team,
+        text: packet.text,
       });
       return;
     }
@@ -624,6 +665,8 @@ export class NetworkClient {
       this.hud.updateRoundTimer(packet.roundTime, packet.bomb.isPlanted);
 
       const presentIds = new Set<string>();
+      const scoreboardVg: ScoreboardPlayer[] = [];
+      const scoreboardSyn: ScoreboardPlayer[] = [];
 
       for (const p of packet.players) {
         const rosterEntry = p.entitySlot !== undefined ? this.rosterBySlot.get(p.entitySlot) : undefined;
@@ -635,6 +678,29 @@ export class NetworkClient {
         const isLocalPlayer =
           resolvedId === this.localPlayerId ||
           (p.entitySlot !== undefined && this.localEntitySlot >= 0 && p.entitySlot === this.localEntitySlot);
+
+        this.latestParticipantScores.set(resolvedId, {
+          id: resolvedId,
+          name: resolvedName,
+          team: resolvedTeam,
+          kills: p.kills,
+          deaths: p.deaths,
+          isLocalPlayer,
+        });
+        const sbRow: ScoreboardPlayer = {
+          id: resolvedId,
+          name: isLocalPlayer ? `★ ${resolvedName} (You)` : resolvedName,
+          team: resolvedTeam,
+          kills: p.kills,
+          deaths: p.deaths,
+          assists: 0,
+          adr: 90,
+          cash: 0,
+          isAlive: !p.isDead,
+          ping: p.ping,
+        };
+        if (resolvedTeam === 'Vanguard') scoreboardVg.push(sbRow);
+        else scoreboardSyn.push(sbRow);
 
         if (isLocalPlayer) {
           this.callbacks.onLocalStateSync?.({
@@ -707,6 +773,10 @@ export class NetworkClient {
         remote.targetYaw = p.yaw;
         remote.isDead = p.isDead;
         remote.health = p.health;
+      }
+
+      if (scoreboardVg.length > 0 || scoreboardSyn.length > 0) {
+        this.hud.renderDynamicScoreboard(scoreboardVg, scoreboardSyn);
       }
 
       // Pool PVS-occluded rigs by hiding instead of destroying GPU buffers on every peek

@@ -33,3 +33,4 @@ export * from './maps/FySnowData.js';
 export * from './maps/HostageConfig.js';
 export * from './ai/BotChatterLogic.js';
 export * from './economy/BuyPresets.js';
+export * from './simulation/MatchMvp.js';

@@ -1349,6 +1349,158 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
         6.0
       );
     });
+
+    it('enforces team-only chat isolation, 4-line cap, XSS escaping, and renders Match MVP summary modal', async () => {
+      const { HUDManager } = await import('../ui/HUDManager.js');
+      const { TeamChatBuffer, MAX_TEAM_CHAT_LINES } = await import('../ui/TeamChatManager.js');
+      const { computeMatchMvp } = await import('@garam/shared');
+
+      const buffer = new TeamChatBuffer();
+      expect(MAX_TEAM_CHAT_LINES).toBe(4);
+      // Reject opposing faction
+      expect(
+        buffer.addMessage({ senderName: 'Enemy', team: 'Syndicate', text: 'Rush B' }, 'Vanguard')
+      ).toBeNull();
+      expect(buffer.getVisibleMessages()).toHaveLength(0);
+
+      for (let i = 1; i <= 6; i++) {
+        buffer.addMessage({ senderName: `Mate${i}`, team: 'Vanguard', text: `Call ${i}` }, 'Vanguard');
+      }
+      expect(buffer.getVisibleMessages().map((m) => m.text)).toEqual([
+        'Call 3',
+        'Call 4',
+        'Call 5',
+        'Call 6',
+      ]);
+
+      type MockDomEl = {
+        id: string;
+        textContent: string;
+        innerHTML: string;
+        className: string;
+        value: string;
+        dataset: Record<string, string>;
+        style: Record<string, string> & { setProperty: (k: string, v: string) => void };
+        children: MockDomEl[];
+        appendChild: (child: MockDomEl) => MockDomEl;
+        focus: () => void;
+        blur: () => void;
+      };
+      const makeDomEl = (id: string): MockDomEl => {
+        let _innerHTML = '';
+        return {
+          id,
+          textContent: '',
+          get innerHTML() {
+            return _innerHTML;
+          },
+          set innerHTML(val: string) {
+            _innerHTML = val;
+            if (val === '') this.children = [];
+          },
+          className: '',
+          value: '',
+          dataset: {},
+          style: Object.assign({} as Record<string, string>, {
+            setProperty(k: string, v: string) {
+              (this as unknown as Record<string, string>)[k] = v;
+            },
+          }),
+          children: [],
+          appendChild(child: MockDomEl) {
+            this.children.push(child);
+            return child;
+          },
+          focus: () => {},
+          blur: () => {},
+        };
+      };
+
+      const els = new Map<string, MockDomEl>([
+        ['team-chat-log', makeDomEl('team-chat-log')],
+        ['team-chat-form', makeDomEl('team-chat-form')],
+        ['team-chat-input', makeDomEl('team-chat-input')],
+        ['match-mvp-modal', makeDomEl('match-mvp-modal')],
+        ['mvp-accent-bar', makeDomEl('mvp-accent-bar')],
+        ['mvp-match-title', makeDomEl('mvp-match-title')],
+        ['mvp-score-ct', makeDomEl('mvp-score-ct')],
+        ['mvp-score-t', makeDomEl('mvp-score-t')],
+        ['mvp-player-name', makeDomEl('mvp-player-name')],
+        ['mvp-player-faction', makeDomEl('mvp-player-faction')],
+        ['mvp-kills', makeDomEl('mvp-kills')],
+        ['mvp-deaths', makeDomEl('mvp-deaths')],
+        ['mvp-kd', makeDomEl('mvp-kd')],
+        ['mvp-spotlight', makeDomEl('mvp-spotlight')],
+        ['mvp-standings', makeDomEl('mvp-standings')],
+      ]);
+
+      const origDoc = globalThis.document;
+      (globalThis as unknown as { document: unknown }).document = {
+        getElementById: (id: string) => els.get(id) ?? null,
+        querySelectorAll: () => [],
+        createElement: () => makeDomEl('node'),
+        body: makeDomEl('body'),
+      };
+
+      try {
+        const hud = new HUDManager();
+
+        // Enemy chat never enters DOM
+        expect(
+          hud.addTeamChatMessage({ senderName: 'Hostile', team: 'Syndicate', text: 'Leak' }, 'Vanguard')
+        ).toBe(false);
+        expect(els.get('team-chat-log')!.children).toHaveLength(0);
+
+        // Push 5 ally messages -> capped at 4 DOM lines, HTML escaped
+        for (let i = 1; i <= 5; i++) {
+          expect(
+            hud.addTeamChatMessage(
+              {
+                senderName: `Ally${i}`,
+                team: 'Vanguard',
+                text: i === 5 ? '<script>xss()</script>' : `Smoke ${i}`,
+                callout: 'A LONG',
+              },
+              'Vanguard'
+            )
+          ).toBe(true);
+        }
+        const chatChildren = els.get('team-chat-log')!.children;
+        expect(chatChildren).toHaveLength(4);
+        expect(chatChildren[3].innerHTML).toContain('&lt;script&gt;xss()&lt;/script&gt;');
+        expect(chatChildren[3].innerHTML).not.toContain('<script>');
+
+        hud.clearTeamChat();
+        expect(els.get('team-chat-log')!.children).toHaveLength(0);
+
+        // Render Match MVP modal
+        const summary = computeMatchMvp({
+          winner: 'Vanguard',
+          ctScore: 13,
+          tScore: 9,
+          participants: [
+            { id: 'player', name: 'Eldar', team: 'Vanguard', kills: 24, deaths: 6, isLocalPlayer: true },
+            { id: 'bot-1', name: 'Viper', team: 'Syndicate', kills: 19, deaths: 13, isBot: true },
+          ],
+        });
+        hud.showMatchMvp(summary);
+
+        expect(els.get('match-mvp-modal')!.style.display).toBe('flex');
+        expect(els.get('mvp-match-title')!.textContent).toBe('VANGUARD VICTORY');
+        expect(els.get('mvp-score-ct')!.textContent).toBe('13');
+        expect(els.get('mvp-score-t')!.textContent).toBe('9');
+        expect(els.get('mvp-player-name')!.textContent).toBe('Eldar (YOU)');
+        expect(els.get('mvp-kills')!.textContent).toBe('24');
+        expect(els.get('mvp-deaths')!.textContent).toBe('6');
+        expect(els.get('mvp-kd')!.textContent).toBe('4.00');
+        expect(els.get('mvp-standings')!.innerHTML).toContain('is-mvp');
+
+        hud.hideMatchMvp();
+        expect(els.get('match-mvp-modal')!.style.display).toBe('none');
+      } finally {
+        (globalThis as unknown as { document: unknown }).document = origDoc;
+      }
+    });
   });
 });
 

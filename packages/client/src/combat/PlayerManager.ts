@@ -275,6 +275,7 @@ export class PlayerManager {
     this.kills++;
     this.economy.addCash(reward);
     victimBot.isDead = true;
+    victimBot.deaths++;
     const dropWeaponId =
       victimBot.weaponId && WEAPONS[victimBot.weaponId]
         ? victimBot.weaponId

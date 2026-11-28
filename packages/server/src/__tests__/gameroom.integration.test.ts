@@ -472,5 +472,40 @@ describe('Authoritative Server GameRoom Integration Suite', () => {
       expect(welcome.mapId).toBe('de_dust2');
     }
   });
+
+  it('relays team_chat packets strictly to same-faction teammates and never to opposing faction clients', () => {
+    room = new GameRoom();
+    const vg1 = new MockWebSocket();
+    const vg2 = new MockWebSocket();
+    const syn1 = new MockWebSocket();
+
+    room.handleConnection(vg1 as unknown as WebSocket);
+    room.handleConnection(vg2 as unknown as WebSocket);
+    room.handleConnection(syn1 as unknown as WebSocket);
+
+    vg1.simulateClientMessage({ type: 'join', callsign: 'Vanguard Alpha', faction: 'Vanguard' });
+    vg2.simulateClientMessage({ type: 'join', callsign: 'Vanguard Bravo', faction: 'Vanguard' });
+    syn1.simulateClientMessage({ type: 'join', callsign: 'Syndicate Ghost', faction: 'Syndicate' });
+
+    vg1.simulateClientMessage({
+      type: 'team_chat',
+      text: '  Stacking   A  Site\nnow  ',
+    });
+
+    const vg1Chats = vg1.sentMessages.filter((m) => m.type === 'team_chat_broadcast');
+    const vg2Chats = vg2.sentMessages.filter((m) => m.type === 'team_chat_broadcast');
+    const synChats = syn1.sentMessages.filter((m) => m.type === 'team_chat_broadcast');
+
+    expect(vg1Chats).toHaveLength(1);
+    expect(vg2Chats).toHaveLength(1);
+    expect(synChats).toHaveLength(0);
+
+    const msg = vg2Chats[0];
+    if (msg && msg.type === 'team_chat_broadcast') {
+      expect(msg.senderName).toBe('Vanguard Alpha');
+      expect(msg.team).toBe('Vanguard');
+      expect(msg.text).toBe('Stacking A Site now');
+    }
+  });
 });
 

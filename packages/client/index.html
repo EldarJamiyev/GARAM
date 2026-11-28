@@ -333,18 +333,108 @@
       100% { opacity: 0; transform: translateY(-6px); }
     }
 
-    /* CS2 Minimalist Bottom-Left Radio & System Feed (Max 3 Compact Lines, No Box) */
-    #cs2-radio-feed {
+    /* Bottom-Left Comms Stack: Team Chat Log (Max 4 Lines) Above Radio Feed (Max 3 Lines) */
+    #left-comms-stack {
       position: absolute;
       bottom: 74px;
       left: 22px;
-      max-width: min(360px, 46vw);
+      width: min(430px, 46vw);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 42;
+    }
+    #team-chat-log {
+      width: 100%;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       gap: 3px;
       pointer-events: none;
-      z-index: 42;
+    }
+    .team-chat-line {
+      max-width: 100%;
+      padding: 2px 8px 2px 7px;
+      background: linear-gradient(90deg, rgba(10, 14, 20, 0.58) 0%, rgba(10, 14, 20, 0.24) 76%, rgba(10, 14, 20, 0) 100%);
+      border-left: 2px solid rgba(104, 168, 232, 0.72);
+      border-radius: 2px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+      line-height: 1.32;
+      color: rgba(241, 245, 249, 0.94);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.72);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      animation: chatLineIn 0.16s ease-out;
+    }
+    .team-chat-line.t {
+      border-left-color: rgba(232, 184, 90, 0.75);
+    }
+    .team-chat-tag {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: rgba(148, 163, 184, 0.9);
+      margin-right: 5px;
+    }
+    .team-chat-sender.ct { color: #68a8e8; font-weight: 800; }
+    .team-chat-sender.t { color: #e8b85a; font-weight: 800; }
+    .team-chat-loc {
+      font-size: 10px;
+      font-weight: 700;
+      color: rgba(203, 213, 225, 0.72);
+      margin-left: 4px;
+    }
+    .team-chat-text { color: rgba(248, 250, 252, 0.94); }
+    @keyframes chatLineIn {
+      0% { opacity: 0; transform: translateY(4px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    #team-chat-form {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      padding: 4px 8px;
+      background: rgba(10, 14, 20, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-left: 2px solid #68a8e8;
+      border-radius: 3px;
+      pointer-events: auto;
+    }
+    #team-chat-prompt-tag {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.9px;
+      color: #68a8e8;
+      flex-shrink: 0;
+    }
+    #team-chat-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      user-select: text;
+    }
+    #team-chat-input::placeholder { color: rgba(148, 163, 184, 0.65); }
+
+    /* CS2 Minimalist Bottom-Left Radio & System Feed (Max 3 Compact Lines, No Box) */
+    #cs2-radio-feed {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+      pointer-events: none;
     }
     .radio-feed-line {
       font-size: 11px;
@@ -745,6 +835,223 @@
     }
     .score-table tr:hover { background: rgba(255, 255, 255, 0.05); }
 
+    /* End-of-Match MVP Summary Modal */
+    #match-mvp-modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 9, 14, 0.78);
+      z-index: 165;
+      pointer-events: auto;
+      padding: 16px;
+    }
+    .mvp-card {
+      position: relative;
+      width: min(680px, 94vw);
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: rgba(10, 14, 20, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+      padding: 24px 28px 22px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.88);
+      font-variant-numeric: tabular-nums;
+    }
+    .mvp-accent-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: #68a8e8;
+      border-radius: 6px 6px 0 0;
+    }
+    .mvp-header {
+      text-align: center;
+      padding-bottom: 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .mvp-kicker {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 2.6px;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+    .mvp-title {
+      margin-top: 4px;
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: #68a8e8;
+    }
+    .mvp-scoreline {
+      margin-top: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 5px 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+    }
+    .mvp-team-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+    }
+    .mvp-team-label.vanguard, .mvp-score-num.vanguard { color: #68a8e8; }
+    .mvp-team-label.syndicate, .mvp-score-num.syndicate { color: #e8b85a; }
+    .mvp-score-num {
+      font-size: 22px;
+      font-weight: 900;
+      line-height: 1;
+    }
+    .mvp-score-sep {
+      color: rgba(255, 255, 255, 0.28);
+      font-weight: 800;
+    }
+    .mvp-spotlight {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 18px;
+      padding: 16px 20px;
+      background: linear-gradient(90deg, rgba(250, 204, 21, 0.08) 0%, rgba(16, 22, 32, 0.92) 48%, rgba(16, 22, 32, 0.92) 100%);
+      border: 1px solid rgba(250, 204, 21, 0.28);
+      border-left: 3px solid #68a8e8;
+      border-radius: 4px;
+    }
+    .mvp-badge-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      color: #facc15;
+    }
+    .mvp-spotlight-label {
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 1.6px;
+      color: #fef08a;
+    }
+    .mvp-player-info { min-width: 0; }
+    .mvp-player-name {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mvp-player-meta {
+      margin-top: 3px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.6px;
+      color: #cbd5e1;
+    }
+    .mvp-stats-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .mvp-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 48px;
+    }
+    .mvp-stat-val {
+      font-size: 24px;
+      font-weight: 900;
+      line-height: 1;
+      color: #f8fafc;
+    }
+    .mvp-stat-key {
+      margin-top: 4px;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      color: #94a3b8;
+    }
+    .mvp-standings {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .mvp-standing-col {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 4px;
+      padding: 10px 12px;
+    }
+    .mvp-standing-head {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.6px;
+      padding-bottom: 6px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .mvp-standing-col.ct .mvp-standing-head { color: #68a8e8; }
+    .mvp-standing-col.t .mvp-standing-head { color: #e8b85a; }
+    .mvp-standing-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 6px;
+      border-radius: 2px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .mvp-standing-row.is-mvp {
+      background: rgba(250, 204, 21, 0.12);
+      color: #fff;
+      font-weight: 700;
+    }
+    .mvp-row-star { color: #facc15; }
+    .mvp-you-tag {
+      font-size: 9px;
+      font-weight: 800;
+      color: #00ff88;
+      margin-left: 4px;
+    }
+    .mvp-standing-kd {
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .mvp-standing-kd small {
+      color: #94a3b8;
+      font-weight: 600;
+    }
+    .mvp-standing-empty {
+      font-size: 11px;
+      color: #64748b;
+      padding: 4px 0;
+    }
+    .mvp-actions {
+      margin-top: 18px;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .mvp-spotlight {
+        grid-template-columns: 1fr;
+        text-align: center;
+        gap: 10px;
+      }
+      .mvp-stats-row { justify-content: center; }
+      .mvp-standings { grid-template-columns: 1fr; }
+    }
+
     /* Buy Menu (B Key) */
     #buy-menu {
       position: absolute;
@@ -1095,6 +1402,12 @@
         padding: 2px 6px;
         font-size: 8px;
       }
+      #left-comms-stack {
+        bottom: 56px;
+        left: 8px;
+        width: min(300px, 56vw);
+        gap: 4px;
+      }
     }
     @media (max-width: 540px) {
       .lobby-panel {
@@ -1168,8 +1481,23 @@
     <!-- Killfeed (Pure Kills Only) -->
     <div id="killfeed"></div>
 
-    <!-- CS2 Bottom-Left Radio & System Feed (Max 3 Compact Lines) -->
-    <div id="cs2-radio-feed"></div>
+    <!-- Bottom-Left Comms Stack: Team Chat Log (Max 4 Lines) Above Radio Feed (Max 3 Lines) -->
+    <div id="left-comms-stack">
+      <div id="team-chat-log" aria-live="polite" aria-label="Team chat log"></div>
+      <form id="team-chat-form" style="display: none;">
+        <span id="team-chat-prompt-tag">[TEAM]</span>
+        <input
+          type="text"
+          id="team-chat-input"
+          maxlength="120"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Message team... [Enter] send · [Esc] cancel"
+          aria-label="Team chat message"
+        />
+      </form>
+      <div id="cs2-radio-feed"></div>
+    </div>
 
     <!-- Crosshair -->
     <div id="crosshair">
@@ -1254,6 +1582,60 @@
         <!-- Injected dynamically by HUDManager -->
       </tbody>
     </table>
+  </div>
+
+  <!-- End-of-Match MVP Summary Modal -->
+  <div id="match-mvp-modal" role="dialog" aria-modal="true" aria-labelledby="mvp-match-title">
+    <div class="mvp-card">
+      <div class="mvp-accent-bar" id="mvp-accent-bar"></div>
+      <div class="mvp-header">
+        <div class="mvp-kicker" id="mvp-match-kicker">MATCH COMPLETE</div>
+        <h2 class="mvp-title" id="mvp-match-title">VANGUARD VICTORY</h2>
+        <div class="mvp-scoreline" id="mvp-scoreline">
+          <span class="mvp-team-label vanguard">VANGUARD</span>
+          <span class="mvp-score-num vanguard" id="mvp-score-ct">13</span>
+          <span class="mvp-score-sep">:</span>
+          <span class="mvp-score-num syndicate" id="mvp-score-t">9</span>
+          <span class="mvp-team-label syndicate">SYNDICATE</span>
+        </div>
+      </div>
+
+      <div class="mvp-spotlight" id="mvp-spotlight">
+        <div class="mvp-badge-col">
+          <div class="mvp-trophy-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor" fill-opacity="0.22"/>
+            </svg>
+          </div>
+          <span class="mvp-spotlight-label">MATCH MVP</span>
+        </div>
+        <div class="mvp-player-info">
+          <div class="mvp-player-name" id="mvp-player-name">Eldar Garamov</div>
+          <div class="mvp-player-meta" id="mvp-player-faction">VANGUARD · MOST ELIMINATIONS</div>
+        </div>
+        <div class="mvp-stats-row">
+          <div class="mvp-stat">
+            <span class="mvp-stat-val" id="mvp-kills">0</span>
+            <span class="mvp-stat-key">KILLS</span>
+          </div>
+          <div class="mvp-stat">
+            <span class="mvp-stat-val" id="mvp-deaths">0</span>
+            <span class="mvp-stat-key">DEATHS</span>
+          </div>
+          <div class="mvp-stat">
+            <span class="mvp-stat-val" id="mvp-kd">0.00</span>
+            <span class="mvp-stat-key">K/D</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="mvp-standings" id="mvp-standings"></div>
+
+      <div class="mvp-actions">
+        <button type="button" class="start-prompt" id="mvp-play-again-btn" data-start="true">PLAY AGAIN</button>
+        <button type="button" class="lobby-btn" id="mvp-lobby-btn">MAIN MENU</button>
+      </div>
+    </div>
   </div>
 
   <!-- Buy Menu (B Key) -->
@@ -1564,6 +1946,7 @@
           <div><strong style="color: #fff;">[B / F1 / F4]</strong> — Buy Menu / Auto-Buy / Re-Buy</div>
           <div><strong style="color: #fff;">[, / .]</strong> — Buy Primary / Secondary Ammo</div>
           <div><strong style="color: #fff;">[H / T / N]</strong> — Radio Menu / Spray / NightVision</div>
+          <div><strong style="color: #fff;">[U]</strong> — Team-Only Chat</div>
           <div><strong style="color: #fff;">[TAB]</strong> — Live Match Scoreboard</div>
           <div><strong style="color: #fff;">[F2 / F3]</strong> — Sandbox Lab / Perf Telemetry</div>
           <div><strong style="color: #fff;">[P / ESC]</strong> — Practice $16K / Pause Menu</div>

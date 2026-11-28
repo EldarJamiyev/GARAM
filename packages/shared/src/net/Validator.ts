@@ -233,6 +233,17 @@ export function validateClientPacket(raw: unknown): ClientPacket | null {
       return { type: 'radio_cmd', commandId: packet.commandId, callout: cleanCallout };
     }
 
+    case 'team_chat': {
+      if (typeof packet.text !== 'string' || packet.text.length > 160) {
+        return null;
+      }
+      const cleaned = packet.text.replace(/[\x00-\x1F\x7F]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (cleaned.length < 1 || cleaned.length > 120) {
+        return null;
+      }
+      return { type: 'team_chat', text: cleaned };
+    }
+
     case 'spray_logo': {
       if (typeof packet.emblemId !== 'string' || !/^[a-z0-9_\-]{2,32}$/.test(packet.emblemId)) {
         return null;

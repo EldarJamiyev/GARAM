@@ -61,6 +61,7 @@ export type ClientPacket =
   | { type: 'autobuy' }
   | { type: 'rebuy' }
   | { type: 'radio_cmd'; commandId: string; callout: string }
+  | { type: 'team_chat'; text: string }
   | { type: 'spray_logo'; emblemId: string; pos: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number } }
   | { type: 'breakable_hit'; blockId: string; damage: number }
   | { type: 'ping'; timestamp: number }
@@ -77,6 +78,7 @@ export type ServerPacket =
   | { type: 'round_event'; phase: string; round: number; winner?: string; reason?: string; ctScore: number; tScore: number }
   | { type: 'economy_sync'; cash: number; ownedWeapons: string[]; armor: number; hasHelmet: boolean; hasDefuseKit: boolean }
   | { type: 'radio_broadcast'; senderName: string; team: 'Vanguard' | 'Syndicate'; text: string; callout: string }
+  | { type: 'team_chat_broadcast'; senderId: string; senderName: string; team: 'Vanguard' | 'Syndicate'; text: string }
   | { type: 'breakable_broken'; blockId: string }
   | { type: 'spray_event'; emblemId: string; pos: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number } }
   | { type: 'ping_challenge'; nonce: number }

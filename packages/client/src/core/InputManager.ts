@@ -1,6 +1,13 @@
 import { PlayerInput } from '@garam/shared';
 
-export type GameUIState = 'PLAYING' | 'BUY_MENU' | 'SCOREBOARD' | 'SETTINGS' | 'PAUSED';
+export type GameUIState =
+  | 'PLAYING'
+  | 'BUY_MENU'
+  | 'SCOREBOARD'
+  | 'SETTINGS'
+  | 'PAUSED'
+  | 'TEAM_CHAT'
+  | 'GAME_OVER';
 
 export interface InputCallbacks {
   onFireDown: () => void;
@@ -27,6 +34,8 @@ export interface InputCallbacks {
   onToggleNightVision?: () => void; // N key
   onBuyAmmo?: (kind: 'primary' | 'secondary') => void; // Comma / Period
   onCycleSpectatorMode?: () => void; // Space while spectating
+  onOpenTeamChat?: () => void; // U key
+  onCancelTeamChat?: () => void; // Escape while typing team chat
   isRadioMenuOpen?: () => boolean;
   isSpectating?: () => boolean;
 }
@@ -120,6 +129,10 @@ export class InputManager {
         document.body.dataset.state = 'playing';
       } else {
         this.resetMovementInputs();
+        if (this.uiState === 'TEAM_CHAT') {
+          if (overlay) overlay.style.display = 'block';
+          return;
+        }
         if (overlay) overlay.style.display = 'none';
         if (this.uiState === 'PLAYING') {
           this.uiState = 'PAUSED';
@@ -169,6 +182,10 @@ export class InputManager {
     window.addEventListener('keydown', (e) => {
       // Never intercept typing inside callsign, server URL, or customizer form fields
       if (isEditableElement(e.target) && e.code !== 'Escape') {
+        return;
+      }
+
+      if (this.uiState === 'GAME_OVER') {
         return;
       }
 
@@ -241,9 +258,22 @@ export class InputManager {
         }
       }
 
+      // Team Chat (U Key)
+      if (e.code === 'KeyU') {
+        if (e.repeat || this.uiState !== 'PLAYING') return;
+        e.preventDefault();
+        this.callbacks.onOpenTeamChat?.();
+        return;
+      }
+
       // Escape key handles closing modals cleanly
       if (e.code === 'Escape') {
         if (e.repeat) return;
+        if (this.uiState === 'TEAM_CHAT') {
+          e.preventDefault();
+          this.callbacks.onCancelTeamChat?.();
+          return;
+        }
         if (this.callbacks.isRadioMenuOpen?.()) {
           this.callbacks.onToggleRadioMenu?.();
           return;

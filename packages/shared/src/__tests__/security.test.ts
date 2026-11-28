@@ -203,5 +203,32 @@ describe('Authoritative Server Security & Input Sanitization', () => {
       velocity: { x: 0, y: 0, z: 0 },
     })).toBeNull();
   });
+
+  it('validates and sanitizes team_chat packets while rejecting oversized, empty, or polluted payloads', () => {
+    const validChat = validateClientPacket({
+      type: 'team_chat',
+      text: '  Push\t\nA  Long\x07 now!  ',
+    });
+    expect(validChat).toEqual({
+      type: 'team_chat',
+      text: 'Push A Long now!',
+    });
+
+    // Empty or whitespace-only messages are rejected
+    expect(validateClientPacket({ type: 'team_chat', text: '   \n\t  ' })).toBeNull();
+
+    // Non-string rejected
+    expect(validateClientPacket({ type: 'team_chat', text: 12345 })).toBeNull();
+
+    // Oversized cleaned text (> 120 chars) rejected
+    expect(validateClientPacket({ type: 'team_chat', text: 'A'.repeat(121) })).toBeNull();
+
+    // Oversized raw payload (> 160 chars) rejected even with spaces
+    expect(validateClientPacket({ type: 'team_chat', text: ' '.repeat(170) })).toBeNull();
+
+    // Prototype pollution rejected
+    const pollutedChat = JSON.parse('{"type":"team_chat","text":"hello","__proto__":{"admin":true}}');
+    expect(validateClientPacket(pollutedChat)).toBeNull();
+  });
 });
 

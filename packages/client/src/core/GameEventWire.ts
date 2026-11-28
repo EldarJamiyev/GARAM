@@ -12,6 +12,9 @@ import {
   getMapDescriptor,
   MapDescriptor,
   MapId,
+  ECONOMY,
+  computeMatchMvp,
+  MatchParticipantScore,
 } from '@garam/shared';
 import {
   settingsStore,
@@ -124,6 +127,233 @@ export function buildArenaMap(
   return buildDeDust2Map(worldScene, onDust2Ready);
 }
 
+const teamChatBoundContexts = new WeakSet<GameContext>();
+let lastOfflineBotReplyAt = 0;
+
+function syncTeamChatTheme(faction: 'Vanguard' | 'Syndicate'): void {
+  const accent = faction === 'Syndicate' ? '#e8b85a' : '#68a8e8';
+  const form = document.getElementById('team-chat-form');
+  const tag = document.getElementById('team-chat-prompt-tag');
+  if (form) form.style.borderLeftColor = accent;
+  if (tag) tag.style.color = accent;
+}
+
+function gatherOfflineParticipants(ctx: GameContext): MatchParticipantScore[] {
+  const localTeam = settingsStore.settings.faction;
+  const localCallsign = settingsStore.settings.callsign || 'Operator';
+  const participants: MatchParticipantScore[] = [
+    {
+      id: 'player',
+      name: localCallsign,
+      team: localTeam,
+      kills: ctx.playerManager.kills,
+      deaths: ctx.playerManager.deaths,
+      isLocalPlayer: true,
+      isBot: false,
+    },
+  ];
+  for (const b of ctx.bots) {
+    participants.push({
+      id: b.id,
+      name: b.name,
+      team: b.team,
+      kills: b.kills,
+      deaths: b.deaths,
+      isLocalPlayer: false,
+      isBot: true,
+    });
+  }
+  return participants;
+}
+
+export function presentMatchEndMvp(
+  ctx: GameContext,
+  winner: 'Vanguard' | 'Syndicate',
+  ctScore: number,
+  tScore: number,
+  participants: MatchParticipantScore[]
+): void {
+  ctx.isFiring.value = false;
+  ctx.pendingFireTrigger.value = false;
+  ctx.isInteracting.value = false;
+  ctx.hud.setTeamChatInputOpen(false);
+  ctx.radioComms?.toggleMenu(false);
+  if (ctx.buyMenuUI?.isOpen) {
+    const buyMenu = document.getElementById('buy-menu');
+    if (buyMenu) buyMenu.style.display = 'none';
+    ctx.buyMenuUI.isOpen = false;
+  }
+  const sb = document.getElementById('scoreboard-modal');
+  if (sb) sb.style.display = 'none';
+
+  document.body.dataset.state = 'gameover';
+  if (ctx.inputManager) {
+    ctx.inputManager.uiState = 'GAME_OVER';
+    ctx.inputManager.resetMovementInputs();
+    ctx.inputManager.exitPointerLock();
+  }
+
+  ctx.hud.updateScores(ctScore, tScore);
+  const summary = computeMatchMvp({ winner, ctScore, tScore, participants });
+  ctx.hud.showMatchMvp(summary);
+}
+
+function resetMatchStatsAndLoadout(ctx: GameContext): void {
+  ctx.playerManager.kills = 0;
+  ctx.playerManager.deaths = 0;
+  for (const b of ctx.bots) {
+    b.kills = 0;
+    b.deaths = 0;
+  }
+  ctx.economy.cash = ECONOMY.startingCash;
+  ctx.economy.armor = 100;
+  ctx.economy.hasHelmet = true;
+  ctx.economy.hasDefuseKit = false;
+  ctx.economy.hasNightVision = false;
+  ctx.economy.practiceInfiniteUtility = false;
+  ctx.economy.ownedUtilities = {
+    'smoke-grenade': 1,
+    flashbang: 0,
+    'he-grenade': 0,
+    molotov: 0,
+  };
+  ctx.inventory.slots[1] = {
+    weaponId: 'garam-47',
+    currentAmmo: WEAPONS['garam-47'].magCapacity,
+    reserveAmmo: WEAPONS['garam-47'].reserveAmmo,
+  };
+  ctx.inventory.slots[2] = {
+    weaponId: 'desert-eagle',
+    currentAmmo: WEAPONS['desert-eagle'].magCapacity,
+    reserveAmmo: WEAPONS['desert-eagle'].reserveAmmo,
+  };
+  ctx.inventory.slots[3] = {
+    weaponId: 'garam-karambit',
+    currentAmmo: 1,
+    reserveAmmo: 0,
+  };
+  ctx.inventory.slots[4] = null;
+  ctx.inventory.slots[5] = null;
+  ctx.inventory.equipSlot(1, true);
+  ctx.syncActiveWeapon();
+  ctx.hud.clearTeamChat();
+  ctx.hud.updateScores(0, 0);
+  ctx.hud.updateScoreboard(0, 0, ctx.economy.cash, ctx.bots);
+}
+
+function cancelTeamChat(ctx: GameContext): void {
+  ctx.hud.setTeamChatInputOpen(false);
+  if (ctx.inputManager && ctx.inputManager.uiState === 'TEAM_CHAT') {
+    ctx.inputManager.uiState = 'PLAYING';
+    ctx.inputManager.requestPointerLock();
+  }
+}
+
+function bindTeamChatAndMvpModals(ctx: GameContext): void {
+  if (teamChatBoundContexts.has(ctx)) return;
+  teamChatBoundContexts.add(ctx);
+  syncTeamChatTheme(settingsStore.settings.faction);
+
+  const chatForm = document.getElementById('team-chat-form') as HTMLFormElement | null;
+  const chatInput = document.getElementById('team-chat-input') as HTMLInputElement | null;
+
+  if (chatForm && chatInput) {
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rawText = chatInput.value.trim();
+      ctx.hud.setTeamChatInputOpen(false);
+      if (ctx.inputManager && ctx.inputManager.uiState === 'TEAM_CHAT') {
+        ctx.inputManager.uiState = 'PLAYING';
+        ctx.inputManager.requestPointerLock();
+      }
+      if (!rawText) return;
+
+      const faction = settingsStore.settings.faction;
+      const callsign = settingsStore.settings.callsign || 'Operator';
+      const desc = getMapDescriptor(settingsStore.settings.mapId);
+      const callout = desc.getCalloutName(ctx.player.state.x, ctx.player.state.y, ctx.player.state.z);
+
+      if (ctx.networkClient?.isConnected) {
+        ctx.networkClient.sendTeamChat(rawText);
+      } else {
+        ctx.hud.addTeamChatMessage({
+          senderName: callsign,
+          team: faction,
+          text: rawText,
+          callout,
+          isLocal: true,
+        });
+
+        const now = Date.now();
+        if (now - lastOfflineBotReplyAt >= 3500) {
+          const ally = ctx.bots.find((b) => b.team === faction && !b.isDead);
+          if (ally) {
+            lastOfflineBotReplyAt = now;
+            const lower = rawText.toLowerCase();
+            const reply = lower.includes('a')
+              ? 'Copy that, covering A site lanes.'
+              : lower.includes('b')
+                ? 'Roger, rotating toward B sector.'
+                : 'Copy, on your call.';
+            window.setTimeout(() => {
+              ctx.hud.addTeamChatMessage({
+                senderName: ally.name,
+                team: faction,
+                text: reply,
+              });
+            }, 420);
+          }
+        }
+      }
+    });
+
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelTeamChat(ctx);
+      }
+    });
+  }
+
+  const playAgainBtn = document.getElementById('mvp-play-again-btn');
+  if (playAgainBtn) {
+    playAgainBtn.addEventListener('click', () => {
+      ctx.hud.hideMatchMvp();
+      resetMatchStatsAndLoadout(ctx);
+      ctx.hasMatchStarted.value = true;
+      ctx.roundManager?.startMatch();
+      const blocker = document.getElementById('blocker');
+      const overlay = document.getElementById('ui-overlay');
+      if (blocker) blocker.style.display = 'none';
+      if (overlay) overlay.style.display = 'block';
+      document.body.dataset.state = 'playing';
+      if (ctx.inputManager) {
+        ctx.inputManager.uiState = 'PLAYING';
+        ctx.inputManager.requestPointerLock();
+      }
+    });
+  }
+
+  const lobbyBtn = document.getElementById('mvp-lobby-btn');
+  if (lobbyBtn) {
+    lobbyBtn.addEventListener('click', () => {
+      ctx.hud.hideMatchMvp();
+      resetMatchStatsAndLoadout(ctx);
+      ctx.hasMatchStarted.value = false;
+      ctx.networkClient?.disconnect();
+      const blocker = document.getElementById('blocker');
+      const overlay = document.getElementById('ui-overlay');
+      if (overlay) overlay.style.display = 'none';
+      if (blocker) blocker.style.display = 'flex';
+      document.body.dataset.state = 'title';
+      if (ctx.inputManager) {
+        ctx.inputManager.uiState = 'PAUSED';
+      }
+    });
+  }
+}
+
 export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void {
   ctx.breakableProps = new BreakablePropManager(ctx.worldScene, ctx.audio, ctx.effects);
   ctx.sprayManager = new SprayManager(ctx.worldScene, ctx.audio, ctx.hud);
@@ -131,6 +361,7 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
   ctx.hostageManager = new HostageManager(ctx.worldScene, ctx.audio, ctx.hud);
   ctx.nvgActive = { value: false };
   ctx.weaponController?.setBreakableManager(ctx.breakableProps);
+  bindTeamChatAndMvpModals(ctx);
 
   const mutableColliders = [...ctx.colliders];
   ctx.breakableProps.initForMap(mapDesc.breakables, mutableColliders);
@@ -139,6 +370,34 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
 
   ctx.hostageManager.configure(false, mapDesc.hostageSpawns, mapDesc.rescueZones);
   ctx.roundManager?.setObjectiveType('bomb');
+
+  if (typeof window !== 'undefined') {
+    (window as unknown as Record<string, unknown>).__garamMatchTest = {
+      simulateMatchEnd: (
+        winner: 'Vanguard' | 'Syndicate',
+        ctScore: number,
+        tScore: number,
+        playerKills = 18,
+        playerDeaths = 4
+      ) => {
+        ctx.playerManager.kills = playerKills;
+        ctx.playerManager.deaths = playerDeaths;
+        if (ctx.roundManager) {
+          ctx.roundManager.ctScore = ctScore;
+          ctx.roundManager.tScore = tScore;
+          ctx.roundManager.phase = 'MATCH_OVER';
+        }
+        presentMatchEndMvp(ctx, winner, ctScore, tScore, gatherOfflineParticipants(ctx));
+      },
+      getScores: () => ({
+        ctScore: ctx.roundManager?.ctScore ?? 0,
+        tScore: ctx.roundManager?.tScore ?? 0,
+        playerKills: ctx.playerManager.kills,
+        playerDeaths: ctx.playerManager.deaths,
+        uiState: ctx.inputManager?.uiState ?? 'PAUSED',
+      }),
+    };
+  }
 }
 
 export function switchActiveMap(ctx: GameContext, mapId: ActiveMapId): void {
@@ -310,6 +569,17 @@ export function buildNetworkCallbacks(ctx: GameContext): NetworkClientCallbacks 
     onRadioBroadcast: (payload) => {
       ctx.audio.playRadioClick?.(payload.text, 1.0);
       ctx.hud.addRadioMessage(`[RADIO] ${payload.senderName}: "${payload.text}"`);
+    },
+    onTeamChatBroadcast: (payload) => {
+      ctx.hud.addTeamChatMessage({
+        senderName: payload.senderName,
+        team: payload.team,
+        text: payload.text,
+        isLocal: payload.senderId === ctx.networkClient?.localPlayerId,
+      });
+    },
+    onMatchComplete: (winner, ctScore, tScore, participants) => {
+      presentMatchEndMvp(ctx, winner, ctScore, tScore, participants);
     },
     onBreakableBroken: (blockId: string) => {
       ctx.breakableProps?.applyDamage(blockId, 999);
@@ -612,12 +882,7 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
       ctx.syncActiveWeapon();
     },
     onMatchComplete: (winner: 'Vanguard' | 'Syndicate', ctScore: number, tScore: number) => {
-      ctx.hud.updateScores(ctScore, tScore);
-      ctx.hud.showCenterBanner(
-        `MATCH VICTORY — ${winner.toUpperCase()}`,
-        `Final Score: Vanguard ${ctScore} : ${tScore} Syndicate`,
-        8000
-      );
+      presentMatchEndMvp(ctx, winner, ctScore, tScore, gatherOfflineParticipants(ctx));
     },
   };
 }
@@ -878,6 +1143,17 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
         ctx.spectator.cycleCameraMode(ctx.worldCamera);
       }
     },
+    onOpenTeamChat: () => {
+      if (!ctx.inputManager || ctx.inputManager.uiState !== 'PLAYING') return;
+      ctx.inputManager.uiState = 'TEAM_CHAT';
+      ctx.inputManager.resetMovementInputs();
+      ctx.inputManager.exitPointerLock();
+      const overlay = document.getElementById('ui-overlay');
+      if (overlay) overlay.style.display = 'block';
+      syncTeamChatTheme(settingsStore.settings.faction);
+      ctx.hud.setTeamChatInputOpen(true);
+    },
+    onCancelTeamChat: () => cancelTeamChat(ctx),
     isRadioMenuOpen: () => ctx.radioComms?.isMenuOpen ?? false,
     isSpectating: () => ctx.spectator.isSpectating,
   };
@@ -925,9 +1201,20 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
 
     if (!ctx.hasMatchStarted.value) {
       ctx.hasMatchStarted.value = true;
+      ctx.hud.hideMatchMvp();
       ctx.roundManager?.startMatch();
+      const faction = settingsStore.settings.faction;
+      syncTeamChatTheme(faction);
+      const ally = ctx.bots.find((b) => b.team === faction);
+      if (ally) {
+        ctx.hud.addTeamChatMessage({
+          senderName: ally.name,
+          team: faction,
+          text: 'Squad comms live. Press [U] to chat.',
+        });
+      }
       const desc = getMapDescriptor(settingsStore.settings.mapId);
-      const initialYaw = desc.initialYaw[settingsStore.settings.faction];
+      const initialYaw = desc.initialYaw[faction];
       if (ctx.inputManager) {
         ctx.inputManager.input.yaw = initialYaw;
         ctx.inputManager.input.pitch = 0;
@@ -980,6 +1267,8 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
     onFactionChanged: (faction: PlayerFaction) => {
       ctx.viewmodel.setFaction(faction);
       ctx.hud.setFactionTheme(faction);
+      syncTeamChatTheme(faction);
+      ctx.hud.clearTeamChat();
       const desc = getMapDescriptor(settingsStore.settings.mapId);
       const nextSpawn =
         faction === 'Syndicate' ? desc.spawnPoints.OBSIDIAN_T : desc.spawnPoints.VANGUARD_CT;
