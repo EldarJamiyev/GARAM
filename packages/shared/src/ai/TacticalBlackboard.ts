@@ -35,20 +35,35 @@ export interface UtilityAssignment {
   completed: boolean;
 }
 
+export type C4BombLifecycleState =
+  | 'CARRIED'
+  | 'DROPPED'
+  | 'PLANTING'
+  | 'PLANTED'
+  | 'DEFUSING'
+  | 'DEFUSED'
+  | 'EXPLODED';
+
 export interface BlackboardBombState {
+  state?: C4BombLifecycleState;
   planted: boolean;
   position: Vec3 | null;
+  droppedPosition?: Vec3 | null;
   carrierId: string | null;
   carrierIndex: number | 'player' | -1;
   site?: StrategySite;
   remainingBombSec?: number;
+  isBeingDefused?: boolean;
+  defuserId?: string | null;
+  plantProgressSec?: number;
+  defuseProgressSec?: number;
+  droppedBombSpottedByCt?: boolean;
 }
 
 /**
  * Shared per-team tactical blackboard integrating BotRoundStrategy directly.
  * Coordinates squad roles, lane assignments, enemy sightings, decaying TeamDangerMap,
- * utility assignments, target deconfliction, and rotation hysteresis (never rotating
- * an entire CT squad off a single isolated footstep).
+ * utility assignments, target deconfliction, anti-stacking slot reservation, and rotation hysteresis.
  */
 export class TacticalBlackboard {
   public readonly teamId: TeamSide;
@@ -57,10 +72,15 @@ export class TacticalBlackboard {
   public targetSite: StrategySite;
   public currentPhase: TacticalRoundPhase = 'FREEZE';
   public bombState: BlackboardBombState = {
+    state: 'CARRIED',
     planted: false,
     position: null,
+    droppedPosition: null,
     carrierId: null,
     carrierIndex: -1,
+    isBeingDefused: false,
+    defuserId: null,
+    droppedBombSpottedByCt: false,
   };
   public readonly assignedRoles = new Map<string, StrategyRole>();
   public readonly assignedLanes = new Map<string, StrategyLane>();
@@ -69,6 +89,7 @@ export class TacticalBlackboard {
   public readonly teammatePositions = new Map<string, Vec3>();
   public readonly utilityAssignments = new Map<string, UtilityAssignment>();
   public readonly claimedTargets = new Map<string, string>(); // botId -> targetId
+  public readonly reservedSlots = new Map<string, { nodeId: string; pos: Vec3 }>(); // botId -> slot
   public rotationCooldownUntilSec = 0;
 
   private readonly memberIndexById = new Map<string, number>();
@@ -122,10 +143,116 @@ export class TacticalBlackboard {
     this.teammatePositions.clear();
     this.utilityAssignments.clear();
     this.claimedTargets.clear();
+    this.reservedSlots.clear();
     this.assignedRoles.clear();
     this.assignedLanes.clear();
     this.rotationCooldownUntilSec = 0;
     this.confirmedSiteContactCount = { a: 0, b: 0 };
+  }
+
+  /**
+   * Strict Anti-Stacking Slot Reservation:
+   * Ensures two friendly bots NEVER reserve the same NavNode or hold positions closer than
+   * minSeparation (2.6m standard, >= 1.8m during immediate site breach).
+   */
+  public reserveTacticalSlot(
+    botId: string,
+    desiredPos: Vec3,
+    navGraph: Record<string, NavNode>,
+    minSeparation = 2.6,
+    isBreachStack = false
+  ): Vec3 {
+    const effSep = isBreachStack ? Math.max(1.8, minSeparation) : Math.max(2.6, minSeparation);
+    const nodes = Object.values(navGraph);
+    if (nodes.length === 0) {
+      this.reservedSlots.set(botId, { nodeId: 'raw', pos: { ...desiredPos } });
+      return { ...desiredPos };
+    }
+
+    // Find nearest NavNode to desiredPos
+    let primaryNode = nodes[0];
+    let bestPrimaryDist = Infinity;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      const d = Math.hypot(n.pos.x - desiredPos.x, n.pos.z - desiredPos.z) + Math.abs(n.pos.y - desiredPos.y) * 1.5;
+      if (d < bestPrimaryDist) {
+        bestPrimaryDist = d;
+        primaryNode = n;
+      }
+    }
+
+    const isSlotConflict = (candidateNodeId: string, candidatePos: Vec3): boolean => {
+      for (const [otherId, slot] of this.reservedSlots) {
+        if (otherId === botId) continue;
+        if (slot.nodeId === candidateNodeId) return true;
+        const d = Math.hypot(slot.pos.x - candidatePos.x, slot.pos.z - candidatePos.z);
+        if (d < effSep) return true;
+      }
+      return false;
+    };
+
+    if (!isSlotConflict(primaryNode.id, primaryNode.pos)) {
+      this.reservedSlots.set(botId, { nodeId: primaryNode.id, pos: { ...primaryNode.pos } });
+      return { ...primaryNode.pos };
+    }
+
+    // Search 1-hop, 2-hop, and nearby graph nodes sorted by proximity to desiredPos & cover quality
+    const candidateIds = new Set<string>(primaryNode.neighbors);
+    for (const n1 of primaryNode.neighbors) {
+      const node1 = navGraph[n1];
+      if (node1) {
+        for (const n2 of node1.neighbors) candidateIds.add(n2);
+      }
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (Math.hypot(n.pos.x - desiredPos.x, n.pos.z - desiredPos.z) <= 18.0) {
+        candidateIds.add(n.id);
+      }
+    }
+
+    const sortedCandidates = [...candidateIds]
+      .map((id) => navGraph[id])
+      .filter((n): n is NavNode => Boolean(n))
+      .sort((a, b) => {
+        const da = Math.hypot(a.pos.x - desiredPos.x, a.pos.z - desiredPos.z) - (a.coverType === 'HIGH' ? 0.6 : 0);
+        const db = Math.hypot(b.pos.x - desiredPos.x, b.pos.z - desiredPos.z) - (b.coverType === 'HIGH' ? 0.6 : 0);
+        return da - db;
+      });
+
+    for (const cand of sortedCandidates) {
+      if (!isSlotConflict(cand.id, cand.pos)) {
+        this.reservedSlots.set(botId, { nodeId: cand.id, pos: { ...cand.pos } });
+        return { ...cand.pos };
+      }
+    }
+
+    // Fallback: pick any unreserved graph node that satisfies effSep
+    for (let i = 0; i < nodes.length; i++) {
+      const cand = nodes[i];
+      if (!isSlotConflict(cand.id, cand.pos)) {
+        this.reservedSlots.set(botId, { nodeId: cand.id, pos: { ...cand.pos } });
+        return { ...cand.pos };
+      }
+    }
+
+    // Last-resort deterministic angular offset along neighbor corridor so separation >= effSep always holds
+    const ord = this.memberIndexById.get(botId) ?? 1;
+    const nbr = navGraph[primaryNode.neighbors[ord % Math.max(1, primaryNode.neighbors.length)]];
+    const dirX = nbr ? nbr.pos.x - primaryNode.pos.x : Math.cos(ord * 1.256);
+    const dirZ = nbr ? nbr.pos.z - primaryNode.pos.z : Math.sin(ord * 1.256);
+    const len = Math.hypot(dirX, dirZ) || 1;
+    const offsetPos: Vec3 = {
+      x: primaryNode.pos.x + (dirX / len) * (effSep * (1 + (ord % 3) * 0.45)),
+      y: primaryNode.pos.y,
+      z: primaryNode.pos.z + (dirZ / len) * (effSep * (1 + (ord % 3) * 0.45)),
+    };
+    this.reservedSlots.set(botId, { nodeId: `${primaryNode.id}#${botId}`, pos: offsetPos });
+    return offsetPos;
+  }
+
+  public releaseTacticalSlot(botId: string): void {
+    this.reservedSlots.delete(botId);
   }
 
   public reportEnemy(
@@ -202,6 +329,7 @@ export class TacticalBlackboard {
     this.bombState = {
       ...params.bomb,
       position: params.bomb.position ? { ...params.bomb.position } : null,
+      droppedPosition: params.bomb.droppedPosition ? { ...params.bomb.droppedPosition } : null,
     };
 
     this.teammatePositions.clear();
@@ -209,6 +337,8 @@ export class TacticalBlackboard {
     for (const ally of params.allies) {
       if (ally.alive) {
         this.teammatePositions.set(ally.id, { ...ally.position });
+      } else {
+        this.reservedSlots.delete(ally.id);
       }
       const idx = this.memberIndexById.get(ally.id);
       if (idx !== undefined) {
@@ -267,7 +397,7 @@ export class TacticalBlackboard {
       reports: passReports,
       bomb: {
         planted: params.bomb.planted,
-        position: params.bomb.position,
+        position: params.bomb.position ?? params.bomb.droppedPosition ?? null,
         carrierIndex: params.bomb.carrierIndex,
         site: params.bomb.site,
       },
@@ -329,3 +459,4 @@ export class TacticalBlackboard {
     return out;
   }
 }
+

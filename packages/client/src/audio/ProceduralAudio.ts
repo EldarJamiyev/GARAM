@@ -1547,6 +1547,39 @@ export class ProceduralAudio {
     this.playSamplePool(pool, { volume: 0.62, pitchJitter: 0.03 });
   }
 
+  public playC4Initiate(worldPos?: THREE.Vector3): void {
+    this.initContext();
+    const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    this.playSamplePool(['/audio/weapons/c4/c4_initiate.wav'], {
+      volume: 0.65,
+      destination: dest,
+      pitchJitter: 0,
+    });
+  }
+
+  public playC4KeyPress(stepIndex = 1, worldPos?: THREE.Vector3): void {
+    this.initContext();
+    const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    const pool = TACTICAL_AUDIO_POOLS.c4KeyPress;
+    const clampedIdx = Math.max(0, Math.min(pool.length - 1, stepIndex - 1));
+    const clip = pool[clampedIdx];
+    this.playSamplePool([clip], {
+      volume: 0.62,
+      destination: dest,
+      pitchJitter: 0.01,
+    });
+  }
+
+  public playC4Click(worldPos?: THREE.Vector3): void {
+    this.initContext();
+    const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    this.playSamplePool(['/audio/weapons/c4/c4_click.wav'], {
+      volume: 0.64,
+      destination: dest,
+      pitchJitter: 0,
+    });
+  }
+
   public playC4Plant(worldPos?: THREE.Vector3): void {
     this.initContext();
     const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;

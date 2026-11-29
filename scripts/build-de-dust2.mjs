@@ -295,11 +295,61 @@ function smoothRisers(minX, maxX, minZ, maxZ, minY, maxY) {
   }
 }
 
+// Ensure B Doors & B Window openings have full >= 1.1m capsule clearance (preventing angled door-leaf voxel pinch)
+function clearDoorwayAperture(minX, maxX, minZ, maxZ, floorY, ceilY) {
+  const sx0 = Math.max(0, Math.floor((minX - MIN_X) / CELL_XZ));
+  const sx1 = Math.min(NX - 1, Math.floor((maxX - MIN_X) / CELL_XZ));
+  const sz0 = Math.max(0, Math.floor((minZ - MIN_Z) / CELL_XZ));
+  const sz1 = Math.min(NZ - 1, Math.floor((maxZ - MIN_Z) / CELL_XZ));
+  const iyFloor = Math.max(0, Math.floor((floorY - MIN_Y) / CELL_Y) - 1);
+  const iy0 = Math.max(0, Math.floor((floorY - MIN_Y) / CELL_Y));
+  const iy1 = Math.min(NY - 1, Math.floor((ceilY - MIN_Y) / CELL_Y));
+  for (let ix = sx0; ix <= sx1; ix++) {
+    for (let iz = sz0; iz <= sz1; iz++) {
+      if (grid[idx3(ix, iyFloor, iz)] === 0) grid[idx3(ix, iyFloor, iz)] = 1;
+      for (let iy = iy0; iy <= iy1; iy++) {
+        grid[idx3(ix, iy, iz)] = 0;
+      }
+    }
+  }
+}
+
+function fillSolidRegion(minX, maxX, minZ, maxZ, minY, maxY, matCode = 1) {
+  const sx0 = Math.max(0, Math.floor((minX - MIN_X) / CELL_XZ));
+  const sx1 = Math.min(NX - 1, Math.floor((maxX - MIN_X) / CELL_XZ));
+  const sz0 = Math.max(0, Math.floor((minZ - MIN_Z) / CELL_XZ));
+  const sz1 = Math.min(NZ - 1, Math.floor((maxZ - MIN_Z) / CELL_XZ));
+  const iy0 = Math.max(0, Math.floor((minY - MIN_Y) / CELL_Y));
+  const iy1 = Math.min(NY - 1, Math.floor((maxY - MIN_Y) / CELL_Y));
+  for (let ix = sx0; ix <= sx1; ix++) {
+    for (let iz = sz0; iz <= sz1; iz++) {
+      for (let iy = iy0; iy <= iy1; iy++) {
+        if (grid[idx3(ix, iy, iz)] === 0) grid[idx3(ix, iy, iz)] = matCode;
+      }
+    }
+  }
+}
+
+clearDoorwayAperture(-35.2, -32.4, -56.6, -55.3, 4.875, 7.25); // B Doors open gap
+clearDoorwayAperture(-35.2, -32.0, -62.2, -60.8, 5.25, 7.625); // B Window breach opening
+// Seal hollow cavity inside B-Site double wall outside doorway apertures + guarantee sill/floor continuity
+fillSolidRegion(-34.12, -32.68, -65.8, -62.35, 4.75, 9.25, 1);
+fillSolidRegion(-34.12, -32.68, -60.45, -56.7, 4.75, 9.25, 1);
+fillSolidRegion(-34.12, -32.68, -55.2, -47.2, 4.75, 9.25, 1);
+fillSolidRegion(-34.6, -32.2, -62.35, -60.45, 4.75, 5.125, 1);
+fillSolidRegion(-34.6, -32.2, -56.7, -55.2, 4.625, 4.875, 1);
+
 smoothRisers(6.0, 10.6, -46.8, -40.2, 4.5, 7.6);       // Short Stairs
-smoothRisers(-48.0, -37.0, -15.0, -11.5, 4.5, 6.2);   // T-Outside -> Upper Tunnel stairs
-smoothRisers(-31.0, -26.0, -34.0, -26.5, 2.0, 6.0);   // Upper <-> Lower Tunnel L-turn stairs
-smoothRisers(-14.5, -11.5, -39.0, -35.0, 1.4, 2.5);   // Mid -> Lower Tunnel threshold
-smoothRisers(-53.0, -48.0, -48.5, -45.0, 4.5, 6.2);   // B Site -> Upper Tunnel threshold
+smoothRisers(-48.0, -37.0, -16.5, -10.5, 4.5, 6.2);   // T-Outside -> Upper Tunnel stairs
+smoothRisers(-33.5, -25.5, -35.0, -26.0, 1.8, 6.2);   // Upper <-> Lower Tunnel L-turn stairs
+smoothRisers(-16.0, -10.5, -39.0, -33.5, 1.4, 2.5);   // Mid -> Lower Tunnel threshold
+smoothRisers(-53.0, -41.0, -50.5, -44.0, 4.5, 6.2);   // B Site -> Upper Tunnel threshold
+smoothRisers(-52.0, -46.0, 0.0, 18.5, 4.5, 8.5);      // T Spawn West ramp -> T Outside Tunnels
+smoothRisers(-16.0, 2.0, 16.5, 20.5, 4.5, 8.5);       // T Spawn East -> T Spawn West ramp
+smoothRisers(30.5, 38.5, -21.0, -9.0, 1.2, 5.5);      // Long Pit slope
+smoothRisers(24.0, 38.0, -68.5, -57.5, 4.8, 8.0);     // A Ramp -> A Site / Goose steps
+smoothRisers(-51.5, -45.0, -65.0, -56.0, 4.5, 6.2);   // B Site -> B Back Plat step
+smoothRisers(-36.5, -17.0, -66.0, -54.0, 1.4, 6.0);   // CT Mid -> B Doors & B Window slopes
 
 // Greedy 3D box merge
 const visited = new Uint8Array(grid.length);
@@ -441,38 +491,90 @@ function snapToCleanCapsule(p) {
 const sp = (x, y, z) => [+(x * WORLD_SCALE).toFixed(2), +(y * WORLD_SCALE).toFixed(3), +(z * WORLD_SCALE).toFixed(2)];
 const s1 = (v) => +(v * WORLD_SCALE).toFixed(2);
 
-// 30 capsule-verified Dust 2 tactical navigation nodes scaled 1.48x to true CS 1:1 human scale
+// 75 grounded full-map Dust 2 tactical navigation nodes (A Long, A Short, A Site, Top Mid/Suicide, Mid Doors, CT Mid, Tunnels, B Site)
 const navRaw = {
-  ct_spawn: sp(2.0, 1.125, -38.0),
-  ramp_bot: sp(9.5, 1.5, -38.0),
-  ramp_mid: sp(13.5, 2.5, -38.0),
-  ramp_top: sp(19.0, 3.375, -38.0),
-  site_e: sp(24.25, 3.625, -40.25),
-  triple: sp(24.25, 4.375, -43.25),
-  goose: sp(24.25, 5.25, -46.75),
-  site_n: sp(19.25, 5.0, -45.25),
-  default: sp(14.5, 5.0, -44.5),
-  site_center: sp(11.5, 5.0, -44.5),
-  site_nw: sp(8.0, 5.0, -44.5),
-  site_s: sp(13.25, 5.0, -43.25),
-  ninja: sp(17.25, 5.0, -44.25),
-  site_sw: sp(7.5, 5.0, -40.5),
-  short_plat: sp(6.5, 5.0, -36.5),
-  stairs_top: sp(5.5, 5.0, -32.0),
-  stairs_bot: sp(5.5, 3.375, -27.0),
-  short_2: sp(2.0, 3.375, -26.0),
-  short_1: sp(-2.5, 3.375, -25.5),
-  short_t: sp(-4.0, 3.375, -10.0),
-  long_corner: sp(24.5, 3.375, -33.0),
-  car: sp(25.0, 3.375, -26.5),
-  barrels: sp(24.5, 3.375, -20.5),
-  elbow: sp(20.5, 3.375, -17.5),
-  pit: sp(24.25, 1.125, -8.25),
-  long_4: sp(17.5, 3.375, -14.0),
-  long_3: sp(11.0, 3.375, -9.0),
-  long_2: sp(11.0, 3.375, -2.0),
-  long_1: sp(6.5, 3.375, 4.0),
-  long_t: sp(5.0, 3.375, 12.5),
+  // CT Spawn & A Ramp
+  ct_spawn: [2.96, 1.625, -56.24],
+  ramp_bot: [14.06, 2.25, -56.24],
+  ramp_mid: [19.98, 3.625, -56.24],
+  ramp_top: [28.12, 4.875, -56.24],
+  site_e: [35.5, 5.25, -59.5],
+  triple: [35.5, 6.625, -65.0],
+  goose: [34.5, 7.375, -68.0],
+  // A Site & A Short
+  site_n: [28.49, 7.375, -67.5],
+  default: [21.46, 7.375, -65.86],
+  site_center: [17.02, 7.375, -65.86],
+  site_nw: [11.84, 7.375, -65.86],
+  site_s: [19.61, 7.375, -64.01],
+  ninja: [25.53, 7.375, -65.86],
+  site_sw: [11.1, 7.375, -59.94],
+  short_plat: [9.62, 7.375, -54.02],
+  stairs_top: [8.14, 7.375, -47.36],
+  stairs_bot: [8.14, 4.875, -39.96],
+  short_2: [2.96, 4.875, -38.48],
+  short_1: [-3.7, 4.875, -37.74],
+  short_t: [-5.92, 4.875, -14.8],
+  // A Long & Long House
+  long_corner: [36.26, 4.875, -48.84],
+  car: [36.5, 4.875, -39.22],
+  barrels: [36.26, 4.875, -30.34],
+  elbow: [30.34, 4.875, -24.5],
+  pit_neck: [35.0, 4.875, -21.0],
+  pit: [35.14, 2.625, -13.0],
+  long_4: [25.5, 4.875, -21.5],
+  long_doors_out: [16.5, 4.875, -21.5],
+  long_3: [16.0, 4.875, -13.0],
+  long_doors_mid: [17.5, 4.875, -8.5],
+  long_doors_in: [15.5, 4.875, -5.0],
+  long_2: [16.28, 4.875, -2.5],
+  long_1: [7.5, 4.875, 5.5],
+  long_t: [7.0, 4.875, 18.5],
+  t_east_corner: [6.0, 4.875, -10.0],
+  // T Spawn, Suicide & Mid
+  t_spawn: [2.0, 4.875, 18.5],
+  t_spawn_mid: [-3.5, 4.875, 14.0],
+  suicide_top: [-10.5, 4.875, 14.0],
+  suicide_mid: [-10.5, 4.875, 4.0],
+  top_mid: [-10.5, 4.875, -10.0],
+  mid_alley: [-10.0, 4.875, -20.0],
+  mid_slope: [-10.0, 3.125, -28.0],
+  xbox_bot: [-10.0, 1.625, -35.5],
+  mid_doors_south: [-9.2, 1.625, -39.5],
+  mid_doors_gap: [-9.5, 1.625, -41.2],
+  mid_doors_north: [-10.8, 1.625, -43.5],
+  ct_mid: [-10.5, 1.625, -55.5],
+  ct_mid_west: [-18.5, 1.625, -56.0],
+  // T Spawn West & T Outside Tunnels
+  t_spawn_ramp_e: [-4.5, 6.25, 18.5],
+  t_spawn_west: [-16.0, 8.125, 18.5],
+  t_west_bridge: [-36.0, 8.125, 18.5],
+  t_west_ramp_top: [-49.0, 8.125, 18.5],
+  t_west_ramp_mid: [-49.0, 6.25, 8.0],
+  t_west_ramp_bot: [-49.0, 4.875, 0.0],
+  t_outside_tunnels: [-43.0, 4.875, -7.0],
+  // Upper & Lower B Tunnels
+  upper_tunnels_entry: [-43.0, 5.75, -18.0],
+  upper_tunnels_mid: [-43.0, 5.75, -28.0],
+  upper_tunnels_west: [-50.0, 5.75, -34.0],
+  upper_tunnels_exit: [-50.0, 5.375, -45.5],
+  tunnels_stairs_top: [-33.0, 5.75, -28.0],
+  tunnels_stairs_turn: [-28.0, 4.125, -28.0],
+  tunnels_stairs_bot: [-27.5, 2.125, -33.5],
+  lower_tunnels_west: [-26.5, 2.125, -35.5],
+  lower_tunnels_east: [-17.0, 2.125, -35.5],
+  // B Site, B Doors & B Window
+  b_tunnels_mouth: [-49.0, 4.875, -50.5],
+  b_car: [-41.0, 4.875, -51.5],
+  b_site_south: [-48.5, 4.875, -56.5],
+  b_default: [-41.0, 4.875, -59.5],
+  b_back_plat: [-48.5, 5.75, -64.5],
+  b_doors_in: [-36.5, 4.875, -56.0],
+  b_doors_out: [-30.5, 4.875, -56.0],
+  b_slope: [-24.5, 3.5, -56.0],
+  b_window_in: [-36.5, 5.0, -61.5],
+  b_window_sill: [-30.5, 5.375, -61.5],
+  b_window_drop: [-24.5, 3.875, -61.0],
 };
 
 for (const [name, p] of Object.entries(navRaw)) {
@@ -482,30 +584,181 @@ for (const [name, p] of Object.entries(navRaw)) {
   }
 }
 
-const spawnCT = sp(2.0, 1.125, -38.0);
+const spawnCT = [2.96, 1.625, -56.24];
 const ctCheck = snapToCleanCapsule(spawnCT);
 
-const spawnT = sp(3.5, 3.375, 12.5);
+const spawnT = [5.18, 4.875, 18.5];
 const tCheck = snapToCleanCapsule(spawnT);
 
 console.log(`[DE_DUST2] SPAWN_CT=${JSON.stringify(spawnCT)} blocked=${ctCheck.bodyBlocked}`);
 console.log(`[DE_DUST2] SPAWN_T=${JSON.stringify(spawnT)} blocked=${tCheck.bodyBlocked}`);
 
 const DUST2_EDGES = [
-  ['long_t', 'long_1'], ['long_1', 'long_2'], ['long_2', 'long_3'], ['long_3', 'long_4'],
-  ['long_4', 'elbow'], ['long_4', 'pit'], ['pit', 'elbow'], ['pit', 'barrels'],
-  ['elbow', 'barrels'], ['barrels', 'car'], ['car', 'long_corner'], ['elbow', 'long_corner'],
+  // T Spawn & Long House
+  ['t_spawn', 'long_t'], ['long_t', 'long_1'], ['long_1', 'long_2'],
+  ['long_2', 'long_doors_in'], ['long_doors_in', 'long_doors_mid'], ['long_doors_mid', 'long_3'],
+  ['long_3', 'long_doors_out'], ['long_doors_out', 'long_4'],
+  ['long_1', 't_east_corner'], ['t_east_corner', 'short_t'],
+  // A Long & Pit
+  ['long_4', 'elbow'], ['long_4', 'pit_neck'], ['pit_neck', 'pit'], ['pit_neck', 'elbow'], ['pit_neck', 'barrels'],
+  ['elbow', 'barrels'], ['barrels', 'car'], ['car', 'long_corner'],
   ['long_corner', 'ramp_top'], ['long_corner', 'site_e'],
+  // CT Spawn & A Ramp -> A Site
   ['ct_spawn', 'ramp_bot'], ['ramp_bot', 'ramp_mid'], ['ramp_mid', 'ramp_top'],
   ['ramp_top', 'site_e'], ['site_e', 'triple'], ['triple', 'goose'],
-  ['triple', 'site_n'], ['site_e', 'ninja'],
   ['goose', 'site_n'], ['site_n', 'default'], ['site_n', 'ninja'], ['ninja', 'default'],
   ['default', 'site_center'], ['default', 'site_s'], ['site_s', 'site_center'],
   ['site_center', 'site_nw'], ['site_center', 'site_sw'], ['site_nw', 'site_sw'],
+  // A Short / Catwalk
   ['site_sw', 'short_plat'], ['short_plat', 'stairs_top'], ['stairs_top', 'stairs_bot'],
   ['stairs_bot', 'short_2'], ['short_2', 'short_1'], ['short_1', 'short_t'],
-  ['short_t', 'long_1'], ['short_t', 'long_t'],
+  // T Spawn -> Suicide -> Top Mid -> Mid Doors -> CT Mid -> CT Spawn
+  ['t_spawn', 't_spawn_mid'], ['t_spawn_mid', 'suicide_top'],
+  ['suicide_top', 'suicide_mid'], ['suicide_mid', 'top_mid'],
+  ['top_mid', 'short_t'], ['top_mid', 'mid_alley'],
+  ['mid_alley', 'mid_slope'], ['mid_slope', 'xbox_bot'],
+  ['xbox_bot', 'mid_doors_south'], ['mid_doors_south', 'mid_doors_gap'],
+  ['mid_doors_gap', 'mid_doors_north'], ['mid_doors_north', 'ct_mid'],
+  ['ct_mid', 'ct_spawn'], ['ct_mid', 'ct_mid_west'],
+  // T Spawn West -> T Outside Tunnels -> Upper Tunnels
+  ['t_spawn', 't_spawn_ramp_e'],
+  ['t_spawn_ramp_e', 't_spawn_west'], ['t_spawn_west', 't_west_bridge'],
+  ['t_west_bridge', 't_west_ramp_top'], ['t_west_ramp_top', 't_west_ramp_mid'],
+  ['t_west_ramp_mid', 't_west_ramp_bot'], ['t_west_ramp_bot', 't_outside_tunnels'],
+  ['t_outside_tunnels', 'upper_tunnels_entry'], ['upper_tunnels_entry', 'upper_tunnels_mid'],
+  // Upper Tunnels <-> Lower Tunnels <-> Mid
+  ['upper_tunnels_mid', 'tunnels_stairs_top'], ['tunnels_stairs_top', 'tunnels_stairs_turn'],
+  ['tunnels_stairs_turn', 'tunnels_stairs_bot'], ['tunnels_stairs_bot', 'lower_tunnels_west'],
+  ['lower_tunnels_west', 'lower_tunnels_east'], ['lower_tunnels_east', 'xbox_bot'],
+  // Upper Tunnels -> B Site
+  ['upper_tunnels_mid', 'upper_tunnels_west'], ['upper_tunnels_west', 'upper_tunnels_exit'],
+  ['upper_tunnels_exit', 'b_tunnels_mouth'],
+  ['b_tunnels_mouth', 'b_car'], ['b_tunnels_mouth', 'b_site_south'],
+  ['b_car', 'b_site_south'], ['b_car', 'b_default'], ['b_car', 'b_doors_in'],
+  ['b_site_south', 'b_default'], ['b_site_south', 'b_back_plat'],
+  ['b_default', 'b_doors_in'], ['b_default', 'b_window_in'],
+  // B Doors & B Window <-> CT Mid
+  ['b_doors_in', 'b_doors_out'], ['b_doors_out', 'b_slope'], ['b_slope', 'ct_mid_west'],
+  ['b_window_in', 'b_window_sill'], ['b_window_sill', 'b_window_drop'], ['b_window_drop', 'ct_mid_west'],
 ];
+
+// Built-in Physics Walk Verifier (Circle-AABB SAT + STEP_HEIGHT=0.42m matching KinematicPlayerController)
+const PLAYER_RADIUS = 0.4;
+const PLAYER_HEIGHT = 1.9;
+const STEP_HEIGHT = 0.42;
+
+function resolveWalkStep(x, y, z, vx, vz) {
+  let outX = x;
+  let outY = y;
+  let outZ = z;
+  let outVx = vx;
+  let outVz = vz;
+
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      const bMinX = b[0], bMaxX = b[1], bMinY = b[2], bMaxY = b[3], bMinZ = b[4], bMaxZ = b[5];
+      if (outY + PLAYER_HEIGHT <= bMinY + 0.001 || outY >= bMaxY - 0.001) continue;
+      if (outX + PLAYER_RADIUS < bMinX || outX - PLAYER_RADIUS > bMaxX || outZ + PLAYER_RADIUS < bMinZ || outZ - PLAYER_RADIUS > bMaxZ) continue;
+
+      const stepDelta = bMaxY - outY;
+      if (stepDelta > 0 && stepDelta <= STEP_HEIGHT + 0.001) {
+        const steppedY = bMaxY;
+        let blockedAbove = false;
+        for (let j = 0; j < boxes.length; j++) {
+          if (j === i) continue;
+          const u = boxes[j];
+          if (steppedY + PLAYER_HEIGHT <= u[2] + 0.001 || steppedY >= u[3] - 0.001) continue;
+          const cxU = Math.max(u[0], Math.min(outX, u[1]));
+          const czU = Math.max(u[4], Math.min(outZ, u[5]));
+          const dxU = outX - cxU;
+          const dzU = outZ - czU;
+          if (dxU * dxU + dzU * dzU < (PLAYER_RADIUS - 0.002) * (PLAYER_RADIUS - 0.002)) {
+            blockedAbove = true;
+            break;
+          }
+        }
+        if (!blockedAbove) {
+          outY = steppedY;
+          continue;
+        }
+      }
+
+      const closestX = Math.max(bMinX, Math.min(outX, bMaxX));
+      const closestZ = Math.max(bMinZ, Math.min(outZ, bMaxZ));
+      const dx = outX - closestX;
+      const dz = outZ - closestZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq >= PLAYER_RADIUS * PLAYER_RADIUS) continue;
+
+      let nx = 0, nz = 0, overlap = 0;
+      if (distSq > 1e-8) {
+        const dist = Math.sqrt(distSq);
+        nx = dx / dist;
+        nz = dz / dist;
+        overlap = PLAYER_RADIUS - dist;
+      } else {
+        const dLeft = outX - bMinX, dRight = bMaxX - outX, dBack = outZ - bMinZ, dFront = bMaxZ - outZ;
+        const minPen = Math.min(dLeft, dRight, dBack, dFront);
+        if (minPen === dLeft) { nx = -1; overlap = dLeft + PLAYER_RADIUS; }
+        else if (minPen === dRight) { nx = 1; overlap = dRight + PLAYER_RADIUS; }
+        else if (minPen === dBack) { nz = -1; overlap = dBack + PLAYER_RADIUS; }
+        else { nz = 1; overlap = dFront + PLAYER_RADIUS; }
+      }
+      outX += nx * overlap;
+      outZ += nz * overlap;
+      const vn = outVx * nx + outVz * nz;
+      if (vn < 0) {
+        outVx -= vn * nx;
+        outVz -= vn * nz;
+      }
+    }
+  }
+
+  // Gravity / floor support snap
+  let supportY = -99;
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (b[3] > outY + 0.15) continue;
+    const cx = Math.max(b[0], Math.min(outX, b[1]));
+    const cz = Math.max(b[4], Math.min(outZ, b[5]));
+    const dx = outX - cx, dz = outZ - cz;
+    if (dx * dx + dz * dz < (PLAYER_RADIUS - 0.01) * (PLAYER_RADIUS - 0.01)) {
+      if (b[3] > supportY) supportY = b[3];
+    }
+  }
+  if (supportY > -50 && outY > supportY) {
+    outY = Math.max(supportY, outY - 0.35);
+  }
+  return { x: outX, y: outY, z: outZ };
+}
+
+function testEdgeWalk(aId, bId) {
+  const a = navRaw[aId];
+  const b = navRaw[bId];
+  let x = a[0], y = a[1], z = a[2];
+  const totalDist = Math.hypot(b[0] - x, b[2] - z);
+  const maxSteps = Math.ceil(totalDist / 0.12) + 50;
+  for (let s = 0; s < maxSteps; s++) {
+    const dx = b[0] - x;
+    const dz = b[2] - z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= 0.45 && Math.abs(b[1] - y) <= 1.1) return { ok: true };
+    const step = Math.min(0.14, dist);
+    const vx = (dx / dist) * 5.2;
+    const vz = (dz / dist) * 5.2;
+    const res = resolveWalkStep(x + (dx / dist) * step, y, z + (dz / dist) * step, vx, vz);
+    x = res.x;
+    y = res.y;
+    z = res.z;
+  }
+  return {
+    ok: false,
+    stuckAt: [+(x).toFixed(2), +(y).toFixed(2), +(z).toFixed(2)],
+    distRem: +(Math.hypot(b[0] - x, b[2] - z)).toFixed(2),
+    dy: +(b[1] - y).toFixed(2),
+  };
+}
 
 const adj = {};
 for (const k of Object.keys(navRaw)) adj[k] = new Set();
@@ -516,48 +769,69 @@ for (const [a, b] of DUST2_EDGES) {
   }
 }
 
+let passEdges = 0;
+let failEdges = 0;
+for (const [id, nbrSet] of Object.entries(adj)) {
+  for (const nb of nbrSet) {
+    const res = testEdgeWalk(id, nb);
+    if (res.ok) {
+      passEdges++;
+    } else {
+      failEdges++;
+      console.warn(`  [EDGE FAIL] ${id} ${JSON.stringify(navRaw[id])} -> ${nb} ${JSON.stringify(navRaw[nb])}:`, res);
+    }
+  }
+}
+console.log(`[DE_DUST2] Directed NavGraph Edge Walk Verification: ${passEdges} passed, ${failEdges} failed (${Object.keys(navRaw).length} total nodes)`);
+
+function classifyNodeCallout(id) {
+  if (id === 'ct_spawn') return 'CT SPAWN';
+  if (id.startsWith('ct_mid')) return 'CT MID';
+  if (id.startsWith('mid_doors')) return 'MID DOORS';
+  if (id === 'top_mid' || id.startsWith('suicide') || id === 'mid_alley' || id === 'mid_slope' || id === 'xbox_bot') return 'TOP MID';
+  if (id.startsWith('lower_tunnels') || id === 'tunnels_stairs_bot') return 'LOWER TUNNELS';
+  if (id.startsWith('upper_tunnels') || id.startsWith('tunnels_stairs')) return 'UPPER TUNNELS';
+  if (id === 't_outside_tunnels' || id.startsWith('t_west_ramp')) return 'T OUTSIDE TUNNELS';
+  if (id.startsWith('t_spawn') || id === 't_west_bridge' || id === 't_east_corner') return 'T SPAWN';
+  if (id.startsWith('b_doors') || id === 'b_slope') return 'B DOORS';
+  if (id.startsWith('b_window')) return 'B WINDOW';
+  if (id.startsWith('b_')) return 'B SITE';
+  if (id.startsWith('ramp_') || id === 'site_e' || id === 'triple') return 'A RAMP';
+  if (id.startsWith('short_')) return 'A SHORT';
+  if (id.startsWith('stairs_')) return 'SHORT STAIRS';
+  if (id.startsWith('pit')) return 'LONG PIT';
+  if (id === 'car' || id === 'barrels' || id === 'long_corner') return 'LONG CAR';
+  if (id.startsWith('long_') || id === 'elbow') return 'A LONG';
+  if (id === 'goose') return 'GOOSE';
+  return 'A SITE';
+}
+
 const navNodesOut = {};
 for (const [id, p] of Object.entries(navRaw)) {
   const nbrs = [...adj[id]];
-  const callout = id.startsWith('ct_')
-    ? 'CT SPAWN'
-    : id.startsWith('ramp_') || id === 'site_e' || id === 'triple'
-      ? 'A RAMP'
-      : id.startsWith('short_')
-        ? 'A SHORT'
-        : id.startsWith('stairs_')
-          ? 'SHORT STAIRS'
-          : id === 'pit'
-            ? 'LONG PIT'
-            : id === 'car' || id === 'barrels' || id === 'long_corner'
-              ? 'LONG CAR'
-              : id.startsWith('long_') || id === 'elbow'
-                ? 'A LONG'
-                : id === 'goose'
-                  ? 'GOOSE'
-                  : 'A SITE';
+  const callout = classifyNodeCallout(id);
   navNodesOut[id] = {
     id,
     pos: { x: p[0], y: p[1], z: p[2] },
     neighbors: nbrs,
     callout,
-    coverType: /car|barrels|default|triple|ninja|goose|corner|elbow|plat/.test(id) ? 'HIGH' : 'LOW',
-    isChoke: /long_corner|stairs_top|ramp_top|long_1|short_plat/.test(id),
+    coverType: /car|barrels|default|triple|ninja|goose|corner|elbow|plat|doors|window|xbox/.test(id) ? 'HIGH' : 'LOW',
+    isChoke: /long_corner|stairs_top|ramp_top|long_doors|short_plat|mid_doors|b_doors|b_window|upper_tunnels_exit/.test(id),
     watchAngles: [0, Math.PI * 0.5, Math.PI, -Math.PI * 0.5],
     retreatNodeIds: nbrs.slice(0, 2),
   };
 }
 
 const botConfigs = [
-  // 4 Allied Vanguard CT Defenders (CT Spawn -> CT Ramp -> A Site / Long / Short / Goose)
+  // 4 Allied Vanguard CT Defenders (2 A Site/Long, 1 Mid Doors/CT Mid, 1 B Site/Doors)
   {
     id: 'van-alpha',
     name: 'Vanguard-Alpha',
     team: 'Vanguard',
     waypoints: [
-      sp(4.5, 1.125, -38.0),
-      sp(19.0, 3.375, -38.0),
-      sp(24.25, 5.25, -46.75),
+      navRaw.ct_spawn.slice(),
+      navRaw.ramp_top.slice(),
+      navRaw.goose.slice(),
     ],
   },
   {
@@ -565,9 +839,9 @@ const botConfigs = [
     name: 'Vanguard-Bravo',
     team: 'Vanguard',
     waypoints: [
-      sp(-0.5, 1.125, -38.0),
-      sp(24.25, 3.625, -40.25),
-      sp(14.5, 5.0, -44.5),
+      navRaw.ct_mid.slice(),
+      navRaw.mid_doors_north.slice(),
+      navRaw.short_plat.slice(),
     ],
   },
   {
@@ -575,9 +849,9 @@ const botConfigs = [
     name: 'Vanguard-Charlie',
     team: 'Vanguard',
     waypoints: [
-      sp(-4.5, 1.125, -38.0),
-      sp(11.5, 5.0, -44.5),
-      sp(6.5, 5.0, -36.5),
+      navRaw.ct_mid_west.slice(),
+      navRaw.b_doors_in.slice(),
+      navRaw.b_default.slice(),
     ],
   },
   {
@@ -585,20 +859,20 @@ const botConfigs = [
     name: 'Vanguard-Delta',
     team: 'Vanguard',
     waypoints: [
-      sp(6.5, 1.125, -38.5),
-      sp(24.5, 3.375, -33.0),
-      sp(25.0, 3.375, -26.5),
+      navRaw.ramp_bot.slice(),
+      navRaw.long_corner.slice(),
+      navRaw.car.slice(),
     ],
   },
-  // 5 Syndicate T Attackers (3 Long Doors + 2 Short/Catwalk split!)
+  // 5 Syndicate T Attackers (A Long, A Short, Mid-to-B, Upper B Tunnels)
   {
     id: 'syn-1',
     name: 'Syndicate-Viper',
     team: 'Syndicate',
     waypoints: [
-      sp(5.0, 3.375, 12.5),
-      sp(11.0, 3.375, -2.0),
-      sp(14.5, 5.0, -44.5),
+      navRaw.long_t.slice(),
+      navRaw.long_4.slice(),
+      navRaw.default.slice(),
     ],
   },
   {
@@ -606,9 +880,9 @@ const botConfigs = [
     name: 'Syndicate-Specter',
     team: 'Syndicate',
     waypoints: [
-      sp(2.0, 3.375, 12.5),
-      sp(17.5, 3.375, -14.0),
-      sp(19.25, 5.0, -45.25),
+      navRaw.t_spawn.slice(),
+      navRaw.elbow.slice(),
+      navRaw.site_n.slice(),
     ],
   },
   {
@@ -616,9 +890,9 @@ const botConfigs = [
     name: 'Syndicate-Kobra',
     team: 'Syndicate',
     waypoints: [
-      sp(4.0, 3.375, 10.0),
-      sp(20.5, 3.375, -17.5),
-      sp(24.25, 5.25, -46.75),
+      navRaw.suicide_top.slice(),
+      navRaw.xbox_bot.slice(),
+      navRaw.short_plat.slice(),
     ],
   },
   {
@@ -626,9 +900,9 @@ const botConfigs = [
     name: 'Syndicate-Reaper',
     team: 'Syndicate',
     waypoints: [
-      sp(-2.5, 3.375, -25.5),
-      sp(5.5, 5.0, -32.0),
-      sp(11.5, 5.0, -44.5),
+      navRaw.t_outside_tunnels.slice(),
+      navRaw.upper_tunnels_mid.slice(),
+      navRaw.b_default.slice(),
     ],
   },
   {
@@ -636,9 +910,9 @@ const botConfigs = [
     name: 'Syndicate-Nomad',
     team: 'Syndicate',
     waypoints: [
-      sp(2.0, 3.375, -26.0),
-      sp(6.5, 5.0, -36.5),
-      sp(14.5, 5.0, -44.5),
+      navRaw.top_mid.slice(),
+      navRaw.lower_tunnels_west.slice(),
+      navRaw.b_back_plat.slice(),
     ],
   },
 ];
@@ -659,10 +933,8 @@ const botsTs = botConfigs.map((b) => ({
   waypoints: b.waypoints.map((w) => ({ x: w[0], y: w[1], z: w[2] })),
 }));
 
-const siteA = sp(14.5, 5.0, -44.5);
-snapToCleanCapsule(siteA);
-const siteB = sp(-31.0, 3.375, -40.0);
-snapToCleanCapsule(siteB);
+const siteA = navRaw.default.slice();
+const siteB = navRaw.b_default.slice();
 
 const ts = `// AUTO-GENERATED by scripts/build-de-dust2.mjs from packages/client/public/models/de_dust2.glb
 // Exact SAT 3D triangle-AABB colliders scaled ${WORLD_SCALE}x to authentic 1:1 CS human proportions (Y shifted +${Y_OFF}m).
@@ -712,26 +984,35 @@ export const DE_DUST2_BOMBSITES = {
   B: {
     name: 'B' as const,
     center: { x: ${siteB[0]}, y: ${siteB[1]}, z: ${siteB[2]} },
-    radius: ${s1(6.0)},
+    radius: ${s1(6.5)},
   },
 };
 
 export const DE_DUST2_SPAWN_ZONES = {
-  VANGUARD_BUY_ZONE: { minX: ${s1(-12)}, maxX: ${s1(12)}, minZ: ${s1(-44)}, maxZ: ${s1(-34)} },
-  SYNDICATE_BUY_ZONE: { minX: ${s1(-16)}, maxX: ${s1(16)}, minZ: ${s1(4)}, maxZ: ${s1(24)} },
+  VANGUARD_BUY_ZONE: { minX: ${s1(-15)}, maxX: ${s1(12)}, minZ: ${s1(-44)}, maxZ: ${s1(-34)} },
+  SYNDICATE_BUY_ZONE: { minX: ${s1(-36)}, maxX: ${s1(16)}, minZ: ${s1(4)}, maxZ: ${s1(24)} },
 };
 
 export const DE_DUST2_CALLOUT_ZONES: CalloutZone[] = [
-  { name: 'CT SPAWN', minX: ${s1(-12)}, maxX: ${s1(10)}, minZ: ${s1(-43)}, maxZ: ${s1(-34)}, minY: -0.5, maxY: ${s1(2.6)} },
+  { name: 'CT SPAWN', minX: -6, maxX: 15, minZ: -64, maxZ: -50, minY: -0.5, maxY: 3.85 },
+  { name: 'CT MID', minX: -22, maxX: -6, minZ: -65, maxZ: -44, minY: -0.5, maxY: 4.5 },
+  { name: 'MID DOORS', minX: -16, maxX: -5, minZ: -45, maxZ: -38, minY: 0.5, maxY: 5.5 },
+  { name: 'TOP MID', minX: -16, maxX: -4, minZ: -38, maxZ: 12, minY: 1.0, maxY: 7.5 },
+  { name: 'LOWER TUNNELS', minX: -32, maxX: -14, minZ: -40, maxZ: -29, minY: 0.5, maxY: 4.6 },
+  { name: 'UPPER TUNNELS', minX: -54, maxX: -28, minZ: -48, maxZ: -15, minY: 4.6, maxY: 9.0 },
+  { name: 'T OUTSIDE TUNNELS', minX: -54, maxX: -36, minZ: -15, maxZ: 10, minY: 4.0, maxY: 9.0 },
+  { name: 'B DOORS', minX: -37, maxX: -22, minZ: -59, maxZ: -52, minY: 2.0, maxY: 7.5 },
+  { name: 'B WINDOW', minX: -37, maxX: -22, minZ: -66, maxZ: -59, minY: 2.0, maxY: 8.5 },
+  { name: 'B SITE', minX: -55, maxX: -35, minZ: -71, maxZ: -48, minY: 4.0, maxY: 9.5 },
   { name: 'A RAMP', minX: ${s1(9)}, maxX: ${s1(28)}, minZ: ${s1(-45)}, maxZ: ${s1(-35)}, minY: ${s1(1.2)}, maxY: ${s1(4.9)} },
   { name: 'GOOSE', minX: ${s1(21)}, maxX: ${s1(28)}, minZ: ${s1(-50)}, maxZ: ${s1(-45)}, minY: ${s1(4.8)}, maxY: ${s1(8.5)} },
   { name: 'A SITE', minX: ${s1(7)}, maxX: ${s1(23)}, minZ: ${s1(-49)}, maxZ: ${s1(-40)}, minY: ${s1(4.5)}, maxY: ${s1(8.5)} },
   { name: 'SHORT STAIRS', minX: ${s1(3)}, maxX: ${s1(8)}, minZ: ${s1(-33)}, maxZ: ${s1(-26)} },
   { name: 'A SHORT', minX: ${s1(-6)}, maxX: ${s1(9)}, minZ: ${s1(-41)}, maxZ: ${s1(-8)}, minY: ${s1(3.0)}, maxY: ${s1(8.0)} },
-  { name: 'LONG PIT', minX: ${s1(21)}, maxX: ${s1(28)}, minZ: ${s1(-13)}, maxZ: ${s1(-4)}, minY: -0.5, maxY: ${s1(2.8)} },
+  { name: 'LONG PIT', minX: ${s1(21)}, maxX: ${s1(28)}, minZ: ${s1(-15)}, maxZ: ${s1(-4)}, minY: -0.5, maxY: ${s1(3.5)} },
   { name: 'LONG CAR', minX: ${s1(22)}, maxX: ${s1(28)}, minZ: ${s1(-35)}, maxZ: ${s1(-19)} },
-  { name: 'A LONG', minX: ${s1(2)}, maxX: ${s1(28)}, minZ: ${s1(-20)}, maxZ: ${s1(16)} },
-  { name: 'B SITE', minX: ${s1(-40)}, maxX: ${s1(-22)}, minZ: ${s1(-48)}, maxZ: ${s1(-30)} },
+  { name: 'A LONG', minX: ${s1(2)}, maxX: ${s1(28)}, minZ: ${s1(-20)}, maxZ: ${s1(10)} },
+  { name: 'T SPAWN', minX: -54, maxX: 16, minZ: 10, maxZ: 26 },
   { name: 'DE_DUST2', minX: ${MIN_X}, maxX: ${MAX_X}, minZ: ${MIN_Z}, maxZ: ${MAX_Z} },
 ];
 
@@ -753,3 +1034,4 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = ${JSON.stringify(botsTs, null,
 
 fs.writeFileSync(OUT_TS, ts, 'utf8');
 console.log(`[DE_DUST2] Wrote ${OUT_TS} (${(ts.length / 1024).toFixed(1)} KB)`);
+

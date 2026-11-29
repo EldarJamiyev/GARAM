@@ -79,6 +79,10 @@ export interface AStarOptions {
   blocks?: MapBlockCollider[];
   /** Optional SpatialGrid for O(1) LOS acceleration during nearest-node lookup */
   spatialGrid?: SpatialGrid;
+  /** Optional temporary blocked directed edges (`fromId->toId` -> expireSimTimeSec) */
+  blockedEdges?: ReadonlyMap<string, number>;
+  /** Current simulation time in seconds for blockedEdges expiration */
+  simTimeSec?: number;
 }
 
 export interface PathResult {
@@ -715,37 +719,57 @@ export function findNearestNavNode(
   navGraph: Record<string, NavNode> = CS_OFFICE_NAV_GRAPH,
   spatialGrid?: SpatialGrid
 ): NavNode {
-  let closest: NavNode | null = null;
-  let minDistSq = Infinity;
-  let closestWithLOS: NavNode | null = null;
-  let minLOSDistSq = Infinity;
+  const keys = Object.keys(navGraph);
+  if (keys.length === 0) {
+    return navGraph['main_hall_north'];
+  }
 
-  const eyeA = { x: pos.x, y: pos.y + 1.2, z: pos.z };
+  if (!blocks || blocks.length === 0) {
+    let closest: NavNode | null = null;
+    let minDistSq = Infinity;
+    for (let i = 0; i < keys.length; i++) {
+      const node = navGraph[keys[i]];
+      if (filter && !filter(node)) continue;
+      const dx = node.pos.x - pos.x;
+      const dy = (node.pos.y - pos.y) * 1.5;
+      const dz = node.pos.z - pos.z;
+      const dSq = dx * dx + dy * dy + dz * dz;
+      if (dSq < minDistSq) {
+        minDistSq = dSq;
+        closest = node;
+      }
+    }
+    return closest || navGraph['main_hall_north'] || navGraph[keys[0]];
+  }
 
-  for (const key of Object.keys(navGraph)) {
-    const node = navGraph[key];
+  const candidates: Array<{ node: NavNode; dSq: number }> = [];
+  for (let i = 0; i < keys.length; i++) {
+    const node = navGraph[keys[i]];
     if (filter && !filter(node)) continue;
-
     const dx = node.pos.x - pos.x;
     const dy = (node.pos.y - pos.y) * 1.5;
     const dz = node.pos.z - pos.z;
-    const dSq = dx * dx + dy * dy + dz * dz;
+    candidates.push({ node, dSq: dx * dx + dy * dy + dz * dz });
+  }
+  if (candidates.length === 0) {
+    return navGraph['main_hall_north'] || navGraph[keys[0]];
+  }
+  candidates.sort((a, b) => a.dSq - b.dSq);
+  if (candidates[0].dSq < 0.04) {
+    return candidates[0].node;
+  }
 
-    if (dSq < minDistSq) {
-      minDistSq = dSq;
-      closest = node;
-    }
-
-    if (blocks && blocks.length > 0 && dSq < minLOSDistSq) {
-      const eyeB = { x: node.pos.x, y: node.pos.y + 1.2, z: node.pos.z };
-      if (hasLineOfSight(eyeA, eyeB, blocks, [], spatialGrid)) {
-        minLOSDistSq = dSq;
-        closestWithLOS = node;
-      }
+  const eyeA = { x: pos.x, y: pos.y + 1.2, z: pos.z };
+  const maxCheck = Math.min(candidates.length, 10);
+  for (let i = 0; i < maxCheck; i++) {
+    const node = candidates[i].node;
+    const eyeB = { x: node.pos.x, y: node.pos.y + 1.2, z: node.pos.z };
+    if (hasLineOfSight(eyeA, eyeB, blocks, [], spatialGrid)) {
+      return node;
     }
   }
 
-  return closestWithLOS || closest || navGraph['main_hall_north'] || Object.values(navGraph)[0];
+  return candidates[0].node;
 }
 
 function dist3D(a: Vec3, b: Vec3): number {
@@ -961,6 +985,10 @@ export function findPathAStarDetailed(
       const neighbor = navGraph[neighborId];
       if (!neighbor) continue;
 
+      const edgeKey = `${currentId}->${neighborId}`;
+      const blockedUntil = options.blockedEdges?.get(edgeKey);
+      const isEdgePenalized = blockedUntil !== undefined && (options.simTimeSec === undefined || options.simTimeSec < blockedUntil);
+
       let stepCost: number;
       if (edgeCostEvaluator) {
         const edge = buildDefaultEdge(currentNode, neighbor);
@@ -971,9 +999,10 @@ export function findPathAStarDetailed(
           Math.max(0, breakdown.dangerPenalty) +
           Math.max(0, breakdown.exposurePenalty) +
           Math.max(0, breakdown.hazardPenalty) +
-          Math.max(0, breakdown.congestionPenalty);
+          Math.max(0, breakdown.congestionPenalty) +
+          (isEdgePenalized ? 12.0 : 0);
       } else {
-        const penalty = dynamicWeights?.[neighborId] ?? 0;
+        const penalty = (dynamicWeights?.[neighborId] ?? 0) + (isEdgePenalized ? 25.0 : 0);
         stepCost = (dist3D(currentNode.pos, neighbor.pos) + Math.max(0, penalty)) / safeMaxSpeed;
       }
 
@@ -1005,23 +1034,34 @@ export function findPathAStar(
   goal: Vec3,
   dynamicWeights?: Record<string, number>,
   blocks?: MapBlockCollider[],
-  navGraph: Record<string, NavNode> = CS_OFFICE_NAV_GRAPH
+  navGraph: Record<string, NavNode> = CS_OFFICE_NAV_GRAPH,
+  extraOptions?: Partial<AStarOptions>
 ): Vec3[] {
   const result = findPathAStarDetailed(start, goal, navGraph, {
     dynamicWeights,
     blocks,
+    ...extraOptions,
   });
   return result.reachable ? result.path : [];
 }
 
 export type SyndicateStrategy =
+  | 'FAST_A_LONG'
+  | 'A_SPLIT_EXEC'
+  | 'FAST_B_RUSH'
+  | 'MID_TO_B_SPLIT'
+  | 'DEFAULT_MAP_CONTROL'
+  | 'FAKE_AND_ROTATE'
   | 'RUSH_A_LONG'
   | 'SPLIT_A_MID'
   | 'RUSH_B_TUNNELS'
-  | 'MID_TO_B_SPLIT'
   | 'DEFAULT_PICKS_AND_LATE_EXEC';
 
 export type VanguardStrategy =
+  | '2A_1MID_2B'
+  | '3A_1MID_1B'
+  | '2A_2MID_1B'
+  | 'RETAKE_PASSIVE'
   | 'STANDARD_2_1_2'
   | 'AGGRESSIVE_MID_CONTROL'
   | 'HEAVY_A_STACK'
@@ -1032,20 +1072,44 @@ export interface RoundStrategySelection {
   vanguard: VanguardStrategy;
 }
 
-export function rollRandomStrategies(): RoundStrategySelection {
+export function rollRandomStrategies(seed?: number, roundNumber?: number): RoundStrategySelection {
   const synStrategies: SyndicateStrategy[] = [
-    'RUSH_A_LONG',
-    'SPLIT_A_MID',
-    'RUSH_B_TUNNELS',
+    'FAST_A_LONG',
+    'A_SPLIT_EXEC',
+    'FAST_B_RUSH',
     'MID_TO_B_SPLIT',
-    'DEFAULT_PICKS_AND_LATE_EXEC',
+    'DEFAULT_MAP_CONTROL',
+    'FAKE_AND_ROTATE',
   ];
   const vanStrategies: VanguardStrategy[] = [
-    'STANDARD_2_1_2',
-    'AGGRESSIVE_MID_CONTROL',
-    'HEAVY_A_STACK',
-    'RETAKE_ANCHOR',
+    '2A_1MID_2B',
+    '3A_1MID_1B',
+    '2A_2MID_1B',
+    'RETAKE_PASSIVE',
   ];
+
+  if (roundNumber !== undefined) {
+    const baseSeed = seed ?? 1337;
+    const shuffleWithSeed = <T>(arr: readonly T[], s: number): T[] => {
+      const copy = [...arr];
+      let state = (s | 0) >>> 0 || 0x6d2b79f5;
+      for (let i = copy.length - 1; i > 0; i--) {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        const j = state % (i + 1);
+        const tmp = copy[i];
+        copy[i] = copy[j];
+        copy[j] = tmp;
+      }
+      return copy;
+    };
+    const synPerm = shuffleWithSeed(synStrategies, baseSeed ^ 0x9e3779b9);
+    const vanPerm = shuffleWithSeed(vanStrategies, baseSeed ^ 0x85ebca6b);
+    const rIdx = Math.max(0, (roundNumber | 0) - 1);
+    return {
+      syndicate: synPerm[rIdx % synPerm.length],
+      vanguard: vanPerm[rIdx % vanPerm.length],
+    };
+  }
 
   return {
     syndicate: synStrategies[Math.floor(Math.random() * synStrategies.length)],

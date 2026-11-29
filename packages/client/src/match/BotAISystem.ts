@@ -7,6 +7,7 @@ import {
   SpatialGrid,
   hasLineOfSight,
   resolveHorizontalAABB,
+  clampHorizontalDisplacement,
   computeSpreadRayDirection,
   KINEMATICS,
   MapBounds,
@@ -39,6 +40,7 @@ import {
 } from '@garam/shared';
 import { BotEntity } from '../maps/DeCitadelMap.js';
 import type { RadioCommsManager } from './RadioCommsManager.js';
+import type { RoundManager } from './RoundManager.js';
 
 export interface BotMapConfig {
   navGraph: Record<string, NavNode>;
@@ -277,13 +279,17 @@ interface BotInternalState {
   holdWatchYaw: number;
   hasCommittedPostPlant: boolean;
   swayPhase: number;
-  // Unstuck steering
+  // 3-Stage Unstuck steering & blockedEdges
   lastDisplacementPos: THREE.Vector3;
   stuckTimer: number;
   unstuckDuration: number;
   unstuckDir: THREE.Vector3;
   consecutiveStuckCount: number;
-  // Audio investigation
+  blockedEdges: Map<string, number>;
+  // C4 Fake-Defuse & Retake state
+  hasFakeDefused: boolean;
+  fakeDefuseHoldTimer: number;
+  // Audio investigation & active chasing
   soundInvestigateTarget: THREE.Vector3 | null;
   soundInvestigateTimer: number;
   hasThrownSmoke: boolean;
@@ -402,6 +408,9 @@ export class BotAISystem {
       unstuckDuration: 0,
       unstuckDir: new THREE.Vector3(),
       consecutiveStuckCount: 0,
+      blockedEdges: new Map(),
+      hasFakeDefused: false,
+      fakeDefuseHoldTimer: 0,
       soundInvestigateTarget: null,
       soundInvestigateTimer: 0,
       hasThrownSmoke: false,
@@ -416,7 +425,7 @@ export class BotAISystem {
 
   public startNewRound(roundNumber: number, bots: BotEntity[], ctLossStreak = 0, tLossStreak = 0): void {
     this.roundStartTime = performance.now();
-    this.currentStrategies = rollRandomStrategies();
+    this.currentStrategies = rollRandomStrategies(undefined, roundNumber);
     this.botStates.clear();
     this.hasLastPlayerFeet = false;
     this.playerVelX = 0;
@@ -456,7 +465,7 @@ export class BotAISystem {
       true
     );
 
-    const { navGraph, blocks: mapBlocks, bombsites, vanguardHolds, syndicateExecutes } = this.mapConfig;
+    const { navGraph, blocks: mapBlocks, bombsites, vanguardHolds, syndicateExecutes, strategyRoutes } = this.mapConfig;
     const nodePos = (id: string, fallback: Vec3): Vec3 => navGraph[id]?.pos ?? fallback;
 
     const pickSeparatedHoldNode = (
@@ -499,8 +508,22 @@ export class BotAISystem {
       return chosen;
     };
 
+    const toNodePool = (wps?: readonly { position: Vec3 }[]): readonly string[] => {
+      if (!wps || wps.length === 0) return syndicateExecutes;
+      return wps.map((wp) => findNearestNavNode(wp.position, undefined, mapBlocks, navGraph).id);
+    };
+    const toAnchorPool = (pts?: readonly Vec3[]): readonly string[] => {
+      if (!pts || pts.length === 0) return vanguardHolds;
+      return pts.map((pt) => findNearestNavNode(pt, undefined, mapBlocks, navGraph).id);
+    };
+
     const usedSynNodes = new Set<string>();
     const usedSynPositions: Vec3[] = [];
+    const longAPool = toNodePool(strategyRoutes?.lanes.longA);
+    const shortAPool = toNodePool(strategyRoutes?.lanes.shortA);
+    const tunnelsBPool = toNodePool(strategyRoutes?.lanes.tunnelsB);
+    const midBPool = toNodePool(strategyRoutes?.lanes.midB);
+
     synBots.forEach((bot, index) => {
       const decision = synBuys[index];
       bot.armor = decision.buyArmor ? 100 : 0;
@@ -509,24 +532,39 @@ export class BotAISystem {
       bot.rig?.setWeapon(weaponId);
 
       let role: BotInternalState['role'] = 'entry';
-      let dest: Vec3 = bombsites.A.center;
+      let rawDest: Vec3 = bombsites.A.center;
+      const synPlan = this.currentStrategies.syndicate;
 
-      if (this.currentStrategies.syndicate === 'RUSH_A_LONG') {
+      if (synPlan === 'FAST_A_LONG' || synPlan === 'RUSH_A_LONG') {
         role = index === 0 ? 'entry' : index === 4 ? 'lurker' : 'support';
-        dest = pickSeparatedHoldNode(syndicateExecutes, index, usedSynNodes, usedSynPositions, bombsites.A.center);
-      } else if (this.currentStrategies.syndicate === 'SPLIT_A_MID') {
-        role = index < 2 ? 'entry' : 'rotator';
-        dest = pickSeparatedHoldNode(syndicateExecutes, index + 2, usedSynNodes, usedSynPositions, bombsites.A.center);
-      } else if (this.currentStrategies.syndicate === 'RUSH_B_TUNNELS') {
+        const pool = index === 4 ? tunnelsBPool : longAPool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedSynNodes, usedSynPositions, bombsites.A.center);
+      } else if (synPlan === 'A_SPLIT_EXEC' || synPlan === 'SPLIT_A_MID') {
+        role = index < 2 ? 'entry' : index === 4 ? 'lurker' : 'support';
+        const pool = index < 2 ? longAPool : index < 4 ? shortAPool : tunnelsBPool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedSynNodes, usedSynPositions, bombsites.A.center);
+      } else if (synPlan === 'FAST_B_RUSH' || synPlan === 'RUSH_B_TUNNELS') {
         role = index === 0 ? 'entry' : index === 4 ? 'lurker' : 'support';
-        dest = pickSeparatedHoldNode(syndicateExecutes, index + 4, usedSynNodes, usedSynPositions, bombsites.B.center);
-      } else if (this.currentStrategies.syndicate === 'MID_TO_B_SPLIT') {
-        role = index < 3 ? 'entry' : 'support';
-        dest = pickSeparatedHoldNode(syndicateExecutes, index + 1, usedSynNodes, usedSynPositions, bombsites.B.center);
+        const pool = index === 4 ? shortAPool : tunnelsBPool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedSynNodes, usedSynPositions, bombsites.B.center);
+      } else if (synPlan === 'MID_TO_B_SPLIT') {
+        role = index < 2 ? 'entry' : 'support';
+        const pool = index < 2 ? tunnelsBPool : midBPool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedSynNodes, usedSynPositions, bombsites.B.center);
+      } else if (synPlan === 'DEFAULT_MAP_CONTROL' || synPlan === 'DEFAULT_PICKS_AND_LATE_EXEC') {
+        role = index === 0 ? 'entry' : index >= 3 ? 'lurker' : 'rotator';
+        const pool = index === 0 ? longAPool : index <= 2 ? shortAPool : tunnelsBPool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedSynNodes, usedSynPositions, bombsites.A.center);
       } else {
-        role = index === 0 ? 'entry' : index === 1 ? 'lurker' : 'rotator';
-        dest = pickSeparatedHoldNode(syndicateExecutes, index, usedSynNodes, usedSynPositions, bombsites.A.center);
+        // FAKE_AND_ROTATE
+        role = index < 2 ? 'lurker' : index === 2 ? 'entry' : 'rotator';
+        const pool = index < 2 ? longAPool : tunnelsBPool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedSynNodes, usedSynPositions, bombsites.B.center);
       }
+
+      const dest = this.teamBlackboards.Syndicate
+        ? this.teamBlackboards.Syndicate.reserveTacticalSlot(bot.id, rawDest, navGraph, 2.6, false)
+        : rawDest;
 
       const path = findPathAStar(
         { x: bot.mesh.position.x, y: bot.mesh.position.y, z: bot.mesh.position.z },
@@ -543,6 +581,10 @@ export class BotAISystem {
 
     const usedVgNodes = new Set<string>();
     const usedVgPositions: Vec3[] = [];
+    const anchorsAPool = toAnchorPool(strategyRoutes?.anchors.a);
+    const anchorsBPool = toAnchorPool(strategyRoutes?.anchors.b);
+    const ctRotatePool = strategyRoutes?.ctRotate?.length ? toNodePool(strategyRoutes.ctRotate) : vanguardHolds;
+
     vgBots.forEach((bot, index) => {
       const decision = vgBuys[index];
       bot.armor = decision.buyArmor ? 100 : 0;
@@ -551,21 +593,31 @@ export class BotAISystem {
       bot.rig?.setWeapon(weaponId);
 
       let role: BotInternalState['role'] = 'anchor';
-      let dest: Vec3 = bombsites.A.center;
+      let rawDest: Vec3 = bombsites.A.center;
+      const vgPlan = this.currentStrategies.vanguard;
 
-      if (this.currentStrategies.vanguard === 'STANDARD_2_1_2') {
-        dest = pickSeparatedHoldNode(vanguardHolds, index, usedVgNodes, usedVgPositions, bombsites.A.center);
-        role = index === 1 || index === 3 ? 'anchor' : 'rotator';
-      } else if (this.currentStrategies.vanguard === 'AGGRESSIVE_MID_CONTROL') {
-        dest = pickSeparatedHoldNode(vanguardHolds, index, usedVgNodes, usedVgPositions, bombsites.A.center);
-        role = index < 2 ? 'rotator' : 'anchor';
-      } else if (this.currentStrategies.vanguard === 'HEAVY_A_STACK') {
-        dest = pickSeparatedHoldNode(vanguardHolds, index, usedVgNodes, usedVgPositions, bombsites.A.center);
-        role = 'anchor';
+      if (vgPlan === '2A_1MID_2B' || vgPlan === 'STANDARD_2_1_2') {
+        const pool = index < 2 ? anchorsAPool : index === 2 ? ctRotatePool : anchorsBPool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedVgNodes, usedVgPositions, bombsites.A.center);
+        role = index === 2 ? 'rotator' : 'anchor';
+      } else if (vgPlan === '2A_2MID_1B' || vgPlan === 'AGGRESSIVE_MID_CONTROL') {
+        const pool = index < 2 ? anchorsAPool : index < 4 ? ctRotatePool : anchorsBPool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedVgNodes, usedVgPositions, bombsites.A.center);
+        role = index >= 2 && index < 4 ? 'rotator' : 'anchor';
+      } else if (vgPlan === '3A_1MID_1B' || vgPlan === 'HEAVY_A_STACK') {
+        const pool = index < 3 ? anchorsAPool : index === 3 ? ctRotatePool : anchorsBPool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedVgNodes, usedVgPositions, bombsites.A.center);
+        role = index === 3 ? 'rotator' : 'anchor';
       } else {
-        dest = pickSeparatedHoldNode(vanguardHolds, index, usedVgNodes, usedVgPositions, bombsites.A.center);
+        // RETAKE_PASSIVE
+        const pool = index < 2 ? anchorsAPool : index < 4 ? anchorsBPool : ctRotatePool;
+        rawDest = pickSeparatedHoldNode(pool, index, usedVgNodes, usedVgPositions, bombsites.A.center);
         role = index % 2 === 0 ? 'rotator' : 'anchor';
       }
+
+      const dest = this.teamBlackboards.Vanguard
+        ? this.teamBlackboards.Vanguard.reserveTacticalSlot(bot.id, rawDest, navGraph, 2.6, false)
+        : rawDest;
 
       const path = findPathAStar(
         { x: bot.mesh.position.x, y: bot.mesh.position.y, z: bot.mesh.position.z },
@@ -880,6 +932,8 @@ export class BotAISystem {
     colliders: AABBCollider[]
   ): { speed: number; isMoving: boolean } {
     const botPos = bot.mesh.position;
+    const prevX = botPos.x;
+    const prevZ = botPos.z;
 
     // Smooth acceleration/counter-strafe braking (CS2 crisp stop)
     const targetVx = dirX * desiredSpeed;
@@ -904,8 +958,18 @@ export class BotAISystem {
       this.mapConfig.bounds
     );
 
+    // Hard physics invariant: forbid any mid-round position teleport (> maxSpeed * dt + 0.08m)
+    const prevPosVec: Vec3 = { x: prevX, y: botPos.y, z: prevZ };
+    const nextPosVec: Vec3 = { x: resolved.x, y: resolved.y, z: resolved.z };
+    const clampedPos = clampHorizontalDisplacement(
+      prevPosVec,
+      nextPosVec,
+      Math.max(KINEMATICS.SPEED_KNIFE, desiredSpeed),
+      dt
+    );
+
     const prevY = resolved.y;
-    const floorY = this.findSupportingFloorY(resolved.x, prevY, resolved.z, colliders, prevY, KINEMATICS.STEP_HEIGHT);
+    const floorY = this.findSupportingFloorY(clampedPos.x, prevY, clampedPos.z, colliders, prevY, KINEMATICS.STEP_HEIGHT);
     let nextY = prevY;
     if (nextY > floorY + 0.02) {
       if (nextY - floorY <= KINEMATICS.STEP_HEIGHT && state.vy <= 0) {
@@ -916,7 +980,7 @@ export class BotAISystem {
         state.vy -= KINEMATICS.GRAVITY * dt;
         const proposedY = nextY + state.vy * dt;
         // Swept check ensures falling bots never tunnel through thin 0.125m floor slabs
-        const sweptFloorY = this.findSupportingFloorY(resolved.x, prevY, resolved.z, colliders, prevY, 0.25);
+        const sweptFloorY = this.findSupportingFloorY(clampedPos.x, prevY, clampedPos.z, colliders, prevY, 0.25);
         const landY = Math.max(floorY, sweptFloorY);
         if (proposedY <= landY) {
           nextY = landY;
@@ -930,7 +994,7 @@ export class BotAISystem {
       state.vy = 0;
     }
 
-    bot.mesh.position.set(resolved.x, nextY, resolved.z);
+    bot.mesh.position.set(clampedPos.x, nextY, clampedPos.z);
     bot.vx = desiredSpeed < 0.1 && Math.hypot(resolved.vx, resolved.vz) < 0.25 ? 0 : resolved.vx;
     bot.vz = desiredSpeed < 0.1 && Math.hypot(resolved.vx, resolved.vz) < 0.25 ? 0 : resolved.vz;
 
@@ -979,7 +1043,8 @@ export class BotAISystem {
     spatialGrid?: SpatialGrid,
     playerHasHelmet = true,
     cameraForward?: THREE.Vector3,
-    radioComms?: RadioCommsManager
+    radioComms?: RadioCommsManager,
+    roundManager?: RoundManager
   ): void {
     const clampedDt = Math.min(0.05, Math.max(0.0001, dt));
     const config = DIFFICULTY_PRESETS[this.difficulty];
@@ -987,6 +1052,11 @@ export class BotAISystem {
     const roundElapsed = (now - this.roundStartTime) / 1000;
     this.lastSmokeOccluders = smokeOccluders;
     this.lastSpatialGrid = spatialGrid;
+
+    if (roundManager) {
+      roundManager.botWantsPlantId = null;
+      roundManager.botWantsDefuseId = null;
+    }
 
     // Estimate player horizontal velocity for realistic human moving-target tracking lag
     if (this.hasLastPlayerFeet) {
@@ -999,6 +1069,37 @@ export class BotAISystem {
     }
     this.lastPlayerFeet.copy(playerFeetPos);
     this.hasLastPlayerFeet = true;
+
+    // Identify nearest alive Syndicate bot to retrieve dropped C4, and nearest alive Vanguard bot to defuse planted C4
+    let designatedRetrieverId: string | null = null;
+    if (roundManager && roundManager.c4State === 'DROPPED' && roundManager.droppedBombPosition) {
+      let bestDist = Infinity;
+      for (const b of bots) {
+        if (b.isDead || b.team !== 'Syndicate') continue;
+        const d = b.mesh.position.distanceTo(roundManager.droppedBombPosition);
+        if (d < bestDist) {
+          bestDist = d;
+          designatedRetrieverId = b.id;
+        }
+      }
+    }
+
+    let designatedDefuserId: string | null = null;
+    let aliveSyndicateCount = playerTeam === 'Syndicate' && playerHealth > 0 ? 1 : 0;
+    for (const b of bots) {
+      if (!b.isDead && b.team === 'Syndicate') aliveSyndicateCount++;
+    }
+    if (roundManager && roundManager.bombPosition && (roundManager.c4State === 'PLANTED' || roundManager.c4State === 'DEFUSING')) {
+      let bestDist = Infinity;
+      for (const b of bots) {
+        if (b.isDead || b.team !== 'Vanguard') continue;
+        const d = b.mesh.position.distanceTo(roundManager.bombPosition);
+        if (d < bestDist) {
+          bestDist = d;
+          designatedDefuserId = b.id;
+        }
+      }
+    }
 
     for (let bIdx = 0; bIdx < bots.length; bIdx++) {
       const bot = bots[bIdx];
@@ -1066,7 +1167,7 @@ export class BotAISystem {
       const eyeHeight = state.isCrouching ? 1.24 : 1.68;
       _botEye.set(botPos.x, botPos.y + eyeHeight, botPos.z);
 
-      // Update reload, flash blindness, anti-flash dodge, and audio investigation timers
+      // Update reload, flash blindness, anti-flash dodge, fake-defuse bait, and audio investigation timers
       if (state.isReloading) {
         state.reloadTimeRemaining -= clampedDt;
         if (state.reloadTimeRemaining <= 0) {
@@ -1079,6 +1180,10 @@ export class BotAISystem {
 
       if (state.blindTimer > 0) {
         state.blindTimer = Math.max(0, state.blindTimer - clampedDt);
+      }
+
+      if (state.fakeDefuseHoldTimer > 0) {
+        state.fakeDefuseHoldTimer = Math.max(0, state.fakeDefuseHoldTimer - clampedDt);
       }
 
       if (state.antiFlashTurnTimer > 0) {
@@ -1105,6 +1210,58 @@ export class BotAISystem {
 
       const perceptionCfg = this.buildPerceptionConfig(config, state.archetype, state.reactionJitterMs);
       const currentHozSpeed = Math.hypot(bot.vx, bot.vz);
+
+      // --- 0. ESCAPE_BOMB Emergency Overrides (Final 4.5s of C4 Fuse) ---
+      if (
+        roundManager &&
+        roundManager.bombPosition &&
+        (roundManager.c4State === 'PLANTED' || roundManager.c4State === 'DEFUSING') &&
+        roundManager.phaseTimer <= 4.5 &&
+        roundManager.activeDefuserId !== bot.id
+      ) {
+        const distToBomb = botPos.distanceTo(roundManager.bombPosition);
+        if (distToBomb < 18.0) {
+          const awayX = botPos.x - roundManager.bombPosition.x;
+          const awayZ = botPos.z - roundManager.bombPosition.z;
+          const awayLen = Math.hypot(awayX, awayZ) || 1;
+          const moveRes = this.applyHorizontalMovement(
+            bot,
+            state,
+            awayX / awayLen,
+            awayZ / awayLen,
+            config.patrolSpeed * 1.08,
+            clampedDt,
+            colliders
+          );
+          const escapeYaw = Math.atan2(awayX, awayZ);
+          const aimRes = BotBrain.stepHumanAim({
+            currentYaw: state.currentYaw,
+            currentPitch: state.currentPitch,
+            desiredYaw: escapeYaw,
+            desiredPitch: 0,
+            dt: clampedDt,
+            slewRateDegPerSec: state.archetype.slewRateDegPerSec,
+          });
+          state.currentYaw = aimRes.nextYaw;
+          state.currentPitch = aimRes.nextPitch;
+          bot.mesh.rotation.y = state.currentYaw;
+          bot.rig?.update(clampedDt, {
+            isMoving: moveRes.isMoving,
+            speed: moveRes.speed,
+            isDead: false,
+            healthRatio: Math.max(0, bot.health / bot.maxHealth),
+            team: bot.team,
+            name: bot.name,
+            isCrouching: false,
+            isReloading: state.isReloading,
+            pitch: state.currentPitch,
+            cameraDistance: camDist,
+            isBehindCamera,
+            velocity: { x: bot.vx, z: bot.vz },
+          });
+          continue;
+        }
+      }
 
       // --- 1. Human-Perception Player Engagement (ZERO Prefires, 3-Point LOS @ 20Hz) ---
       let engagedPlayer = false;
@@ -1419,7 +1576,7 @@ export class BotAISystem {
           // Cap residual alertness below 40% of base reaction so re-peeking requires real visual re-acquisition
           state.playerVisibleMs = Math.min(state.playerVisibleMs, perceptionCfg.baseReactionMs * 0.40);
         }
-        if (state.playerLostSec > 1.2) {
+        if (state.playerLostSec > 3.5) {
           state.hasTrackedPlayer = false;
           state.announcedPlayerContact = false;
           state.burstRemaining = 0;
@@ -1711,12 +1868,403 @@ export class BotAISystem {
         continue;
       }
 
-      // Not currently in an active duel: smoothly level pitch and stand up
+      // Not currently in an active duel: smoothly level pitch and stand up (unless planting/defusing)
       state.isCrouching = false;
       state.trackedBotId = null;
       state.currentPitch += (0 - state.currentPitch) * Math.min(1, 8 * clampedDt);
 
-      // --- 3. Tactical Objective Navigation, Choke Smokes & Angle-Holding ---
+      // --- 3. Complete CS2 C4 Bomb & Defusal Lifecycle + Active Chasing / Trade-Fragging ---
+      const astarOpts = { blockedEdges: state.blockedEdges, simTimeSec: roundElapsed };
+
+      if (roundManager && roundManager.objectiveType === 'bomb') {
+        const c4State = roundManager.c4State;
+
+        // 3A. DROPPED C4: nearest alive Syndicate bot paths to retrieve C4; CTs hold watch angles
+        if (c4State === 'DROPPED' && roundManager.droppedBombPosition) {
+          const dropPos: Vec3 = {
+            x: roundManager.droppedBombPosition.x,
+            y: roundManager.droppedBombPosition.y,
+            z: roundManager.droppedBombPosition.z,
+          };
+          if (bot.team === 'Syndicate' && designatedRetrieverId === bot.id) {
+            state.holdAngleTimer = 0;
+            const pathEnd = state.path[state.path.length - 1];
+            if (!pathEnd || dist3D(pathEnd, dropPos) > 1.8) {
+              state.path = findPathAStar(
+                { x: botPos.x, y: botPos.y, z: botPos.z },
+                dropPos,
+                undefined,
+                blocks,
+                this.mapConfig.navGraph,
+                astarOpts
+              );
+              state.pathIndex = 0;
+            }
+          } else if (bot.team === 'Vanguard' && dist3D({ x: botPos.x, y: botPos.y, z: botPos.z }, dropPos) <= 18.0) {
+            const hasBombLos = hasLineOfSight(
+              { x: _botEye.x, y: _botEye.y, z: _botEye.z },
+              { x: dropPos.x, y: dropPos.y + 0.35, z: dropPos.z },
+              blocks,
+              smokeOccluders,
+              spatialGrid
+            );
+            if (hasBombLos) {
+              state.holdAngleTimer = Math.max(state.holdAngleTimer, 1.5);
+              state.holdWatchYaw = Math.atan2(dropPos.x - botPos.x, dropPos.z - botPos.z);
+            }
+          }
+        }
+
+        // 3B. CARRIED / PLANTING C4: Syndicate carrier paths to target site (A or B) and plants for 3.2s
+        if ((c4State === 'CARRIED' || c4State === 'PLANTING') && bot.team === 'Syndicate' && roundManager.bombCarrierId === bot.id) {
+          const synPlan = this.currentStrategies.syndicate;
+          const targetSiteKey: 'A' | 'B' =
+            synPlan === 'FAST_B_RUSH' ||
+            synPlan === 'RUSH_B_TUNNELS' ||
+            synPlan === 'MID_TO_B_SPLIT' ||
+            synPlan === 'FAKE_AND_ROTATE'
+              ? 'B'
+              : 'A';
+          const siteInfo = this.mapConfig.bombsites[targetSiteKey];
+          const dSite = Math.hypot(botPos.x - siteInfo.center.x, botPos.z - siteInfo.center.z);
+
+          if (dSite <= siteInfo.radius * 0.92) {
+            // Inside bombsite radius & not engaged in active combat -> commit 3.2s C4 plant!
+            roundManager.botWantsPlantId = bot.id;
+            state.isCrouching = true;
+            state.holdAngleTimer = 0;
+            const moveRes = this.applyHorizontalMovement(bot, state, 0, 0, 0, clampedDt, colliders);
+            const lookDownPitch = -0.38;
+            state.currentPitch += (lookDownPitch - state.currentPitch) * Math.min(1, 10 * clampedDt);
+            bot.rig?.update(clampedDt, {
+              isMoving: moveRes.isMoving,
+              speed: moveRes.speed,
+              isDead: false,
+              healthRatio: Math.max(0, bot.health / bot.maxHealth),
+              team: bot.team,
+              name: bot.name,
+              isCrouching: true,
+              isReloading: state.isReloading,
+              pitch: state.currentPitch,
+              cameraDistance: camDist,
+              isBehindCamera,
+              velocity: { x: bot.vx, z: bot.vz },
+            });
+            continue;
+          } else {
+            // Ensure carrier progresses to the bombsite after initial choke clear (or immediately on rush)
+            const shouldPushSite =
+              roundElapsed > 12.0 ||
+              synPlan === 'FAST_A_LONG' ||
+              synPlan === 'FAST_B_RUSH' ||
+              synPlan === 'RUSH_A_LONG' ||
+              synPlan === 'RUSH_B_TUNNELS' ||
+              dSite < 16.0;
+            if (shouldPushSite) {
+              state.holdAngleTimer = 0;
+              const pathEnd = state.path[state.path.length - 1];
+              if (!pathEnd || dist3D(pathEnd, siteInfo.center) > siteInfo.radius * 0.85) {
+                state.path = findPathAStar(
+                  { x: botPos.x, y: botPos.y, z: botPos.z },
+                  siteInfo.center,
+                  undefined,
+                  blocks,
+                  this.mapConfig.navGraph,
+                  astarOpts
+                );
+                state.pathIndex = 0;
+              }
+            }
+          }
+        }
+
+        // 3C. PLANTED / DEFUSING C4: Post-Plant Syndicate Defense & Vanguard Retake + Defuse
+        if ((c4State === 'PLANTED' || c4State === 'DEFUSING') && roundManager.bombPosition) {
+          const plantedPos: Vec3 = {
+            x: roundManager.bombPosition.x,
+            y: roundManager.bombPosition.y,
+            z: roundManager.bombPosition.z,
+          };
+
+          if (bot.team === 'Vanguard') {
+            state.holdAngleTimer = 0;
+            const dBomb = Math.hypot(botPos.x - plantedPos.x, botPos.z - plantedPos.z);
+
+            if (designatedDefuserId === bot.id && dBomb <= 2.6) {
+              // Elite / Sovereign 1v1 Fake-Defuse Bait when > 14s remain on the C4 timer
+              const canFakeDefuse =
+                (this.difficulty === 'Elite' || this.difficulty === 'Sovereign') &&
+                !state.hasFakeDefused &&
+                aliveSyndicateCount === 1 &&
+                roundManager.phaseTimer > 14.0 &&
+                roundManager.defuseProgress >= 0.14;
+
+              if (canFakeDefuse) {
+                state.hasFakeDefused = true;
+                state.fakeDefuseHoldTimer = 1.65;
+                this.callbacks.onBotRadioCallout?.(bot, 'Faking defuse — holding angle!');
+              }
+
+              if (state.fakeDefuseHoldTimer > 0) {
+                state.isCrouching = false;
+                const watchYaw = this.computeThreatWatchYaw(
+                  { x: botPos.x, y: botPos.y, z: botPos.z },
+                  bot.team,
+                  true,
+                  roundManager.bombPlantSite,
+                  blocks
+                );
+                const aimRes = BotBrain.stepHumanAim({
+                  currentYaw: state.currentYaw,
+                  currentPitch: state.currentPitch,
+                  desiredYaw: watchYaw,
+                  desiredPitch: 0,
+                  dt: clampedDt,
+                  slewRateDegPerSec: state.archetype.slewRateDegPerSec,
+                });
+                state.currentYaw = aimRes.nextYaw;
+                state.currentPitch = aimRes.nextPitch;
+                bot.mesh.rotation.y = state.currentYaw;
+                const moveRes = this.applyHorizontalMovement(bot, state, 0, 0, 0, clampedDt, colliders);
+                bot.rig?.update(clampedDt, {
+                  isMoving: moveRes.isMoving,
+                  speed: moveRes.speed,
+                  isDead: false,
+                  healthRatio: Math.max(0, bot.health / bot.maxHealth),
+                  team: bot.team,
+                  name: bot.name,
+                  isCrouching: false,
+                  isReloading: state.isReloading,
+                  pitch: state.currentPitch,
+                  cameraDistance: camDist,
+                  isBehindCamera,
+                  velocity: { x: bot.vx, z: bot.vz },
+                });
+                continue;
+              }
+
+              // Commit C4 Defuse!
+              roundManager.botWantsDefuseId = bot.id;
+              state.isCrouching = true;
+              const yawToBomb = Math.atan2(plantedPos.x - botPos.x, plantedPos.z - botPos.z);
+              const aimRes = BotBrain.stepHumanAim({
+                currentYaw: state.currentYaw,
+                currentPitch: state.currentPitch,
+                desiredYaw: yawToBomb,
+                desiredPitch: -0.42,
+                dt: clampedDt,
+                slewRateDegPerSec: state.archetype.slewRateDegPerSec,
+              });
+              state.currentYaw = aimRes.nextYaw;
+              state.currentPitch = aimRes.nextPitch;
+              bot.mesh.rotation.y = state.currentYaw;
+              const moveRes = this.applyHorizontalMovement(bot, state, 0, 0, 0, clampedDt, colliders);
+              bot.rig?.update(clampedDt, {
+                isMoving: moveRes.isMoving,
+                speed: moveRes.speed,
+                isDead: false,
+                healthRatio: Math.max(0, bot.health / bot.maxHealth),
+                team: bot.team,
+                name: bot.name,
+                isCrouching: true,
+                isReloading: state.isReloading,
+                pitch: state.currentPitch,
+                cameraDistance: camDist,
+                isBehindCamera,
+                velocity: { x: bot.vx, z: bot.vz },
+              });
+              continue;
+            } else if (designatedDefuserId !== bot.id && dBomb <= 6.5) {
+              // Teammate is defusing or arriving: hold PROTECT_DEFUSER crossfire angle >= 2.6m separated
+              const bb = this.teamBlackboards.Vanguard;
+              const guardSlot = bb
+                ? bb.reserveTacticalSlot(bot.id, plantedPos, this.mapConfig.navGraph, 2.8, false)
+                : plantedPos;
+              if (dist3D({ x: botPos.x, y: botPos.y, z: botPos.z }, guardSlot) <= 1.8) {
+                state.holdWatchYaw = this.computeThreatWatchYaw(
+                  { x: botPos.x, y: botPos.y, z: botPos.z },
+                  bot.team,
+                  true,
+                  roundManager.bombPlantSite,
+                  blocks
+                );
+                state.holdAngleTimer = 0.8;
+              } else {
+                const pathEnd = state.path[state.path.length - 1];
+                if (!pathEnd || dist3D(pathEnd, guardSlot) > 2.0) {
+                  state.path = findPathAStar(
+                    { x: botPos.x, y: botPos.y, z: botPos.z },
+                    guardSlot,
+                    undefined,
+                    blocks,
+                    this.mapConfig.navGraph,
+                    astarOpts
+                  );
+                  state.pathIndex = 0;
+                }
+              }
+            } else {
+              // Path directly to planted C4 for site retake
+              const pathEnd = state.path[state.path.length - 1];
+              if (!pathEnd || dist3D(pathEnd, plantedPos) > 2.2) {
+                state.path = findPathAStar(
+                  { x: botPos.x, y: botPos.y, z: botPos.z },
+                  plantedPos,
+                  undefined,
+                  blocks,
+                  this.mapConfig.navGraph,
+                  astarOpts
+                );
+                state.pathIndex = 0;
+              }
+            }
+          } else if (bot.team === 'Syndicate') {
+            if (c4State === 'DEFUSING') {
+              // Hearing/knowing C4 is being defused: break post-plant hold immediately and swing the bomb!
+              state.holdAngleTimer = 0;
+              const pathEnd = state.path[state.path.length - 1];
+              if (!pathEnd || dist3D(pathEnd, plantedPos) > 2.5) {
+                state.path = findPathAStar(
+                  { x: botPos.x, y: botPos.y, z: botPos.z },
+                  plantedPos,
+                  undefined,
+                  blocks,
+                  this.mapConfig.navGraph,
+                  astarOpts
+                );
+                state.pathIndex = 0;
+              }
+            } else if (!state.hasCommittedPostPlant) {
+              state.hasCommittedPostPlant = true;
+              const defenseNodes = Object.values(this.mapConfig.navGraph).filter(
+                (n) => dist3D(n.pos, plantedPos) >= 3.2 && dist3D(n.pos, plantedPos) < 16.5 && n.coverType !== 'NONE'
+              );
+              const rawChosen =
+                defenseNodes[bIdx % Math.max(1, defenseNodes.length)]?.pos ||
+                this.mapConfig.navGraph[this.mapConfig.postPlantFallbackNode]?.pos ||
+                plantedPos;
+              const chosenPos = this.teamBlackboards.Syndicate
+                ? this.teamBlackboards.Syndicate.reserveTacticalSlot(bot.id, rawChosen, this.mapConfig.navGraph, 3.0, false)
+                : rawChosen;
+              state.path = findPathAStar(
+                { x: botPos.x, y: botPos.y, z: botPos.z },
+                chosenPos,
+                undefined,
+                blocks,
+                this.mapConfig.navGraph,
+                astarOpts
+              );
+              state.pathIndex = 0;
+              state.holdAngleTimer = 0;
+            }
+          }
+        } else {
+          state.hasCommittedPostPlant = false;
+        }
+      } else if (isBombArmed) {
+        const bombSitePos =
+          bombTargetSite === 'A' ? this.mapConfig.bombsites.A.center : this.mapConfig.bombsites.B.center;
+        if (bot.team === 'Vanguard') {
+          if (state.path.length === 0 || dist3D(state.path[state.path.length - 1], bombSitePos) > 4.0) {
+            state.path = findPathAStar(
+              { x: botPos.x, y: botPos.y, z: botPos.z },
+              bombSitePos,
+              undefined,
+              blocks,
+              this.mapConfig.navGraph,
+              astarOpts
+            );
+            state.pathIndex = 0;
+            state.holdAngleTimer = 0;
+          }
+        } else if (bot.team === 'Syndicate' && !state.hasCommittedPostPlant) {
+          state.hasCommittedPostPlant = true;
+          const defenseNodes = Object.values(this.mapConfig.navGraph).filter(
+            (n) => dist3D(n.pos, bombSitePos) < 16.5 && n.coverType === 'HIGH'
+          );
+          const chosen =
+            defenseNodes[bIdx % Math.max(1, defenseNodes.length)] ||
+            this.mapConfig.navGraph[this.mapConfig.postPlantFallbackNode] ||
+            Object.values(this.mapConfig.navGraph)[0];
+          state.path = findPathAStar(
+            { x: botPos.x, y: botPos.y, z: botPos.z },
+            chosen.pos,
+            undefined,
+            blocks,
+            this.mapConfig.navGraph,
+            astarOpts
+          );
+          state.pathIndex = 0;
+          state.holdAngleTimer = 0;
+        }
+      } else {
+        state.hasCommittedPostPlant = false;
+      }
+
+      // Active Chasing & Buddy Trade-Fragging: if bot recently lost visual on player (0.35s-3.2s) or heard nearby gunfire
+      const isObjectiveLocked =
+        roundManager &&
+        ((roundManager.bombCarrierId === bot.id && !roundManager.isBombPlanted) ||
+          (designatedDefuserId === bot.id && roundManager.isBombPlanted) ||
+          (designatedRetrieverId === bot.id && roundManager.c4State === 'DROPPED'));
+
+      if (
+        !isObjectiveLocked &&
+        !isBombArmed &&
+        state.archetype.aggression >= 45 &&
+        state.hasTrackedPlayer &&
+        state.playerLostSec >= 0.35 &&
+        state.playerLostSec <= 3.2 &&
+        bot.health >= 40
+      ) {
+        const chasePos: Vec3 = {
+          x: state.trackedPlayerPos.x,
+          y: playerFeetPos.y,
+          z: state.trackedPlayerPos.z,
+        };
+        const pathEnd = state.path[state.path.length - 1];
+        if (!pathEnd || dist3D(pathEnd, chasePos) > 2.8) {
+          state.holdAngleTimer = 0;
+          state.path = findPathAStar(
+            { x: botPos.x, y: botPos.y, z: botPos.z },
+            chasePos,
+            undefined,
+            blocks,
+            this.mapConfig.navGraph,
+            astarOpts
+          );
+          state.pathIndex = 0;
+        }
+      } else if (
+        !isObjectiveLocked &&
+        !isBombArmed &&
+        state.soundInvestigateTarget &&
+        state.soundInvestigateTimer > 1.2 &&
+        (state.role === 'entry' || state.role === 'rotator')
+      ) {
+        const soundDest: Vec3 = {
+          x: state.soundInvestigateTarget.x,
+          y: state.soundInvestigateTarget.y,
+          z: state.soundInvestigateTarget.z,
+        };
+        if (dist3D({ x: botPos.x, y: botPos.y, z: botPos.z }, soundDest) <= 22.0) {
+          const pathEnd = state.path[state.path.length - 1];
+          if (!pathEnd || dist3D(pathEnd, soundDest) > 3.5) {
+            state.holdAngleTimer = 0;
+            state.path = findPathAStar(
+              { x: botPos.x, y: botPos.y, z: botPos.z },
+              soundDest,
+              undefined,
+              blocks,
+              this.mapConfig.navGraph,
+              astarOpts
+            );
+            state.pathIndex = 0;
+          }
+        }
+      }
+
+      // Choke smokes for support role
       if (
         config.canUseUtility &&
         !state.hasThrownSmoke &&
@@ -1740,44 +2288,6 @@ export class BotAISystem {
         }
       }
 
-      if (isBombArmed) {
-        const bombSitePos =
-          bombTargetSite === 'A' ? this.mapConfig.bombsites.A.center : this.mapConfig.bombsites.B.center;
-        if (bot.team === 'Vanguard') {
-          if (state.path.length === 0 || dist3D(state.path[state.path.length - 1], bombSitePos) > 4.0) {
-            state.path = findPathAStar(
-              { x: botPos.x, y: botPos.y, z: botPos.z },
-              bombSitePos,
-              undefined,
-              blocks,
-              this.mapConfig.navGraph
-            );
-            state.pathIndex = 0;
-            state.holdAngleTimer = 0;
-          }
-        } else if (bot.team === 'Syndicate' && !state.hasCommittedPostPlant) {
-          state.hasCommittedPostPlant = true;
-          const defenseNodes = Object.values(this.mapConfig.navGraph).filter(
-            (n) => dist3D(n.pos, bombSitePos) < 16.5 && n.coverType === 'HIGH'
-          );
-          const chosen =
-            defenseNodes[bIdx % Math.max(1, defenseNodes.length)] ||
-            this.mapConfig.navGraph[this.mapConfig.postPlantFallbackNode] ||
-            Object.values(this.mapConfig.navGraph)[0];
-          state.path = findPathAStar(
-            { x: botPos.x, y: botPos.y, z: botPos.z },
-            chosen.pos,
-            undefined,
-            blocks,
-            this.mapConfig.navGraph
-          );
-          state.pathIndex = 0;
-          state.holdAngleTimer = 0;
-        }
-      } else {
-        state.hasCommittedPostPlant = false;
-      }
-
       // CS 1.6 Radio Command obedience for friendly bots (Follow Me / Hold Position / Need Backup)
       if (radioComms && bot.team === playerTeam && playerHealth > 0) {
         if (radioComms.escortBotId === bot.id) {
@@ -1793,7 +2303,8 @@ export class BotAISystem {
                 { x: playerFeetPos.x, y: playerFeetPos.y, z: playerFeetPos.z },
                 undefined,
                 blocks,
-                this.mapConfig.navGraph
+                this.mapConfig.navGraph,
+                astarOpts
               );
               state.pathIndex = 0;
             }
@@ -1813,7 +2324,8 @@ export class BotAISystem {
               { x: assistPos.x, y: assistPos.y, z: assistPos.z },
               undefined,
               blocks,
-              this.mapConfig.navGraph
+              this.mapConfig.navGraph,
+              astarOpts
             );
             state.pathIndex = 0;
             state.holdAngleTimer = 0;
@@ -1850,7 +2362,7 @@ export class BotAISystem {
         continue;
       }
 
-      // Tactical angle-holding at arrived choke/site position (with personal-space anti-clump)
+      // Tactical angle-holding at arrived choke/site position (with personal-space anti-clump & micro-jiggle peek)
       if (state.holdAngleTimer > 0) {
         state.holdAngleTimer -= clampedDt;
         _otherPositionsScratch.length = 0;
@@ -1859,7 +2371,7 @@ export class BotAISystem {
           if (j === bIdx || bots[j].isDead) continue;
           const op = bots[j].mesh.position;
           const d = Math.hypot(botPos.x - op.x, botPos.z - op.z);
-          if (d < 2.0) tooClose = true;
+          if (d < 2.2) tooClose = true;
           _otherPositionsScratch.push({ x: op.x, y: op.y, z: op.z });
         }
         let holdDirX = 0;
@@ -1876,6 +2388,15 @@ export class BotAISystem {
           holdDirX = sep.dirX;
           holdDirZ = sep.dirZ;
           holdSpeed = 1.8;
+        } else if (state.archetype.skill >= 70) {
+          // Subtle CS2 micro-jiggle peek lateral oscillation so bots don't freeze like statues
+          const jigglePhase = Math.sin(state.swayPhase * 3.6 + bIdx * 1.3);
+          if (Math.abs(jigglePhase) > 0.65) {
+            const sign = jigglePhase > 0 ? 1 : -1;
+            holdDirX = Math.cos(state.currentYaw) * sign;
+            holdDirZ = -Math.sin(state.currentYaw) * sign;
+            holdSpeed = 1.15;
+          }
         }
         const moveRes = this.applyHorizontalMovement(
           bot,
@@ -1955,11 +2476,11 @@ export class BotAISystem {
           } else {
             // Vanguard CT defenders hold their assigned zone angles until contact/plant; T entries rotate faster
             const holdBase = state.archetype.tacticalPatienceSec;
-            const roleMul = state.role === 'anchor' ? 1.15 : state.role === 'lurker' ? 1.0 : 0.55;
+            const roleMul = state.role === 'anchor' ? 1.05 : state.role === 'lurker' ? 0.9 : 0.45;
             state.holdAngleTimer =
               bot.team === 'Vanguard' && !isBombArmed
-                ? Math.max(10.0, holdBase * roleMul * 2.5)
-                : Math.max(1.4, holdBase * roleMul);
+                ? Math.max(5.5, holdBase * roleMul * 1.8)
+                : Math.max(1.1, holdBase * roleMul);
 
             // Pre-plan next meaningful tactical rotation node strictly >= 3.0m away from all friendly bots' holds & positions
             const pool =
@@ -1988,10 +2509,14 @@ export class BotAISystem {
                 break;
               }
             }
-            const nextDest =
+            const rawNextDest =
               chosenDest ??
               this.mapConfig.navGraph[pool[baseIdx]]?.pos ??
               bot.patrolTarget;
+            const bb = this.teamBlackboards[bot.team];
+            const nextDest = bb
+              ? bb.reserveTacticalSlot(bot.id, rawNextDest, this.mapConfig.navGraph, 2.6, false)
+              : rawNextDest;
             bot.waypointIndex = (bot.waypointIndex + 1) % pool.length;
             state.assignedHoldPos = { ...nextDest };
             state.path = findPathAStar(
@@ -1999,7 +2524,8 @@ export class BotAISystem {
               nextDest,
               undefined,
               blocks,
-              this.mapConfig.navGraph
+              this.mapConfig.navGraph,
+              astarOpts
             );
             state.pathIndex = 0;
             state.consecutiveStuckCount = 0;
@@ -2068,15 +2594,53 @@ export class BotAISystem {
       if (distToWaypoint >= 0.35) {
         _toTarget.normalize();
 
-        const isSilentWalk = state.isLurking && roundElapsed > 18 && !isBombArmed;
+        // Shift-Walk Discipline: lurkers or bots within 16m of known threat/sound walk silently (<= 2.2 m/s)
+        const nearKnownThreat =
+          (state.soundInvestigateTarget && botPos.distanceTo(state.soundInvestigateTarget) <= 16.0) ||
+          (state.hasTrackedPlayer && botPos.distanceTo(state.trackedPlayerPos) <= 16.0);
+        const isSilentWalk =
+          state.isLurking && !isBombArmed && (roundElapsed > 14 || Boolean(nearKnownThreat));
         let currentSpeed = isSilentWalk ? 2.15 : config.patrolSpeed;
 
-        // Wall-tangent unstuck steering (smooth, without spinning the bot's face into walls)
+        // 3-Stage Organic Stuck Recovery (ZERO teleports):
+        // Stage 1 (0.45s): 6-angle probe (±35°, ±70°, ±110°) + wall-tangent slide
+        // Stage 2 (1.1s): jump/crouch clearance + reciprocal right-hand teammate passing
+        // Stage 3 (1.8s): record edge in state.blockedEdges for 8s + immediate A* replan
         state.stuckTimer += clampedDt;
-        if (state.stuckTimer >= 0.4) {
+        if (state.stuckTimer >= 0.45) {
           const displacement = botPos.distanceTo(state.lastDisplacementPos);
           if (displacement < 0.16) {
             state.consecutiveStuckCount++;
+
+            // Stage 1: Probe 6 clearance angles (±35°, ±70°, ±110°) for longest unobstructed corridor ray
+            const baseYaw = Math.atan2(_toTarget.x, _toTarget.z);
+            const probeAnglesDeg = [35, -35, 70, -70, 110, -110];
+            let bestProbeDirX = -_toTarget.z;
+            let bestProbeDirZ = _toTarget.x;
+            let bestProbeScore = -1;
+            const eyeOrigin: Vec3 = { x: botPos.x, y: botPos.y + 1.1, z: botPos.z };
+
+            for (const deg of probeAnglesDeg) {
+              const rad = baseYaw + (deg * Math.PI) / 180;
+              const dx = Math.sin(rad);
+              const dz = Math.cos(rad);
+              let clearDist = 0;
+              for (const d of [1.2, 2.4, 3.6]) {
+                const pt: Vec3 = { x: eyeOrigin.x + dx * d, y: eyeOrigin.y, z: eyeOrigin.z + dz * d };
+                if (hasLineOfSight(eyeOrigin, pt, blocks, smokeOccluders, spatialGrid)) {
+                  clearDist = d;
+                } else {
+                  break;
+                }
+              }
+              const forwardAlign = dx * _toTarget.x + dz * _toTarget.z;
+              const score = clearDist + forwardAlign * 0.5;
+              if (score > bestProbeScore) {
+                bestProbeScore = score;
+                bestProbeDirX = dx;
+                bestProbeDirZ = dz;
+              }
+            }
 
             let nearestCollider: AABBCollider | null = null;
             let minDistToWall = Infinity;
@@ -2100,8 +2664,8 @@ export class BotAISystem {
                 nx /= len;
                 nz /= len;
               } else {
-                nx = 0;
-                nz = 1;
+                nx = bestProbeDirX;
+                nz = bestProbeDirZ;
               }
 
               const tan1X = -nz;
@@ -2112,24 +2676,53 @@ export class BotAISystem {
               const chosenTanX = dot1 >= 0 ? tan1X : tan2X;
               const chosenTanZ = dot1 >= 0 ? tan1Z : tan2Z;
 
-              state.unstuckDir.set(chosenTanX * 0.72 + nx * 0.48, 0, chosenTanZ * 0.72 + nz * 0.48).normalize();
+              state.unstuckDir
+                .set(
+                  chosenTanX * 0.55 + bestProbeDirX * 0.3 + nx * 0.35,
+                  0,
+                  chosenTanZ * 0.55 + bestProbeDirZ * 0.3 + nz * 0.35
+                )
+                .normalize();
               state.unstuckDuration = 0.75;
             } else {
-              _stepNormal.set(-_toTarget.z, 0, _toTarget.x).multiplyScalar(bIdx % 2 === 0 ? 1.0 : -1.0);
+              _stepNormal.set(bestProbeDirX, 0, bestProbeDirZ);
               state.unstuckDir.copy(_stepNormal).normalize();
-              state.unstuckDuration = 0.55;
+              state.unstuckDuration = 0.65;
             }
 
-            if (state.consecutiveStuckCount >= 2 && state.path.length > 0) {
+            // Stage 2 (~1.1s stuck): Jump/crouch clearance & reciprocal right-hand passing
+            if (state.consecutiveStuckCount >= 2) {
+              if (state.vy === 0) {
+                state.vy = KINEMATICS.JUMP_VELOCITY * 0.88;
+              }
+              const rightX = -_toTarget.z;
+              const rightZ = _toTarget.x;
+              state.unstuckDir.lerp(new THREE.Vector3(rightX, 0, rightZ), 0.45).normalize();
+            }
+
+            // Stage 3 (~1.8s stuck): Record blocked edge for 8s and immediately replan via A*
+            if (state.consecutiveStuckCount >= 3 && state.path.length > 0) {
+              const curNode = findNearestNavNode(
+                { x: botPos.x, y: botPos.y, z: botPos.z },
+                undefined,
+                blocks,
+                this.mapConfig.navGraph
+              );
+              const wpNode = findNearestNavNode(targetWaypoint, undefined, blocks, this.mapConfig.navGraph);
+              if (curNode && wpNode && curNode.id !== wpNode.id) {
+                state.blockedEdges.set(`${curNode.id}->${wpNode.id}`, roundElapsed + 8.0);
+              }
               const goal = state.path[state.path.length - 1];
               state.path = findPathAStar(
                 { x: botPos.x, y: botPos.y, z: botPos.z },
                 goal,
                 undefined,
                 blocks,
-                this.mapConfig.navGraph
+                this.mapConfig.navGraph,
+                astarOpts
               );
               state.pathIndex = 0;
+              state.consecutiveStuckCount = 0;
             }
           } else {
             state.consecutiveStuckCount = 0;
@@ -2234,7 +2827,7 @@ export class BotAISystem {
         healthRatio: Math.max(0, bot.health / bot.maxHealth),
         team: bot.team,
         name: bot.name,
-        isCrouching: false,
+        isCrouching: state.isCrouching,
         isReloading: state.isReloading,
         pitch: state.currentPitch,
         cameraDistance: camDist,

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
+import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import * as THREE from 'three';
 import {
@@ -7,6 +8,9 @@ import {
   decompressGzipBuffer,
   isGzipBuffer,
 } from '../render/AssetManager.js';
+
+const requireFromHere = createRequire(import.meta.url);
+const THREE_PKG_DIR = path.resolve(path.dirname(requireFromHere.resolve('three')), '..');
 
 describe('P0: Three.js InstancedMesh Raycast Leak Patch & Streaming Loader', () => {
   it('verifies InstancedMesh.prototype.raycast clears _mesh refs after raycasting and handles missing materials cleanly', () => {
@@ -32,11 +36,11 @@ describe('P0: Three.js InstancedMesh Raycast Leak Patch & Streaming Loader', () 
 
     // Verify patched marker exists in installed Three.js bundle files
     const threeSrc = fs.readFileSync(
-      path.resolve(__dirname, '../../../../node_modules/three/src/objects/InstancedMesh.js'),
+      path.join(THREE_PKG_DIR, 'src/objects/InstancedMesh.js'),
       'utf8'
     );
     const threeCore = fs.readFileSync(
-      path.resolve(__dirname, '../../../../node_modules/three/build/three.core.js'),
+      path.join(THREE_PKG_DIR, 'build/three.core.js'),
       'utf8'
     );
     expect(threeSrc).toContain('// [GARAM] Do not retain retired scenes through material shader callbacks.');

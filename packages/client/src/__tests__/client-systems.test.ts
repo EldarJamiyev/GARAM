@@ -1329,10 +1329,16 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
       }
 
       let reachedUpperSite = 0;
+      let leftCtSpawn = 0;
       let totalPairwiseDist = 0;
       let pairCount = 0;
       for (let a = 0; a < ctOnly.length; a++) {
         if (ctOnly[a].mesh.position.y >= 4.5) reachedUpperSite++;
+        const distFromSpawn = Math.hypot(
+          ctOnly[a].mesh.position.x - DE_DUST2_SPAWN_POINTS.VANGUARD_CT.x,
+          ctOnly[a].mesh.position.z - DE_DUST2_SPAWN_POINTS.VANGUARD_CT.z
+        );
+        if (distFromSpawn >= 10.0) leftCtSpawn++;
         for (let b = a + 1; b < ctOnly.length; b++) {
           totalPairwiseDist += Math.hypot(
             ctOnly[a].mesh.position.x - ctOnly[b].mesh.position.x,
@@ -1344,7 +1350,8 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
       const posSummary = ctOnly
         .map((b) => `${b.id}=(${b.mesh.position.x.toFixed(1)},${b.mesh.position.y.toFixed(2)},${b.mesh.position.z.toFixed(1)})`)
         .join(' ');
-      expect(reachedUpperSite, `All 5 CT bots climb CT Ramp onto upper Dust 2 level [${posSummary}]`).toBe(5);
+      expect(leftCtSpawn, `All 5 CT bots fan out of CT Spawn across A/Mid/B [${posSummary}]`).toBe(5);
+      expect(reachedUpperSite, `At least 3 CT bots climb onto elevated A/B sites [${posSummary}]`).toBeGreaterThanOrEqual(3);
       expect(totalPairwiseDist / pairCount, 'Average pairwise spread across Dust 2 zones >= 6.0m').toBeGreaterThanOrEqual(
         6.0
       );
@@ -1686,6 +1693,262 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
         settingsStore.settings.faction = origFaction;
         (globalThis as unknown as { document: unknown }).document = origDoc;
         (globalThis as unknown as { window: unknown }).window = origWin;
+      }
+    });
+  });
+
+  describe('CS2 C4 Bomb Lifecycle, Round Variety & Client BotAISystem Invariants', () => {
+    it('executes full C4 lifecycle: CARRIED -> DROPPED -> RETRIEVED -> PLANTING -> PLANTED -> DEFUSING -> DEFUSED & EXPLODED', async () => {
+      const THREE = await import('three');
+      const { RoundManager } = await import('../match/RoundManager.js');
+      const { DE_DUST2_BOMBSITES, DE_DUST2_SPAWN_POINTS, ECONOMY } = await import('@garam/shared');
+      const { settingsStore } = await import('../core/SettingsStore.js');
+
+      const origFaction = settingsStore.settings.faction;
+      settingsStore.settings.faction = 'Vanguard';
+
+      const makeMockAudio = () => ({
+        playC4Initiate: () => {},
+        playC4KeyPress: () => {},
+        playC4Click: () => {},
+        playC4Plant: () => {},
+        playC4DisarmStart: () => {},
+        playC4DisarmFinish: () => {},
+        playC4Explode: () => {},
+        playBombBeep: () => {},
+        playWeaponPickup: () => {},
+      });
+
+      const makeBot = (id: string, team: 'Vanguard' | 'Syndicate', x: number, y: number, z: number) => {
+        const mesh = new THREE.Group();
+        mesh.position.set(x, y, z);
+        return {
+          id,
+          name: id,
+          team,
+          mesh,
+          health: 100,
+          maxHealth: 100,
+          armor: 100,
+          hasHelmet: true,
+          hasDefuseKit: team === 'Vanguard',
+          isDead: false,
+          kills: 0,
+          deaths: 0,
+          vx: 0,
+          vz: 0,
+          lastShotTime: 0,
+          patrolWaypoints: [],
+          patrolTarget: new THREE.Vector3(x, y, z),
+          waypointIndex: 0,
+          weaponId: team === 'Vanguard' ? 'vanguard-m4' : 'garam-47',
+        };
+      };
+
+      try {
+        // --- Scenario A: Carrier death -> drop -> retrieve (<= 1.4m) -> 3.2s plant -> 5s kit defuse ---
+        const sceneA = new THREE.Scene();
+        let wonWinner: string | null = null;
+        let wonReason = '';
+        const rmA = new RoundManager(
+          sceneA,
+          makeMockAudio() as never,
+          {
+            onPhaseChanged: () => {},
+            onTimerTick: () => {},
+            onPlantProgress: () => {},
+            onDefuseProgress: () => {},
+            onRoundWon: (w, r) => {
+              wonWinner = w;
+              wonReason = r;
+            },
+            onResetRound: () => {},
+            onMatchComplete: () => {},
+          },
+          DE_DUST2_BOMBSITES
+        );
+        rmA.startMatch();
+
+        const botsA = [
+          makeBot('vg_0', 'Vanguard', 0, 0, -40),
+          makeBot('syn_0', 'Syndicate', 10, 0, -10),
+          makeBot('syn_1', 'Syndicate', 20, 0, -10),
+        ];
+        const playerFeet = new THREE.Vector3(DE_DUST2_SPAWN_POINTS.VANGUARD_CT.x, DE_DUST2_SPAWN_POINTS.VANGUARD_CT.y, DE_DUST2_SPAWN_POINTS.VANGUARD_CT.z);
+
+        // Advance out of freeze time
+        rmA.update(ECONOMY.freezeTimeSec + 0.1, playerFeet, false, false, true, botsA as never, 100);
+        expect(rmA.phase).toBe('ROUND_LIVE');
+        expect(rmA.c4State).toBe('CARRIED');
+        expect(rmA.bombCarrierId).toBe('syn_0');
+
+        // Carrier dies -> C4 drops at carrier coordinates
+        botsA[1].isDead = true;
+        rmA.update(0.05, playerFeet, false, false, true, botsA as never, 100);
+        expect(rmA.c4State).toBe('DROPPED');
+        expect(rmA.bombCarrierId).toBeNull();
+        expect(rmA.droppedBombPosition).not.toBeNull();
+        expect(rmA.droppedBombPosition!.x).toBeCloseTo(10, 3);
+
+        // Alive Syndicate bot approaches within <= 1.4m -> retrieves C4
+        botsA[2].mesh.position.set(10.8, 0, -10);
+        rmA.update(0.05, playerFeet, false, false, true, botsA as never, 100);
+        expect(rmA.c4State).toBe('CARRIED');
+        expect(rmA.bombCarrierId).toBe('syn_1');
+        expect(rmA.droppedBombPosition).toBeNull();
+
+        // Retriever enters Site B and plants for 3.2s
+        const siteB = DE_DUST2_BOMBSITES.B.center;
+        botsA[2].mesh.position.set(siteB.x, siteB.y, siteB.z);
+        rmA.botWantsPlantId = 'syn_1';
+        for (let t = 0; t < 35; t++) {
+          rmA.update(0.1, playerFeet, false, false, true, botsA as never, 100);
+        }
+        expect(rmA.phase).toBe('BOMB_ARMED');
+        expect(rmA.c4State).toBe('PLANTED');
+        expect(rmA.isBombPlanted).toBe(true);
+        expect(rmA.bombPlantSite).toBe('B');
+
+        // CT Vanguard bot with defuse kit approaches and defuses in 5s
+        botsA[0].mesh.position.set(siteB.x + 1.0, siteB.y, siteB.z);
+        rmA.botWantsDefuseId = 'vg_0';
+        for (let t = 0; t < 55; t++) {
+          if (rmA.phase !== 'BOMB_ARMED') break;
+          rmA.update(0.1, playerFeet, false, false, true, botsA as never, 100);
+        }
+        expect(rmA.c4State).toBe('DEFUSED');
+        expect(rmA.isBombDefused).toBe(true);
+        expect(wonWinner).toBe('Vanguard');
+        expect(wonReason).toContain('Defused');
+
+        // --- Scenario B: 40s Fuse Explosion -> EXPLODED + onBombDetonated ---
+        const sceneB = new THREE.Scene();
+        let detonatedPos: { x: number; y: number; z: number } | null = null;
+        let detWinner: string | null = null;
+        const rmB = new RoundManager(
+          sceneB,
+          makeMockAudio() as never,
+          {
+            onPhaseChanged: () => {},
+            onTimerTick: () => {},
+            onPlantProgress: () => {},
+            onDefuseProgress: () => {},
+            onRoundWon: (w) => {
+              detWinner = w;
+            },
+            onResetRound: () => {},
+            onMatchComplete: () => {},
+            onBombDetonated: (pos) => {
+              detonatedPos = { x: pos.x, y: pos.y, z: pos.z };
+            },
+          },
+          DE_DUST2_BOMBSITES
+        );
+        rmB.startMatch();
+        const botsB = [
+          makeBot('vg_0', 'Vanguard', -40, 0, -50),
+          makeBot('syn_0', 'Syndicate', siteB.x, siteB.y, siteB.z),
+        ];
+        rmB.armBomb(new THREE.Vector3(siteB.x, siteB.y, siteB.z), 'B', botsB as never);
+        expect(rmB.c4State).toBe('PLANTED');
+        for (let t = 0; t < 410; t++) {
+          if (rmB.phase !== 'BOMB_ARMED') break;
+          rmB.update(0.1, playerFeet, false, false, true, botsB as never, 100);
+        }
+        expect(rmB.c4State).toBe('EXPLODED');
+        expect(detWinner).toBe('Syndicate');
+        expect(detonatedPos).not.toBeNull();
+      } finally {
+        settingsStore.settings.faction = origFaction;
+      }
+    });
+
+    it('varies Dust2 strategies across A/Mid/B over 6 rounds and enforces zero teleports in BotAISystem.update', async () => {
+      const THREE = await import('three');
+      const { BotAISystem, DE_DUST2_BOT_MAP_CONFIG } = await import('../match/BotAISystem.js');
+      const { DE_DUST2_BLOCKS, DE_DUST2_SPAWN_POINTS, SpatialGrid } = await import('@garam/shared');
+
+      const botAI = new BotAISystem(
+        {
+          onBotShootPlayer: () => {},
+          onBotShootBot: () => {},
+          onBotSpawnTracer: () => {},
+          onBotSpawnDecal: () => {},
+        },
+        'Elite',
+        DE_DUST2_BOT_MAP_CONFIG
+      );
+
+      const makeBot = (id: string, team: 'Vanguard' | 'Syndicate', x: number, y: number, z: number) => {
+        const mesh = new THREE.Group();
+        mesh.position.set(x, y, z);
+        return {
+          id,
+          name: id,
+          team,
+          mesh,
+          health: 100,
+          maxHealth: 100,
+          armor: 100,
+          hasHelmet: true,
+          hasDefuseKit: team === 'Vanguard',
+          isDead: false,
+          kills: 0,
+          deaths: 0,
+          vx: 0,
+          vz: 0,
+          lastShotTime: 0,
+          patrolWaypoints: [],
+          patrolTarget: new THREE.Vector3(x, y, z),
+          waypointIndex: 0,
+          weaponId: team === 'Vanguard' ? 'vanguard-m4' : 'garam-47',
+        };
+      };
+
+      const ctSpawn = DE_DUST2_SPAWN_POINTS.VANGUARD_CT;
+      const tSpawn = DE_DUST2_SPAWN_POINTS.OBSIDIAN_T;
+      const bots = [
+        ...Array.from({ length: 5 }, (_, i) => makeBot(`ct${i}`, 'Vanguard', ctSpawn.x + (i - 2) * 1.6, ctSpawn.y, ctSpawn.z)),
+        ...Array.from({ length: 5 }, (_, i) => makeBot(`t${i}`, 'Syndicate', tSpawn.x + (i - 2) * 1.6, tSpawn.y, tSpawn.z)),
+      ];
+
+      const tPlans = new Set<string>();
+      const ctPlans = new Set<string>();
+      for (let round = 1; round <= 6; round++) {
+        botAI.startNewRound(round, bots as never, 0, 0);
+        tPlans.add(botAI.currentStrategies.syndicate);
+        ctPlans.add(botAI.currentStrategies.vanguard);
+      }
+      expect(tPlans.size).toBeGreaterThanOrEqual(4);
+      expect(ctPlans.size).toBeGreaterThanOrEqual(3);
+
+      // Step 5v5 bots for 15s (300 ticks @ 0.05s) verifying zero mid-round position teleports
+      const grid = new SpatialGrid(DE_DUST2_BLOCKS);
+      const playerFeet = new THREE.Vector3(tSpawn.x, tSpawn.y, tSpawn.z);
+      const playerEye = new THREE.Vector3(tSpawn.x, tSpawn.y + 1.68, tSpawn.z);
+      botAI.startNewRound(3, bots as never, 0, 0);
+      for (let tick = 0; tick < 300; tick++) {
+        const prevs = bots.map((b) => ({ id: b.id, x: b.mesh.position.x, z: b.mesh.position.z }));
+        botAI.update(
+          bots as never,
+          0.05,
+          DE_DUST2_BLOCKS,
+          DE_DUST2_BLOCKS,
+          playerFeet,
+          playerEye,
+          [],
+          false,
+          null,
+          100,
+          100,
+          'Syndicate',
+          false,
+          grid
+        );
+        for (let i = 0; i < bots.length; i++) {
+          const dist = Math.hypot(bots[i].mesh.position.x - prevs[i].x, bots[i].mesh.position.z - prevs[i].z);
+          expect(dist, `${bots[i].id} tick ${tick} teleport (${dist.toFixed(3)}m)`).toBeLessThanOrEqual(6.0 * 0.05 + 0.085);
+        }
       }
     });
   });

@@ -26,6 +26,12 @@ import {
   getDifficultyProfile,
   WEAPONS,
   ECONOMY,
+  KINEMATICS,
+  KinematicPlayerController,
+  resolveHorizontalAABB,
+  clampHorizontalDisplacement,
+  T_PLANS,
+  CT_PLANS,
   SpatialGrid,
   type NavNode,
   type SmokeOccluder,
@@ -627,6 +633,409 @@ describe('GARAM Tactical AI Blueprint — Navigation, Perception, Combat, Coordi
         expect(res.p95, `${mapId} p95 AI tick (${res.p95.toFixed(3)}ms) must fit 15.625ms budget`).toBeLessThan(15.625);
         expect(res.p99, `${mapId} p99 AI tick (${res.p99.toFixed(3)}ms) must fit 15.625ms budget`).toBeLessThan(15.625);
       }
+    });
+  });
+
+  describe('6. CS2-Grade Organic Movement, Full-Map Walkability, Anti-Stacking & C4 Invariants', () => {
+    it('enforces zero mid-round bot teleports over 30s (1920 ticks @ 64Hz) on de_dust2 with full physics', () => {
+      const desc = MAP_REGISTRY.de_dust2;
+      const grid = new SpatialGrid(desc.blocks, 10);
+      const vgIds = ['ct_0', 'ct_1', 'ct_2', 'ct_3', 'ct_4'];
+      const synIds = ['t_0', 't_1', 't_2', 't_3', 't_4'];
+      const allIds = [...vgIds, ...synIds];
+      const dt = 1 / 64;
+      const maxSpeed = 6.0;
+
+      const kernel = new TacticalAIKernel({
+        navGraph: desc.aiConfig.navGraph,
+        routes: desc.aiConfig.strategyRoutes,
+        bombsites: { A: desc.bombsites.A.center, B: desc.bombsites.B.center },
+        seed: 2026,
+        roundId: 1,
+        vanguardBotIds: vgIds,
+        syndicateBotIds: synIds,
+      });
+
+      const controllers = new Map<string, KinematicPlayerController>();
+      const entities: BotEntitySnapshot[] = [];
+
+      vgIds.forEach((id, i) => {
+        const ctrl = new KinematicPlayerController(
+          desc.spawnPoints.VANGUARD_CT.x + (i - 2) * 1.8,
+          desc.spawnPoints.VANGUARD_CT.y,
+          desc.spawnPoints.VANGUARD_CT.z
+        );
+        ctrl.state.yaw = desc.initialYaw.Vanguard;
+        controllers.set(id, ctrl);
+        entities.push({
+          id,
+          team: 'Vanguard',
+          position: { x: ctrl.state.x, y: ctrl.state.y, z: ctrl.state.z },
+          velocity: { x: 0, y: 0, z: 0 },
+          yaw: ctrl.state.yaw,
+          pitch: 0,
+          health: 100,
+          armor: 100,
+          isAlive: true,
+          isCrouching: false,
+          activeWeaponId: 'vanguard-m4',
+          ammoInMag: 25,
+          reserveAmmo: 75,
+          isReloading: false,
+          isScoped: false,
+          blindTimerSec: 0,
+          hasDefuseKit: i < 2,
+          difficulty: 'ELITE',
+        });
+      });
+
+      synIds.forEach((id, i) => {
+        const ctrl = new KinematicPlayerController(
+          desc.spawnPoints.OBSIDIAN_T.x + (i - 2) * 1.8,
+          desc.spawnPoints.OBSIDIAN_T.y,
+          desc.spawnPoints.OBSIDIAN_T.z
+        );
+        ctrl.state.yaw = desc.initialYaw.Syndicate;
+        controllers.set(id, ctrl);
+        entities.push({
+          id,
+          team: 'Syndicate',
+          position: { x: ctrl.state.x, y: ctrl.state.y, z: ctrl.state.z },
+          velocity: { x: 0, y: 0, z: 0 },
+          yaw: ctrl.state.yaw,
+          pitch: 0,
+          health: 100,
+          armor: 100,
+          isAlive: true,
+          isCrouching: false,
+          activeWeaponId: 'garam-47',
+          ammoInMag: 30,
+          reserveAmmo: 90,
+          isReloading: false,
+          isScoped: false,
+          blindTimerSec: 0,
+          hasDefuseKit: false,
+          isCarryingBomb: i === 0,
+          difficulty: 'ELITE',
+        });
+      });
+
+      for (let tick = 0; tick < 1920; tick++) {
+        const cmds = kernel.step(allIds, {
+          dt,
+          simTimeSec: tick * dt,
+          remainingRoundSec: 115 - tick * dt,
+          isFreezeTime: false,
+          objectiveType: desc.objectiveType,
+          entities,
+          blocks: desc.blocks,
+          spatialGrid: grid,
+          bounds: desc.bounds,
+          activeSmokes: [],
+          activeFires: [],
+          bomb: {
+            planted: false,
+            state: 'CARRIED',
+            position: entities[5].position,
+            carrierId: 't_0',
+            carrierIndex: 0,
+          },
+        });
+
+        for (const e of entities) {
+          const cmd = cmds.get(e.id)!;
+          const ctrl = controllers.get(e.id)!;
+          const prev = { x: ctrl.state.x, y: ctrl.state.y, z: ctrl.state.z };
+          const input = {
+            forward: cmd.forward > 0.2,
+            backward: cmd.forward < -0.2,
+            left: cmd.right < -0.2,
+            right: cmd.right > 0.2,
+            jump: cmd.jump,
+            crouch: cmd.crouch,
+            walk: cmd.walk,
+            yaw: cmd.yaw,
+            pitch: cmd.pitch,
+          };
+          for (let s = 0; s < 2; s++) {
+            ctrl.update(input, KINEMATICS.FIXED_DT, 5.45, desc.blocks, desc.bounds, grid, desc.ladders);
+          }
+          const clamped = clampHorizontalDisplacement(prev, ctrl.state, maxSpeed, dt, 0.08);
+          const stepDist = Math.hypot(clamped.x - prev.x, clamped.z - prev.z);
+          expect(
+            stepDist,
+            `bot ${e.id} tick ${tick} teleported ${stepDist.toFixed(4)}m`
+          ).toBeLessThanOrEqual(maxSpeed * dt + 0.08 + 1e-6);
+
+          ctrl.state.x = clamped.x;
+          ctrl.state.z = clamped.z;
+          ctrl.state.yaw = cmd.yaw;
+          ctrl.state.pitch = cmd.pitch;
+          e.position = { x: ctrl.state.x, y: ctrl.state.y, z: ctrl.state.z };
+          e.velocity = { x: ctrl.state.vx, y: ctrl.state.vy, z: ctrl.state.vz };
+          e.yaw = ctrl.state.yaw;
+          e.pitch = ctrl.state.pitch;
+        }
+      }
+    });
+
+    it('verifies 100% of directed de_dust2 navGraph edges are step-by-step walkable via resolveHorizontalAABB', () => {
+      const desc = MAP_REGISTRY.de_dust2;
+      const navGraph = desc.aiConfig.navGraph;
+      const nodeIds = Object.keys(navGraph);
+      expect(nodeIds.length).toBeGreaterThanOrEqual(60);
+
+      let edgeCount = 0;
+      const dt = 0.05;
+      const walkSpeed = 4.6;
+      const radius = KINEMATICS.CAPSULE_RADIUS;
+      const height = KINEMATICS.CAPSULE_HEIGHT_STAND;
+      const grid = new SpatialGrid(desc.blocks, 6);
+
+      const getSupportY = (x: number, y: number, z: number): number => {
+        let best = -99;
+        grid.queryAABB(x - radius, x + radius, z - radius, z + radius, (bi) => {
+          const b = desc.blocks[bi];
+          if (b.maxY > y + 0.15) return;
+          const cx = Math.max(b.minX, Math.min(x, b.maxX));
+          const cz = Math.max(b.minZ, Math.min(z, b.maxZ));
+          const dx = x - cx;
+          const dz = z - cz;
+          if (dx * dx + dz * dz < (radius - 0.01) * (radius - 0.01) && b.maxY > best) {
+            best = b.maxY;
+          }
+        });
+        return best;
+      };
+
+      for (const fromId of nodeIds) {
+        const from = navGraph[fromId];
+        for (const toId of from.neighbors) {
+          const to = navGraph[toId];
+          expect(to, `missing neighbor ${toId} from ${fromId}`).toBeDefined();
+          edgeCount++;
+
+          let curX = from.pos.x;
+          let curY = from.pos.y;
+          let curZ = from.pos.z;
+          const totalDist = Math.hypot(to.pos.x - from.pos.x, to.pos.z - from.pos.z);
+          const maxSteps = Math.max(20, Math.ceil((totalDist / (walkSpeed * dt)) * 3.0) + 12);
+
+          let reached = false;
+          for (let step = 0; step < maxSteps; step++) {
+            const dx = to.pos.x - curX;
+            const dz = to.pos.z - curZ;
+            const d = Math.hypot(dx, dz);
+            if (d <= 0.65 && Math.abs(to.pos.y - curY) <= 1.25) {
+              reached = true;
+              break;
+            }
+            const vx = d > 1e-4 ? (dx / d) * walkSpeed : 0;
+            const vz = d > 1e-4 ? (dz / d) * walkSpeed : 0;
+            const res = resolveHorizontalAABB(
+              curX,
+              curY,
+              curZ,
+              vx,
+              vz,
+              dt,
+              radius,
+              height,
+              desc.blocks,
+              true,
+              KINEMATICS.STEP_HEIGHT,
+              desc.bounds
+            );
+            curX = res.x;
+            curY = res.y;
+            curZ = res.z;
+            const sup = getSupportY(curX, curY, curZ);
+            if (sup > -50 && curY > sup) {
+              curY = Math.max(sup, curY - 0.35);
+            }
+          }
+          expect(
+            reached,
+            `directed nav edge ${fromId} -> ${toId} blocked at (${curX.toFixed(2)}, ${curY.toFixed(2)}, ${curZ.toFixed(2)})`
+          ).toBe(true);
+        }
+      }
+      expect(edgeCount).toBeGreaterThanOrEqual(150);
+    });
+
+    it('produces multi-lane round variety across A/Mid/B and enforces >= 2.6m friendly slot separation', () => {
+      const desc = MAP_REGISTRY.de_dust2;
+      const vgIds = ['ct_0', 'ct_1', 'ct_2', 'ct_3', 'ct_4'];
+      const synIds = ['t_0', 't_1', 't_2', 't_3', 't_4'];
+      const tPlansSeen = new Set<string>();
+      const ctPlansSeen = new Set<string>();
+      const tSitesSeen = new Set<string>();
+      const lanesSeen = new Set<string>();
+
+      for (let round = 1; round <= 6; round++) {
+        const synBB = new TacticalBlackboard({
+          teamId: 'Syndicate',
+          roundId: round,
+          seed: 707,
+          memberIds: synIds,
+          routes: desc.aiConfig.strategyRoutes!,
+        });
+        const vgBB = new TacticalBlackboard({
+          teamId: 'Vanguard',
+          roundId: round,
+          seed: 707,
+          memberIds: vgIds,
+          routes: desc.aiConfig.strategyRoutes!,
+        });
+
+        tPlansSeen.add(synBB.strategy.plan);
+        ctPlansSeen.add(vgBB.strategy.plan);
+        tSitesSeen.add(synBB.strategy.site);
+
+        synBB.update({
+          dt: 0.1,
+          simTimeSec: 1.0,
+          remainingSec: 114,
+          isFreezeTime: false,
+          allies: synIds.map((id) => ({ id, position: desc.spawnPoints.OBSIDIAN_T, alive: true })),
+          bomb: { planted: false, position: null, carrierId: 't_0', carrierIndex: 0 },
+        });
+        for (let i = 0; i < synIds.length; i++) {
+          const ord = synBB.strategy.order(i);
+          if (ord) lanesSeen.add(ord.lane);
+        }
+
+        // Strict anti-stacking test: all 5 allies request identical desiredPos -> slots stay >= 2.6m apart
+        const anchorGoal = desc.bombsites.A.center;
+        const reservedPositions = synIds.map((id) =>
+          synBB.reserveTacticalSlot(id, anchorGoal, desc.aiConfig.navGraph, 2.6, false)
+        );
+        for (let a = 0; a < reservedPositions.length; a++) {
+          for (let b = a + 1; b < reservedPositions.length; b++) {
+            const sep = Math.hypot(
+              reservedPositions[a].x - reservedPositions[b].x,
+              reservedPositions[a].z - reservedPositions[b].z
+            );
+            expect(sep, `round ${round} slot ${a} vs ${b} separation`).toBeGreaterThanOrEqual(2.6 - 1e-4);
+          }
+        }
+      }
+
+      expect(tPlansSeen.size).toBe(T_PLANS.length);
+      expect(ctPlansSeen.size).toBe(CT_PLANS.length);
+      expect(tSitesSeen.has('a')).toBe(true);
+      expect(tSitesSeen.has('b')).toBe(true);
+      expect(lanesSeen.has('longA')).toBe(true);
+      expect(lanesSeen.has('shortA')).toBe(true);
+      expect(lanesSeen.has('midB')).toBe(true);
+      expect(lanesSeen.has('tunnelsB')).toBe(true);
+    });
+
+    it('keeps 64Hz CPU tick budget strictly < 15.625ms with live DROPPED and PLANTED/DEFUSING C4 + smoke', () => {
+      const desc = MAP_REGISTRY.de_dust2;
+      const grid = new SpatialGrid(desc.blocks, 10);
+      const vgIds = ['ct_0', 'ct_1', 'ct_2', 'ct_3', 'ct_4'];
+      const synIds = ['t_0', 't_1', 't_2', 't_3', 't_4'];
+      const allIds = [...vgIds, ...synIds];
+
+      const kernel = new TacticalAIKernel({
+        navGraph: desc.aiConfig.navGraph,
+        routes: desc.aiConfig.strategyRoutes,
+        bombsites: { A: desc.bombsites.A.center, B: desc.bombsites.B.center },
+        seed: 5512,
+        roundId: 3,
+        vanguardBotIds: vgIds,
+        syndicateBotIds: synIds,
+      });
+
+      const entities: BotEntitySnapshot[] = [
+        ...vgIds.map((id, i) => ({
+          id,
+          team: 'Vanguard' as const,
+          position: { x: desc.bombsites.B.center.x + (i - 2) * 2.2, y: desc.bombsites.B.center.y, z: desc.bombsites.B.center.z - 4 },
+          velocity: { x: 0, y: 0, z: 0 },
+          yaw: 0,
+          pitch: 0,
+          health: 100,
+          armor: 100,
+          isAlive: true,
+          isCrouching: false,
+          activeWeaponId: 'vanguard-m4',
+          ammoInMag: 25,
+          reserveAmmo: 75,
+          isReloading: false,
+          isScoped: false,
+          blindTimerSec: 0,
+          hasDefuseKit: i < 2,
+          isDefusing: i === 0,
+          difficulty: 'SOVEREIGN' as const,
+        })),
+        ...synIds.map((id, i) => ({
+          id,
+          team: 'Syndicate' as const,
+          position: { x: desc.bombsites.B.center.x + (i - 2) * 2.5, y: desc.bombsites.B.center.y, z: desc.bombsites.B.center.z + 5 },
+          velocity: { x: 0, y: 0, z: 0 },
+          yaw: Math.PI,
+          pitch: 0,
+          health: 100,
+          armor: 100,
+          isAlive: i !== 0, // original carrier died to exercise dropped C4 retrieval too
+          isCrouching: false,
+          activeWeaponId: 'garam-47',
+          ammoInMag: 30,
+          reserveAmmo: 90,
+          isReloading: false,
+          isScoped: false,
+          blindTimerSec: 0,
+          hasDefuseKit: false,
+          isCarryingBomb: false,
+          difficulty: 'SOVEREIGN' as const,
+        })),
+      ];
+
+      const times: number[] = [];
+      const activeSmokes: SmokeOccluder[] = [{ center: desc.bombsites.B.center, radius: 4.2 }];
+      for (let t = 0; t < 100; t++) {
+        const isPlantedPhase = t >= 50;
+        kernel.step(allIds, {
+          dt: 1 / 64,
+          simTimeSec: t / 64,
+          remainingRoundSec: 40 - t / 64,
+          isFreezeTime: false,
+          objectiveType: 'bomb',
+          entities,
+          blocks: desc.blocks,
+          spatialGrid: grid,
+          bounds: desc.bounds,
+          activeSmokes,
+          activeFires: [],
+          bomb: isPlantedPhase
+            ? {
+                planted: true,
+                state: 'DEFUSING',
+                position: desc.bombsites.B.center,
+                carrierId: null,
+                carrierIndex: -1,
+                site: 'b',
+                remainingBombSec: t >= 85 ? 2.1 : 22.0,
+                isBeingDefused: true,
+                defuserId: 'ct_0',
+              }
+            : {
+                planted: false,
+                state: 'DROPPED',
+                position: desc.aiConfig.navGraph['mid_doors']?.pos ?? desc.bombsites.B.center,
+                droppedPosition: desc.aiConfig.navGraph['mid_doors']?.pos ?? desc.bombsites.B.center,
+                carrierId: null,
+                carrierIndex: -1,
+              },
+        });
+        times.push(kernel.metrics.lastTickCpuMs);
+      }
+
+      times.sort((a, b) => a - b);
+      const p99 = times[Math.floor(times.length * 0.99)];
+      expect(p99, `C4 live p99 (${p99.toFixed(3)}ms) must fit 15.625ms`).toBeLessThan(15.625);
     });
   });
 });

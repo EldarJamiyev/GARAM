@@ -25,6 +25,7 @@ export interface BotEntity {
   maxHealth: number;
   armor: number;
   hasHelmet: boolean;
+  hasDefuseKit?: boolean;
   isDead: boolean;
   kills: number;
   deaths: number;

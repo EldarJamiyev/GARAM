@@ -97,13 +97,17 @@ export interface TacticalBTContext {
   isFreezeTime: boolean;
   shouldEscapeBomb: boolean;
   shouldDefuseBomb: boolean;
+  shouldProtectDefuser?: boolean;
   shouldPlantBomb: boolean;
+  shouldRetrieveBomb?: boolean;
+  shouldDefendBomb?: boolean;
   shouldRetakeSite: boolean;
   shouldRescueHostage: boolean;
   inActiveFireHazard: boolean;
   isBlindedOrReloadingCritical: boolean;
   isLowHealthNeedCover: boolean;
   hasVisibleEnemy: boolean;
+  shouldChaseTarget?: boolean;
   shouldThrowUtility: boolean;
   shouldExecuteFlank: boolean;
   hasSquadOrder: boolean;
@@ -117,12 +121,16 @@ export interface TacticalBTContext {
     | 'FREEZE'
     | 'ESCAPE_BOMB'
     | 'DEFUSE_BOMB'
+    | 'PROTECT_DEFUSER'
     | 'PLANT_BOMB'
+    | 'RETRIEVE_BOMB'
+    | 'DEFEND_BOMB'
     | 'RETAKE_SITE'
     | 'RESCUE_HOSTAGE'
     | 'EVADE_FIRE'
     | 'SEEK_COVER'
     | 'ENGAGE_ENEMY'
+    | 'CHASE_TARGET'
     | 'DEPLOY_UTILITY'
     | 'EXECUTE_FLANK'
     | 'FOLLOW_SQUAD_ORDER'
@@ -134,10 +142,10 @@ export interface TacticalBTContext {
 /**
  * Builds GARAM's canonical 6-branch deterministic tactical behavior tree:
  *   0. Lifecycle (DEAD / FREEZE_TIME)
- *   1. OBJECTIVE PRIORITY (Escape fatal blast -> Defuse -> Plant -> Retake -> Hostage)
+ *   1. OBJECTIVE PRIORITY (Escape fatal blast -> Defuse -> Plant -> Retrieve Dropped C4 -> Hostage)
  *   2. SURVIVAL PRIORITY (Evade Molotov fire -> Blind/Reload/Low-HP cover retreat)
  *   3. COMBAT (Engage visible enemy)
- *   4. TEAM TACTICS (Coordinated utility -> Flank -> Squad order)
+ *   4. TEAM TACTICS (Protect Defuser -> Defend Planted C4 -> Retake Site -> Chase/Trade -> Utility -> Flank -> Squad order)
  *   5. INVESTIGATION (Recent gunshot/footstep/last-known position)
  *   6. DEFAULT (Hold anchor angle or patrol)
  */
@@ -177,6 +185,10 @@ export function createTacticalBehaviorTree(): BTNode<TacticalBTContext> {
         new ConditionNode('ShouldPlantBomb', (c) => c.shouldPlantBomb),
         select('PLANT', 'PLANT_BOMB'),
       ]),
+      new SequenceNode('RetrieveDroppedBomb', [
+        new ConditionNode('ShouldRetrieveBomb', (c) => Boolean(c.shouldRetrieveBomb)),
+        select('FOLLOW', 'RETRIEVE_BOMB'),
+      ]),
       new SequenceNode('RescueHostage', [
         new ConditionNode('ShouldRescueHostage', (c) => c.shouldRescueHostage),
         select('FOLLOW', 'RESCUE_HOSTAGE'),
@@ -207,9 +219,21 @@ export function createTacticalBehaviorTree(): BTNode<TacticalBTContext> {
 
     // 4. TEAM TACTICS
     new SelectorNode('TeamTactics', [
+      new SequenceNode('ProtectDefuser', [
+        new ConditionNode('ShouldProtectDefuser', (c) => Boolean(c.shouldProtectDefuser)),
+        select('DEFEND', 'PROTECT_DEFUSER'),
+      ]),
+      new SequenceNode('DefendPlantedBomb', [
+        new ConditionNode('ShouldDefendBomb', (c) => Boolean(c.shouldDefendBomb)),
+        select('DEFEND', 'DEFEND_BOMB'),
+      ]),
       new SequenceNode('RetakeSite', [
         new ConditionNode('ShouldRetakeSite', (c) => c.shouldRetakeSite),
         select('RETAKE', 'RETAKE_SITE'),
+      ]),
+      new SequenceNode('ChaseOrTradeTarget', [
+        new ConditionNode('ShouldChaseTarget', (c) => Boolean(c.shouldChaseTarget)),
+        select('INVESTIGATE', 'CHASE_TARGET'),
       ]),
       new SequenceNode('DeployUtility', [
         new ConditionNode('ShouldThrowUtility', (c) => c.shouldThrowUtility),
@@ -241,3 +265,4 @@ export function createTacticalBehaviorTree(): BTNode<TacticalBTContext> {
     ]),
   ]);
 }
+

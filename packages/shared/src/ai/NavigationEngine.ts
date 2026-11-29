@@ -116,6 +116,7 @@ export interface TacticalPathQuery {
   activeSmokes?: readonly SmokeOccluder[];
   teammatePositions?: readonly Vec3[];
   blockedNodeIds?: ReadonlySet<string>;
+  blockedEdges?: ReadonlyMap<string, number>;
   /** Higher risk tolerance reduces danger penalty; critical objective urgency allows emergency fire crossing */
   riskTolerance?: number;
   objectiveUrgent?: boolean;
@@ -211,6 +212,7 @@ export function findTacticalPath(query: TacticalPathQuery): PathResult {
     activeSmokes = [],
     teammatePositions = [],
     blockedNodeIds,
+    blockedEdges,
     riskTolerance = 50,
     objectiveUrgent = false,
     baseSpeedMps = KINEMATICS.SPEED_RIFLE,
@@ -230,7 +232,16 @@ export function findTacticalPath(query: TacticalPathQuery): PathResult {
       const traversalTime = edge.traversalDistance / effSpeed;
 
       // D(A, B): Per-team decaying danger (in equivalent seconds)
-      const dangerPenalty = dangerMap ? dangerMap.getNodeDanger(to.id, simTimeSec) * 0.45 * riskScale : 0;
+      let dangerPenalty = dangerMap ? dangerMap.getNodeDanger(to.id, simTimeSec) * 0.45 * riskScale : 0;
+
+      // Local stuck-edge avoidance penalty (8s decay window from Stage-3 stuck recovery)
+      if (blockedEdges) {
+        const edgeKey = `${from.id}->${to.id}`;
+        const exp = blockedEdges.get(edgeKey);
+        if (exp !== undefined && exp > simTimeSec) {
+          dangerPenalty += 45.0;
+        }
+      }
 
       // E(A, B): Sightline exposure — smoke clouds REDUCE exposure on open/choke segments rather than blocking movement
       let smokeCoverFactor = 1.0;
@@ -276,8 +287,8 @@ export function findTacticalPath(query: TacticalPathQuery): PathResult {
       for (let i = 0; i < teammatePositions.length; i++) {
         const mate = teammatePositions[i];
         const dSq = (mate.x - to.pos.x) ** 2 + (mate.z - to.pos.z) ** 2;
-        if (dSq < 4.0) {
-          congestionPenalty += to.isChoke ? 0.55 : 0.22;
+        if (dSq < 6.76) {
+          congestionPenalty += to.isChoke ? 0.95 : 0.45;
         }
       }
 
@@ -356,6 +367,32 @@ export function simplifyPathWithGeometry(
   }
 
   return out;
+}
+
+/**
+ * Hard per-tick horizontal displacement clamp invariant:
+ * Forbids any mid-round position snap/teleport exceeding maxSpeed * dt + tolerance (0.08m).
+ */
+export function clampHorizontalDisplacement(
+  prevPos: Vec3,
+  nextPos: Vec3,
+  maxSpeed: number,
+  dt: number,
+  tolerance = 0.08
+): Vec3 {
+  const dx = nextPos.x - prevPos.x;
+  const dz = nextPos.z - prevPos.z;
+  const horizDist = Math.hypot(dx, dz);
+  const maxAllowed = Math.max(0.001, maxSpeed * Math.max(0, dt) + tolerance);
+  if (horizDist <= maxAllowed) {
+    return nextPos;
+  }
+  const scale = maxAllowed / (horizDist || 1);
+  return {
+    x: prevPos.x + dx * scale,
+    y: nextPos.y,
+    z: prevPos.z + dz * scale,
+  };
 }
 
 export interface LookAheadSteerResult {
@@ -477,7 +514,11 @@ export interface StuckMonitorState {
   recoveryDirX: number;
   recoveryDirZ: number;
   recoveryCount: number;
+  recoveryStage: 0 | 1 | 2 | 3;
+  needsJump: boolean;
+  needsCrouch: boolean;
   shouldReplan: boolean;
+  blockedEdges: Map<string, number>;
 }
 
 export function createStuckMonitor(initialPos: Vec3): StuckMonitorState {
@@ -488,13 +529,28 @@ export function createStuckMonitor(initialPos: Vec3): StuckMonitorState {
     recoveryDirX: 0,
     recoveryDirZ: 0,
     recoveryCount: 0,
+    recoveryStage: 0,
+    needsJump: false,
+    needsCrouch: false,
     shouldReplan: false,
+    blockedEdges: new Map<string, number>(),
   };
 }
 
+const PROBE_ANGLES_RAD = [
+  (35 * Math.PI) / 180,
+  (-35 * Math.PI) / 180,
+  (70 * Math.PI) / 180,
+  (-70 * Math.PI) / 180,
+  (110 * Math.PI) / 180,
+  (-110 * Math.PI) / 180,
+] as const;
+
 /**
- * Monitors path progress while intending to move; triggers deterministic lateral unstick
- * impulses first, then flags a full path replan if progress remains stalled.
+ * 3-Stage Organic Stuck Recovery Monitor (Zero Position Teleports):
+ * - Stage 1 (0.45s stalled): Wall-slide tangent + 6 local clearance probes (±35°, ±70°, ±110°).
+ * - Stage 2 (1.10s stalled): Jump/crouch clearance over low curbs/ledges + reciprocal right-hand teammate pass.
+ * - Stage 3 (1.80s stalled): Marks current nav edge blocked in local decaying blockedEdges map for 8s and triggers immediate A* replan.
  */
 export function updateStuckMonitor(
   monitor: StuckMonitorState,
@@ -503,12 +559,22 @@ export function updateStuckMonitor(
   desiredDirZ: number,
   intendsToMove: boolean,
   dt: number,
-  paritySeed: number
+  paritySeed: number,
+  options?: {
+    blocks?: MapBlockCollider[];
+    spatialGrid?: SpatialGrid;
+    activeFromNodeId?: string;
+    activeToNodeId?: string;
+    simTimeSec?: number;
+  }
 ): boolean {
   monitor.shouldReplan = false;
+  monitor.needsJump = false;
+  monitor.needsCrouch = false;
 
   if (!intendsToMove) {
     monitor.accumSec = 0;
+    monitor.recoveryStage = 0;
     monitor.anchorPos.x = pos.x;
     monitor.anchorPos.y = pos.y;
     monitor.anchorPos.z = pos.z;
@@ -517,39 +583,92 @@ export function updateStuckMonitor(
 
   if (monitor.recoveryTimerSec > 0) {
     monitor.recoveryTimerSec = Math.max(0, monitor.recoveryTimerSec - dt);
+    if (monitor.recoveryStage >= 2) {
+      monitor.needsJump = monitor.recoveryCount % 2 === 1;
+      monitor.needsCrouch = monitor.recoveryCount % 2 === 0;
+    }
     return true;
   }
 
   monitor.accumSec += dt;
   const moved = Math.hypot(pos.x - monitor.anchorPos.x, pos.z - monitor.anchorPos.z);
 
-  if (moved >= 0.48) {
+  if (moved >= 0.42) {
     monitor.anchorPos.x = pos.x;
     monitor.anchorPos.y = pos.y;
     monitor.anchorPos.z = pos.z;
     monitor.accumSec = 0;
     monitor.recoveryCount = 0;
+    monitor.recoveryStage = 0;
     return false;
   }
 
-  if (monitor.accumSec >= 0.65) {
+  if (monitor.accumSec >= 0.45) {
     monitor.accumSec = 0;
     monitor.recoveryCount++;
-    const side = (paritySeed + monitor.recoveryCount) % 2 === 0 ? 1 : -1;
-    // Lateral + slight back-off steering vector to escape doorway lip or prop snag
-    const perpX = -desiredDirZ * side;
-    const perpZ = desiredDirX * side;
-    const rx = perpX * 0.85 - desiredDirX * 0.35;
-    const rz = perpZ * 0.85 - desiredDirZ * 0.35;
-    const rLen = Math.hypot(rx, rz) || 1;
-    monitor.recoveryDirX = rx / rLen;
-    monitor.recoveryDirZ = rz / rLen;
-    monitor.recoveryTimerSec = 0.42;
-    if (monitor.recoveryCount >= 2) {
+    const stage: 1 | 2 | 3 = monitor.recoveryCount === 1 ? 1 : monitor.recoveryCount === 2 ? 2 : 3;
+    monitor.recoveryStage = stage;
+
+    // Pick best clearance direction from 6 local probe angles (±35°, ±70°, ±110°)
+    const baseAngle = Math.atan2(desiredDirZ, desiredDirX);
+    let chosenDirX = 0;
+    let chosenDirZ = 0;
+    let foundClearProbe = false;
+
+    const blocks = options?.blocks;
+    const spatialGrid = options?.spatialGrid;
+    const flip = (paritySeed + monitor.recoveryCount) % 2 === 0 ? 1 : -1;
+
+    for (let i = 0; i < PROBE_ANGLES_RAD.length; i++) {
+      const ang = baseAngle + PROBE_ANGLES_RAD[i] * flip;
+      const px = Math.cos(ang);
+      const pz = Math.sin(ang);
+      if (blocks && blocks.length > 0) {
+        const probeOrigin: Vec3 = { x: pos.x, y: pos.y + 0.9, z: pos.z };
+        const probeTarget: Vec3 = { x: pos.x + px * 1.35, y: pos.y + 0.9, z: pos.z + pz * 1.35 };
+        if (hasLineOfSight(probeOrigin, probeTarget, blocks, [], spatialGrid)) {
+          chosenDirX = px;
+          chosenDirZ = pz;
+          foundClearProbe = true;
+          break;
+        }
+      } else {
+        chosenDirX = px;
+        chosenDirZ = pz;
+        foundClearProbe = true;
+        break;
+      }
+    }
+
+    if (!foundClearProbe) {
+      const perpX = -desiredDirZ * flip;
+      const perpZ = desiredDirX * flip;
+      const rx = perpX * 0.85 - desiredDirX * 0.35;
+      const rz = perpZ * 0.85 - desiredDirZ * 0.35;
+      const rLen = Math.hypot(rx, rz) || 1;
+      chosenDirX = rx / rLen;
+      chosenDirZ = rz / rLen;
+    }
+
+    monitor.recoveryDirX = chosenDirX;
+    monitor.recoveryDirZ = chosenDirZ;
+    monitor.recoveryTimerSec = stage === 1 ? 0.34 : 0.44;
+
+    if (stage >= 2) {
+      monitor.needsJump = monitor.recoveryCount % 2 === 1;
+      monitor.needsCrouch = monitor.recoveryCount % 2 === 0;
+    }
+
+    if (stage >= 3) {
       monitor.shouldReplan = true;
+      if (options?.activeFromNodeId && options?.activeToNodeId) {
+        const nowSec = options.simTimeSec ?? 0;
+        monitor.blockedEdges.set(`${options.activeFromNodeId}->${options.activeToNodeId}`, nowSec + 8.0);
+      }
     }
     return true;
   }
 
   return false;
 }
+

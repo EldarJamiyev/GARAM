@@ -11,6 +11,7 @@ import {
   kutuzaCatalog,
   getKutuzaUrls,
   KUTUZA_OPERATOR_ROTATION,
+  KUTUZA_MISC_MODELS,
 } from './KutuzaAssetCatalog.js';
 import { OperatorArmIK, WORLD_WEAPON_CATALOG, resolveWorldWeaponSpec } from './OperatorArmIK.js';
 import { OperatorRagdoll, RagdollNodeSpec } from './OperatorRagdoll.js';
@@ -585,7 +586,87 @@ export class OperatorRig {
     await armIK.loadAndAttachWeapon(this.currentWorldWeaponId || initialWeaponId);
     if (this.isDisposed) return;
 
+    if (this.isCarryingBomb) {
+      this.attachC4PackToRig();
+    }
+
     this.applySkeletalPose(0, false, 0, 0, 0, 0);
+  }
+
+  private isCarryingBomb = false;
+  private c4BackPack: THREE.Group | null = null;
+  private c4GlbLoaded = false;
+
+  private ensureC4BackPack(): THREE.Group {
+    if (!this.c4BackPack) {
+      const pack = new THREE.Group();
+      pack.name = 'OperatorC4BackPack';
+      const brickMat = new THREE.MeshStandardMaterial({ color: 0x3b3529, roughness: 0.72, metalness: 0.25 });
+      const keypadMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.4, metalness: 0.65 });
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2200 });
+      this.ownedMaterials.push(brickMat, keypadMat, ledMat);
+
+      const brickGeo = new THREE.BoxGeometry(0.18, 0.24, 0.08);
+      const padGeo = new THREE.BoxGeometry(0.08, 0.10, 0.02);
+      const ledGeo = new THREE.SphereGeometry(0.014, 8, 8);
+      this.ownedGeometries.push(brickGeo, padGeo, ledGeo);
+
+      const brick = new THREE.Mesh(brickGeo, brickMat);
+      const pad = new THREE.Mesh(padGeo, keypadMat);
+      pad.position.set(0, 0.02, 0.045);
+      const led = new THREE.Mesh(ledGeo, ledMat);
+      led.position.set(0.05, 0.08, 0.045);
+      pack.add(brick, pad, led);
+      this.c4BackPack = pack;
+    }
+    if (!this.c4GlbLoaded) {
+      this.c4GlbLoaded = true;
+      void kutuzaCatalog
+        .getModelEntry(KUTUZA_MISC_MODELS.c4)
+        .then((entry) => {
+          const urls = entry ? [...getKutuzaUrls(entry), '/models/c4.glb'] : ['/models/c4.glb'];
+          return AssetManager.getInstance().loadModelWithFallback(urls, {
+            targetLength: 0.28,
+            centerAtFeet: false,
+            envMapIntensity: 1.5,
+          });
+        })
+        .then((glb) => {
+          if (this.isDisposed || !glb || !this.c4BackPack) return;
+          for (const child of [...this.c4BackPack.children]) {
+            this.c4BackPack.remove(child);
+          }
+          this.c4BackPack.add(glb);
+        })
+        .catch(() => {});
+    }
+    return this.c4BackPack;
+  }
+
+  private attachC4PackToRig(): void {
+    const pack = this.ensureC4BackPack();
+    if (this.glbRig?.spine2) {
+      this.glbRig.spine2.bone.add(pack);
+      pack.position.set(0.02, 0.06, -0.17);
+      pack.rotation.set(0, Math.PI, 0.25);
+    } else {
+      this.torso.add(pack);
+      pack.position.set(0.02, 0.28, -0.19);
+      pack.rotation.set(0, Math.PI, 0.25);
+    }
+    pack.visible = this.isCarryingBomb;
+  }
+
+  /**
+   * Attaches or hides the 3P C4 explosive pack on the operator's back.
+   */
+  public setCarryingBomb(isCarrier: boolean): void {
+    this.isCarryingBomb = isCarrier;
+    if (isCarrier) {
+      this.attachC4PackToRig();
+    } else if (this.c4BackPack) {
+      this.c4BackPack.visible = false;
+    }
   }
 
   public getArmIK(): OperatorArmIK | null {

@@ -612,9 +612,11 @@ export class TacticalAIKernel {
       }
     }
 
-    // 2. Step each bot (with per-tick non-urgent replan cap to eliminate tick-0 spikes)
+    // 2. Step each bot (with per-tick replan caps to eliminate tick-0 and plant-transition spikes)
     let nonUrgentReplansThisTick = 0;
+    let totalReplansThisTick = 0;
     const maxNonUrgentReplansPerTick = 3;
+    const maxTotalReplansPerTick = 4;
     for (let bIdx = 0; bIdx < botIds.length; bIdx++) {
       const botId = botIds[bIdx];
       const bot = entityById.get(botId);
@@ -842,7 +844,13 @@ export class TacticalAIKernel {
       );
 
       const bombPos = world.bomb.position;
+      const droppedBombPos =
+        world.bomb.droppedPosition ??
+        (!world.bomb.planted && world.bomb.carrierIndex === -1 ? world.bomb.position : null);
       const distToBomb = bombPos ? Math.hypot(bot.position.x - bombPos.x, bot.position.z - bombPos.z) : Infinity;
+      const distToDroppedBomb = droppedBombPos
+        ? Math.hypot(bot.position.x - droppedBombPos.x, bot.position.z - droppedBombPos.z)
+        : Infinity;
       const defuseNeededSec = bot.hasDefuseKit ? ECONOMY.defuseTimeSecKit : ECONOMY.defuseTimeSecNormal;
       const remainingBombSec = world.bomb.remainingBombSec ?? ECONOMY.bombTimerSec;
 
@@ -852,7 +860,8 @@ export class TacticalAIKernel {
         ((bot.team === 'Vanguard' && remainingBombSec < defuseNeededSec - 0.5 && distToBomb < 28) ||
           (bot.team === 'Syndicate' && remainingBombSec < 5.5 && distToBomb < 24));
 
-      // Designate closest alive CT as primary defuser when bomb is planted and still defusable
+      // Designate closest alive CT (preferring defuse kit holder when within 4m) as primary defuser
+      let designatedDefuserId: string | null = null;
       let isDesignatedDefuser = false;
       if (
         world.objectiveType === 'bomb' &&
@@ -861,37 +870,96 @@ export class TacticalAIKernel {
         bombPos &&
         remainingBombSec >= defuseNeededSec - 0.4
       ) {
-        let closestId = botId;
-        let closestDist = distToBomb;
+        let bestId = botId;
+        let bestScore = distToBomb - (bot.hasDefuseKit ? 3.0 : 0);
         for (let ai = 0; ai < allies.length; ai++) {
           const mate = allies[ai];
           if (!mate.isAlive) continue;
           const d = Math.hypot(mate.position.x - bombPos.x, mate.position.z - bombPos.z);
-          if (d < closestDist - 0.25) {
-            closestDist = d;
-            closestId = mate.id;
+          const score = d - (mate.hasDefuseKit ? 3.0 : 0);
+          if (score < bestScore - 0.25) {
+            bestScore = score;
+            bestId = mate.id;
           }
         }
-        isDesignatedDefuser = closestId === botId && (!agent.activeTargetVisible || distToBomb < 4.5);
+        designatedDefuserId = bestId;
+        // Elite/Sovereign fake-defuse: if a nearby enemy T was spotted/heard within 16m in last 2.2s and fuse > 12s, pause defuse for 1.6s to pre-aim peek
+        let shouldFakeDefusePeek = false;
+        if (
+          bestId === botId &&
+          distToBomb <= 2.4 &&
+          remainingBombSec > 12.0 &&
+          (agent.difficulty === 'ELITE' || agent.difficulty === 'SOVEREIGN')
+        ) {
+          for (const rep of blackboard.knownEnemyReports.values()) {
+            const age = world.simTimeSec - rep.timestampSec;
+            const dEn = Math.hypot(rep.position.x - bot.position.x, rep.position.z - bot.position.z);
+            if (age <= 2.4 && dEn <= 16.0 && Math.floor(world.simTimeSec * 2) % 3 === 0) {
+              shouldFakeDefusePeek = true;
+              break;
+            }
+          }
+        }
+        isDesignatedDefuser =
+          bestId === botId &&
+          !shouldFakeDefusePeek &&
+          (!agent.activeTargetVisible || (distToBomb < 2.5 && remainingBombSec <= defuseNeededSec + 1.8));
+      }
+
+      const shouldProtectDefuser =
+        world.objectiveType === 'bomb' &&
+        bot.team === 'Vanguard' &&
+        world.bomb.planted &&
+        !shouldEscapeBomb &&
+        !isDesignatedDefuser &&
+        designatedDefuserId !== null &&
+        distToBomb <= 18.0;
+
+      // Dropped C4 retrieval for T-side (nearest 2 alive T bots retrieve + escort)
+      let shouldRetrieveBomb = false;
+      if (
+        world.objectiveType === 'bomb' &&
+        bot.team === 'Syndicate' &&
+        !world.bomb.planted &&
+        droppedBombPos !== null &&
+        !bot.isCarryingBomb
+      ) {
+        let closerTeammates = 0;
+        for (let ai = 0; ai < allies.length; ai++) {
+          const mate = allies[ai];
+          if (!mate.isAlive || mate.id === botId) continue;
+          const d = Math.hypot(mate.position.x - droppedBombPos.x, mate.position.z - droppedBombPos.z);
+          if (d < distToDroppedBomb - 0.1) closerTeammates++;
+        }
+        shouldRetrieveBomb = closerTeammates < 2;
       }
 
       const distSiteA = Math.hypot(bot.position.x - this.bombsites.A.x, bot.position.z - this.bombsites.A.z);
       const distSiteB = Math.hypot(bot.position.x - this.bombsites.B.x, bot.position.z - this.bombsites.B.z);
-      const inPlantZone = distSiteA <= 5.5 || distSiteB <= 5.5;
+      const inPlantZone = distSiteA <= 6.2 || distSiteB <= 6.2;
+      const isBombCarrier = Boolean(bot.isCarryingBomb || world.bomb.carrierId === botId);
       const shouldPlantBomb =
         world.objectiveType === 'bomb' &&
         bot.team === 'Syndicate' &&
         !world.bomb.planted &&
-        Boolean(bot.isCarryingBomb) &&
-        inPlantZone &&
+        isBombCarrier &&
+        (inPlantZone || world.remainingRoundSec < 45) &&
         !agent.activeTargetVisible;
+
+      const shouldDefendBomb =
+        world.objectiveType === 'bomb' &&
+        bot.team === 'Syndicate' &&
+        world.bomb.planted &&
+        bombPos !== null &&
+        !shouldEscapeBomb;
 
       const shouldRetakeSite =
         world.objectiveType === 'bomb' &&
         bot.team === 'Vanguard' &&
         world.bomb.planted &&
         !shouldEscapeBomb &&
-        !isDesignatedDefuser;
+        !isDesignatedDefuser &&
+        !shouldProtectDefuser;
 
       const shouldRescueHostage =
         world.objectiveType === 'hostage' &&
@@ -899,6 +967,28 @@ export class TacticalAIKernel {
         Boolean(world.hostagePositions && world.hostagePositions.length > 0);
 
       const invTarget = agent.memory.getHighestConfidenceInvestigation();
+
+      // Active chasing & buddy trade-fragging: swing out within 0.4s-2.5s of teammate death/damage or fresh LKP
+      let tradeOrChaseTarget: Vec3 | null = null;
+      for (const rep of blackboard.knownEnemyReports.values()) {
+        const age = world.simTimeSec - rep.timestampSec;
+        const dRep = Math.hypot(rep.position.x - bot.position.x, rep.position.z - bot.position.z);
+        if (rep.source === 'teammate_death' && age >= 0.35 && age <= 3.2 && dRep <= 22.0) {
+          tradeOrChaseTarget = rep.position;
+          break;
+        }
+        if (rep.source === 'visual' && age >= 0.25 && age <= 2.8 && dRep <= 18.0 && agent.profile.aggression >= 48) {
+          tradeOrChaseTarget = rep.position;
+        }
+      }
+      const shouldChaseTarget =
+        !agent.activeTargetVisible &&
+        !world.bomb.planted &&
+        (tradeOrChaseTarget !== null ||
+          (invTarget !== null &&
+            world.simTimeSec - invTarget.lastSeenTimestampSec <= 3.0 &&
+            agent.profile.aggression >= 52));
+
       const canThrowUtility =
         !world.isFreezeTime &&
         world.simTimeSec - agent.lastGrenadeThrowSec > 7.5 &&
@@ -911,13 +1001,17 @@ export class TacticalAIKernel {
         isFreezeTime: world.isFreezeTime,
         shouldEscapeBomb,
         shouldDefuseBomb: isDesignatedDefuser,
+        shouldProtectDefuser,
         shouldPlantBomb,
+        shouldRetrieveBomb,
+        shouldDefendBomb,
         shouldRetakeSite,
         shouldRescueHostage,
         inActiveFireHazard: inFire,
         isBlindedOrReloadingCritical: bot.blindTimerSec > 0.35 || (bot.isReloading && agent.activeTargetVisible),
         isLowHealthNeedCover: bot.health < 32 && agent.activeTargetVisible && agent.profile.riskTolerance < 72,
         hasVisibleEnemy: agent.activeTargetVisible && agent.activeTargetPoint !== null,
+        shouldChaseTarget,
         shouldThrowUtility: canThrowUtility,
         shouldExecuteFlank: order?.role === 'lurk' && !world.bomb.planted && world.remainingRoundSec > 35,
         hasSquadOrder: order !== null,
@@ -927,38 +1021,95 @@ export class TacticalAIKernel {
         selectedAction: 'PATROL',
       };
 
+      const prevBtAction = agent.btAction;
+      let ranDecisionTick = false;
       if (world.simTimeSec >= agent.nextDecisionSec) {
         agent.nextDecisionSec = world.simTimeSec + 1 / 15;
         this.btRoot.tick(btCtx);
         agent.fsmState = btCtx.selectedState;
         agent.btAction = btCtx.selectedAction;
+        ranDecisionTick = true;
       }
 
       // Accumulate state residency metrics
       this.metrics.stateTimeSec[agent.fsmState] =
         (this.metrics.stateTimeSec[agent.fsmState] ?? 0) + world.dt;
 
-      // Determine tactical navigation destination based on FSM/BT action
+      // Determine tactical navigation destination at 15Hz decision ticks (or immediately on action change / missing goal)
       let desiredGoal: Vec3 | null = agent.goalPos;
       let objectiveUrgent = false;
+      const shouldRecomputeGoal =
+        agent.fsmState === 'FREEZE_TIME' ||
+        ranDecisionTick ||
+        agent.goalPos === null ||
+        agent.btAction !== prevBtAction;
 
-      if (agent.fsmState === 'FREEZE_TIME') {
+      if (!shouldRecomputeGoal) {
+        // Keep current goalPos between 15Hz decision ticks
+      } else if (agent.fsmState === 'FREEZE_TIME') {
         desiredGoal = null;
       } else if (agent.btAction === 'ESCAPE_BOMB' && bombPos) {
         const awayX = bot.position.x - bombPos.x;
         const awayZ = bot.position.z - bombPos.z;
         const len = Math.hypot(awayX, awayZ) || 1;
-        desiredGoal = {
+        const rawEscape: Vec3 = {
           x: bot.position.x + (awayX / len) * 24,
           y: bot.position.y,
           z: bot.position.z + (awayZ / len) * 24,
         };
+        desiredGoal = blackboard.reserveTacticalSlot(botId, rawEscape, this.navGraph, 2.6);
         objectiveUrgent = true;
       } else if (agent.btAction === 'DEFUSE_BOMB' && bombPos) {
         desiredGoal = bombPos;
         objectiveUrgent = true;
+      } else if (agent.btAction === 'PROTECT_DEFUSER' && bombPos) {
+        desiredGoal = blackboard.reserveTacticalSlot(botId, bombPos, this.navGraph, 2.8);
+        objectiveUrgent = true;
+      } else if (agent.btAction === 'RETRIEVE_BOMB' && droppedBombPos) {
+        // Nearest retriever runs straight to dropped bomb; escort holds a 2.6m separated guard slot
+        let isPrimaryRetriever = true;
+        for (let ai = 0; ai < allies.length; ai++) {
+          const mate = allies[ai];
+          if (!mate.isAlive || mate.id === botId) continue;
+          const d = Math.hypot(mate.position.x - droppedBombPos.x, mate.position.z - droppedBombPos.z);
+          if (d < distToDroppedBomb - 0.1) {
+            isPrimaryRetriever = false;
+            break;
+          }
+        }
+        desiredGoal = isPrimaryRetriever
+          ? droppedBombPos
+          : blackboard.reserveTacticalSlot(botId, droppedBombPos, this.navGraph, 2.8);
+        objectiveUrgent = true;
       } else if (agent.btAction === 'PLANT_BOMB') {
-        desiredGoal = distSiteA <= distSiteB ? this.bombsites.A : this.bombsites.B;
+        const targetSiteCenter =
+          order?.site === 'b'
+            ? this.bombsites.B
+            : order?.site === 'a'
+              ? this.bombsites.A
+              : distSiteA <= distSiteB
+                ? this.bombsites.A
+                : this.bombsites.B;
+        desiredGoal = targetSiteCenter;
+        objectiveUrgent = true;
+      } else if (agent.btAction === 'DEFEND_BOMB' && bombPos) {
+        // Post-plant T defense: if bomb is actively being defused, nearest T swings immediately onto bombPos
+        if (world.bomb.isBeingDefused) {
+          desiredGoal = bombPos;
+          objectiveUrgent = true;
+        } else {
+          desiredGoal = blackboard.reserveTacticalSlot(botId, bombPos, this.navGraph, 3.0);
+        }
+      } else if (agent.btAction === 'RETAKE_SITE' && bombPos) {
+        // Multi-lane CT retake pinch with >= 2.6m separated slots converging on planted site
+        const retakeSeedPos = order?.goal ?? bombPos;
+        desiredGoal = blackboard.reserveTacticalSlot(
+          botId,
+          distToBomb <= 14.0 ? bombPos : retakeSeedPos,
+          this.navGraph,
+          2.6,
+          true
+        );
         objectiveUrgent = true;
       } else if (agent.btAction === 'RESCUE_HOSTAGE') {
         if (bot.isCarryingHostage && world.rescueZoneCenter) {
@@ -971,9 +1122,8 @@ export class TacticalAIKernel {
         const nearestNode = findNearestNavNode(bot.position, undefined, world.blocks, this.navGraph, world.spatialGrid);
         const retreatId = nearestNode.retreatNodeIds?.[0];
         if (retreatId && this.navGraph[retreatId]) {
-          desiredGoal = this.navGraph[retreatId].pos;
+          desiredGoal = blackboard.reserveTacticalSlot(botId, this.navGraph[retreatId].pos, this.navGraph, 2.6);
         } else {
-          // Pick neighbor with HIGH cover
           let coverNode: NavNode | null = null;
           for (const nid of nearestNode.neighbors) {
             const candidate = this.navGraph[nid];
@@ -982,12 +1132,35 @@ export class TacticalAIKernel {
               break;
             }
           }
-          desiredGoal = coverNode ? coverNode.pos : order?.goal ?? null;
+          const rawCover = coverNode ? coverNode.pos : order?.goal ?? bot.position;
+          desiredGoal = blackboard.reserveTacticalSlot(botId, rawCover, this.navGraph, 2.6);
         }
+      } else if (agent.btAction === 'CHASE_TARGET') {
+        const chasePos = tradeOrChaseTarget ?? invTarget?.predictedPosition ?? order?.goal ?? null;
+        desiredGoal = chasePos ? blackboard.reserveTacticalSlot(botId, chasePos, this.navGraph, 2.6, true) : null;
+        objectiveUrgent = true;
       } else if (agent.btAction === 'INVESTIGATE_THREAT' && invTarget) {
-        desiredGoal = invTarget.predictedPosition;
+        desiredGoal = blackboard.reserveTacticalSlot(botId, invTarget.predictedPosition, this.navGraph, 2.6);
       } else if (order) {
-        desiredGoal = order.goal;
+        // If CT spots dropped bomb, 1-2 nearby CTs hold sightlines over the dropped C4
+        if (
+          bot.team === 'Vanguard' &&
+          droppedBombPos &&
+          distToDroppedBomb <= 22.0 &&
+          (blackboard.bombState.droppedBombSpottedByCt || distToDroppedBomb <= 12.0)
+        ) {
+          desiredGoal = blackboard.reserveTacticalSlot(botId, droppedBombPos, this.navGraph, 3.2);
+        } else {
+          desiredGoal = isBombCarrier && inPlantZone
+            ? (distSiteA <= distSiteB ? this.bombsites.A : this.bombsites.B)
+            : blackboard.reserveTacticalSlot(
+                botId,
+                order.goal,
+                this.navGraph,
+                2.6,
+                blackboard.currentPhase === 'EXECUTE'
+              );
+        }
         objectiveUrgent = order.urgent;
       }
 
@@ -1000,7 +1173,7 @@ export class TacticalAIKernel {
       const shouldReplan =
         desiredGoal !== null &&
         (goalMoved ||
-          agent.activePath.length === 0 ||
+           agent.activePath.length === 0 ||
           agent.stuckMonitor.shouldReplan ||
           world.simTimeSec - agent.lastReplanSec > 4.5);
 
@@ -1008,8 +1181,10 @@ export class TacticalAIKernel {
         shouldReplan &&
         desiredGoal &&
         agent.fsmState !== 'FREEZE_TIME' &&
+        totalReplansThisTick < maxTotalReplansPerTick &&
         (isUrgentReplan || nonUrgentReplansThisTick < maxNonUrgentReplansPerTick)
       ) {
+        totalReplansThisTick++;
         if (!isUrgentReplan) nonUrgentReplansThisTick++;
         const wDef = WEAPONS[bot.activeWeaponId];
         const pathRes = findTacticalPath({
@@ -1023,6 +1198,7 @@ export class TacticalAIKernel {
           activeFires: world.activeFires,
           activeSmokes: world.activeSmokes,
           teammatePositions: blackboard.getTeammatePositionsExcluding(botId),
+          blockedEdges: agent.stuckMonitor.blockedEdges,
           riskTolerance: agent.profile.riskTolerance,
           objectiveUrgent,
           baseSpeedMps: wDef?.movementSpeed ?? KINEMATICS.SPEED_RIFLE,
@@ -1107,8 +1283,11 @@ export class TacticalAIKernel {
       let desiredPitch = 0;
 
       if (agent.fsmState === 'FREEZE_TIME') {
-        const nearest = findNearestNavNode(bot.position, undefined, world.blocks, this.navGraph);
-        desiredYaw = nearest.watchAngles?.[0] ?? bot.yaw;
+        if (ranDecisionTick || agent.cachedWatchYaw === bot.yaw) {
+          const nearest = findNearestNavNode(bot.position, undefined, world.blocks, this.navGraph, world.spatialGrid);
+          agent.cachedWatchYaw = nearest.watchAngles?.[0] ?? bot.yaw;
+        }
+        desiredYaw = agent.cachedWatchYaw;
         desiredPitch = 0;
       } else if (agent.btAction === 'PLANT_BOMB' && inPlantZone) {
         plantBomb = true;
@@ -1253,12 +1432,42 @@ export class TacticalAIKernel {
             desiredDirZ = sep.dirZ;
             shouldJump = steer.needsJump;
             shouldCrouch = steer.needsCrouch;
-            // Sneak/walk when flanking or investigating nearby enemy cues
+            // Shift-walk discipline for lurkers & stealth investigations within 16m of known threat
+            let nearKnownEnemy = false;
+            for (const rep of blackboard.knownEnemyReports.values()) {
+              if (Math.hypot(rep.position.x - bot.position.x, rep.position.z - bot.position.z) <= 16.0) {
+                nearKnownEnemy = true;
+                break;
+              }
+            }
             shouldWalk =
-              agent.btAction === 'EXECUTE_FLANK' ||
-              (agent.btAction === 'INVESTIGATE_THREAT' && !objectiveUrgent);
+              (agent.btAction === 'EXECUTE_FLANK' && nearKnownEnemy) ||
+              (agent.btAction === 'INVESTIGATE_THREAT' && !objectiveUrgent && nearKnownEnemy);
 
-            // Stuck recovery monitoring
+            // 3-Stage Stuck Recovery monitoring (resolve nav nodes only when stuck >= 0.35s to avoid 64Hz graph scans)
+            let stuckNavCtx:
+              | {
+                  blocks: MapBlockCollider[];
+                  spatialGrid?: SpatialGrid;
+                  activeFromNodeId: string;
+                  activeToNodeId: string;
+                  simTimeSec: number;
+                }
+              | undefined;
+            if (agent.stuckMonitor.accumSec >= 0.35) {
+              const curNode = findNearestNavNode(bot.position, undefined, world.blocks, this.navGraph, world.spatialGrid);
+              const targetWp = agent.activePath[Math.min(agent.waypointIndex, agent.activePath.length - 1)];
+              const nextNode = targetWp
+                ? findNearestNavNode(targetWp, undefined, world.blocks, this.navGraph, world.spatialGrid)
+                : curNode;
+              stuckNavCtx = {
+                blocks: world.blocks,
+                spatialGrid: world.spatialGrid,
+                activeFromNodeId: curNode.id,
+                activeToNodeId: nextNode.id,
+                simTimeSec: world.simTimeSec,
+              };
+            }
             const stuckActive = updateStuckMonitor(
               agent.stuckMonitor,
               bot.position,
@@ -1266,23 +1475,42 @@ export class TacticalAIKernel {
               desiredDirZ,
               true,
               world.dt,
-              agent.ordinal
+              agent.ordinal,
+              stuckNavCtx
             );
             if (stuckActive) {
               desiredDirX = agent.stuckMonitor.recoveryDirX;
               desiredDirZ = agent.stuckMonitor.recoveryDirZ;
+              if (agent.stuckMonitor.needsJump) shouldJump = true;
+              if (agent.stuckMonitor.needsCrouch) shouldCrouch = true;
               if (agent.stuckMonitor.shouldReplan) {
                 this.metrics.totalStuckRecoveries++;
               }
             }
 
-            // Aim along upcoming corner / path look-ahead
-            desiredYaw = Math.atan2(-desiredDirX, -desiredDirZ);
+            // Pre-aim upcoming corner / next waypoint ahead rather than staring at the floor
+            const lookWp =
+              agent.activePath[Math.min(agent.waypointIndex + 1, agent.activePath.length - 1)] ??
+              steer.targetPoint;
+            const cornerLook = computeYawPitchToPoint(botEye, {
+              x: lookWp.x,
+              y: botEye.y,
+              z: lookWp.z,
+            });
+            desiredYaw = cornerLook.yaw;
             desiredPitch = 0;
           } else {
-            // Reached tactical anchor/hold position: watch incoming threat angle
+            // Reached tactical anchor/hold position: watch incoming threat angle + micro-jiggle peek
             updateStuckMonitor(agent.stuckMonitor, bot.position, 0, 0, false, world.dt, agent.ordinal);
-            if (order?.watch) {
+            if (agent.btAction === 'DEFEND_BOMB' && bombPos) {
+              const bLook = computeYawPitchToPoint(botEye, {
+                x: bombPos.x,
+                y: bombPos.y + 1.2,
+                z: bombPos.z,
+              });
+              desiredYaw = bLook.yaw;
+              desiredPitch = bLook.pitch * 0.3;
+            } else if (order?.watch) {
               const wLook = computeYawPitchToPoint(botEye, {
                 x: order.watch.x,
                 y: order.watch.y + 1.4,
@@ -1291,14 +1519,25 @@ export class TacticalAIKernel {
               desiredYaw = wLook.yaw;
               desiredPitch = wLook.pitch * 0.3;
             } else {
-              const nearest = findNearestNavNode(bot.position, undefined, world.blocks, this.navGraph);
-              const angles = nearest.watchAngles;
-              if (angles && angles.length > 0) {
-                const idx = Math.floor((world.simTimeSec + agent.ordinal) / 2.6) % angles.length;
-                desiredYaw = angles[idx];
+              if (ranDecisionTick) {
+                const nearest = findNearestNavNode(bot.position, undefined, world.blocks, this.navGraph, world.spatialGrid);
+                const angles = nearest.watchAngles;
+                if (angles && angles.length > 0) {
+                  const idx = Math.floor((world.simTimeSec + agent.ordinal) / 2.6) % angles.length;
+                  agent.cachedWatchYaw = angles[idx];
+                }
               }
+              desiredYaw = agent.cachedWatchYaw;
             }
-            shouldBrake = true;
+            // Subtle micro-jiggle peek every ~3.5s so anchors never freeze like statues
+            const jigglePhase = (world.simTimeSec + agent.ordinal * 0.9) % 3.6;
+            if (jigglePhase < 0.28) {
+              const jiggleSign = Math.floor((world.simTimeSec + agent.ordinal) / 3.6) % 2 === 0 ? 1 : -1;
+              desiredDirX = Math.cos(desiredYaw) * jiggleSign * 0.45;
+              desiredDirZ = -Math.sin(desiredYaw) * jiggleSign * 0.45;
+            } else {
+              shouldBrake = true;
+            }
           }
         }
 

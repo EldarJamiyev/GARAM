@@ -12,7 +12,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const repoRoot = path.resolve(__dirname, '..');
-const threeRoot = path.join(repoRoot, 'node_modules', 'three');
+function resolveThreeRoot() {
+  try {
+    const resolved = require.resolve('three', {
+      paths: [repoRoot, path.join(repoRoot, 'packages', 'client')],
+    });
+    return path.resolve(path.dirname(resolved), '..');
+  } catch {
+    const fallback = path.join(repoRoot, 'node_modules', 'three');
+    if (fs.existsSync(fallback)) return fallback;
+    return path.join(repoRoot, 'packages', 'client', 'node_modules', 'three');
+  }
+}
+const threeRoot = resolveThreeRoot();
 
 function patchUnminified(filePath, meshIdent, sphereIdent) {
   if (!fs.existsSync(filePath)) return 'missing';

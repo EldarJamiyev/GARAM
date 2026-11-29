@@ -217,9 +217,10 @@ export class GameRoom {
   private activeProjectiles: ServerProjectile[] = [];
   private activeMolotovs: ServerMolotovZone[] = [];
 
-  // Bomb Plant / Defuse Ownership Mutexes
+  // Bomb Plant / Defuse Ownership Mutexes & Dropped C4 State
   private activePlanterId: string | null = null;
   private activeDefuserId: string | null = null;
+  private droppedBombPos: Vec3 | null = null;
 
   // 64-Tick Authoritative Loop
   private tick = 0;
@@ -1315,7 +1316,7 @@ export class GameRoom {
       this.releasePlantDefuseLock(session);
       return;
     }
-    if (action === 'plant' && session.team === 'Syndicate' && !this.matchSim.isBombPlanted) {
+    if (action === 'plant' && session.team === 'Syndicate' && !this.matchSim.isBombPlanted && !this.droppedBombPos) {
       if (this.activePlanterId && this.activePlanterId !== session.id) return;
       this.activePlanterId = session.id;
       session.plantDefuseAction = 'plant';
@@ -1703,21 +1704,11 @@ export class GameRoom {
       }
       if (victim.isCarryingBomb) {
         victim.isCarryingBomb = false;
-        // Transfer bomb carrier to nearest alive Syndicate bot for seamless recovery
-        let nextCarrier: ServerBot | null = null;
-        let bestD = Infinity;
-        for (const ally of this.bots) {
-          if (!ally.active || ally.isDead || ally.team !== 'Syndicate' || ally.id === victim.id) continue;
-          const d = Math.hypot(
-            ally.controller.state.x - victim.controller.state.x,
-            ally.controller.state.z - victim.controller.state.z
-          );
-          if (d < bestD) {
-            bestD = d;
-            nextCarrier = ally;
-          }
-        }
-        if (nextCarrier) nextCarrier.isCarryingBomb = true;
+        this.droppedBombPos = {
+          x: victim.controller.state.x,
+          y: victim.controller.state.y,
+          z: victim.controller.state.z,
+        };
       }
       // Drop primary weapon on death (classic CS economy)
       victim.inventory.primaryWeaponId = null;
@@ -2260,6 +2251,36 @@ export class GameRoom {
       }
     }
 
+    // 1B. Check dropped C4 pickup by alive Syndicate operators (human or bot) within <= 1.4m
+    if (isLive && !this.matchSim.isBombPlanted && this.droppedBombPos) {
+      let pickedUp = false;
+      this.sessions.forEach((s) => {
+        if (pickedUp || s.isDead || s.team !== 'Syndicate' || !this.droppedBombPos) return;
+        const d = Math.hypot(
+          s.controller.state.x - this.droppedBombPos.x,
+          s.controller.state.z - this.droppedBombPos.z
+        );
+        if (d <= 1.4) {
+          this.droppedBombPos = null;
+          pickedUp = true;
+        }
+      });
+      if (!pickedUp && this.droppedBombPos) {
+        for (const b of activeBots) {
+          if (b.isDead || b.team !== 'Syndicate') continue;
+          const d = Math.hypot(
+            b.controller.state.x - this.droppedBombPos.x,
+            b.controller.state.z - this.droppedBombPos.z
+          );
+          if (d <= 1.4) {
+            b.isCarryingBomb = true;
+            this.droppedBombPos = null;
+            break;
+          }
+        }
+      }
+    }
+
     // 2. Build authoritative entity snapshot for TacticalAIKernel
     const entities: BotEntitySnapshot[] = [];
     const inventories = new Map<string, BotInventoryState>();
@@ -2341,13 +2362,25 @@ export class GameRoom {
       ? this.matchSim.bombPos
         ? { ...this.matchSim.bombPos }
         : null
-      : bombCarrierBot
-        ? {
-            x: bombCarrierBot.controller.state.x,
-            y: bombCarrierBot.controller.state.y,
-            z: bombCarrierBot.controller.state.z,
-          }
-        : null;
+      : this.droppedBombPos
+        ? { ...this.droppedBombPos }
+        : bombCarrierBot
+          ? {
+              x: bombCarrierBot.controller.state.x,
+              y: bombCarrierBot.controller.state.y,
+              z: bombCarrierBot.controller.state.z,
+            }
+          : null;
+
+    const c4State = this.matchSim.isBombPlanted
+      ? this.activeDefuserId
+        ? ('DEFUSING' as const)
+        : ('PLANTED' as const)
+      : this.droppedBombPos
+        ? ('DROPPED' as const)
+        : this.activePlanterId
+          ? ('PLANTING' as const)
+          : ('CARRIED' as const);
 
     const commands = this.aiKernel.step(
       activeBots.map((b) => b.id),
@@ -2365,7 +2398,9 @@ export class GameRoom {
         activeFires,
         bomb: {
           planted: this.matchSim.isBombPlanted,
+          state: c4State,
           position: bombPos,
+          droppedPosition: this.droppedBombPos ? { ...this.droppedBombPos } : null,
           carrierId: bombCarrierId,
           carrierIndex: bombCarrierIndex,
           site: this.matchSim.bombSite ? (this.matchSim.bombSite.toLowerCase() as 'a' | 'b') : undefined,
@@ -2941,6 +2976,7 @@ export class GameRoom {
     this.activeMolotovs = [];
     this.activePlanterId = null;
     this.activeDefuserId = null;
+    this.droppedBombPos = null;
     this.initBreakablesForMap();
 
     const isHalftimeReset = this.matchSim.round === ECONOMY.halfTimeRound + 1;

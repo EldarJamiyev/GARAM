@@ -45,8 +45,18 @@ export interface StrategyUpdateInput {
   };
 }
 
-const T_PLANS = ['rushB', 'longA', 'shortA', 'splitA', 'midB', 'defaultRotate'] as const;
-const CT_PLANS = ['balanced', 'heavyA', 'heavyB', 'retake'] as const;
+export const T_PLANS = [
+  'FAST_A_LONG',
+  'A_SPLIT_EXEC',
+  'FAST_B_RUSH',
+  'MID_TO_B_SPLIT',
+  'DEFAULT_MAP_CONTROL',
+  'FAKE_AND_ROTATE',
+] as const;
+export const CT_PLANS = ['2A_1MID_2B', '3A_1MID_1B', '2A_2MID_1B', 'RETAKE_PASSIVE'] as const;
+
+export type SyndicatePlaybook = (typeof T_PLANS)[number];
+export type VanguardPlaybook = (typeof CT_PLANS)[number];
 
 const dist3 = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -91,27 +101,39 @@ export class BotRoundStrategy {
   }) {
     this.team = params.team;
     this.routes = params.routes;
-    const offset = (Math.imul(params.seed | 0, 1664525) + 1013904223) >>> 0;
+    const roundHash = ( (params.seed | 0) ^ Math.imul(params.round | 0, 2654435761) ) >>> 0;
+    const offset = (Math.imul(roundHash, 1664525) + 1013904223) >>> 0;
     const choices = params.team === 'Syndicate' ? T_PLANS : CT_PLANS;
+    // Guarantee full cycle coverage across 6 consecutive rounds while varying by seed
+    const seedBase = (Math.imul(params.seed | 0, 2246822519) >>> 0) % choices.length;
     this.plan =
-      choices[(((params.round - 1 + offset) % choices.length) + choices.length) % choices.length];
+      choices[(((params.round - 1 + seedBase) % choices.length) + choices.length) % choices.length] ??
+      choices[offset % choices.length];
     this.site =
-      this.plan === 'rushB' || this.plan === 'midB' || this.plan === 'heavyB' ? 'b' : 'a';
+      this.plan === 'FAST_B_RUSH' ||
+      this.plan === 'MID_TO_B_SPLIT' ||
+      this.plan === '2A_1MID_2B'
+        ? 'b'
+        : 'a';
 
     [...params.members]
       .sort((a, b) => a - b)
       .forEach((index, ordinal) => {
         const site: StrategySite =
           params.team === 'Syndicate'
-            ? this.site
-            : this.plan === 'heavyA'
+            ? this.plan === 'DEFAULT_MAP_CONTROL'
+              ? ordinal % 2 === 0
+                ? 'a'
+                : 'b'
+              : this.site
+            : this.plan === '3A_1MID_1B'
               ? ordinal % 4 === 3
                 ? 'b'
                 : 'a'
-              : this.plan === 'heavyB'
-                ? ordinal % 4 === 3
-                  ? 'a'
-                  : 'b'
+              : this.plan === '2A_2MID_1B'
+                ? ordinal % 3 === 2
+                  ? 'b'
+                  : 'a'
                 : ordinal % 2 === 0
                   ? 'a'
                   : 'b';
@@ -119,29 +141,37 @@ export class BotRoundStrategy {
         const lane: StrategyLane =
           params.team === 'Vanguard'
             ? site === 'a'
-              ? 'shortA'
-              : 'midB'
-            : this.plan === 'rushB'
-              ? 'tunnelsB'
-              : this.plan === 'midB'
-                ? ordinal % 3 === 0
-                  ? 'tunnelsB'
-                  : 'midB'
-                : this.plan === 'shortA'
-                  ? 'shortA'
-                  : this.plan === 'splitA'
-                    ? ordinal % 2 === 0
-                      ? 'longA'
-                      : 'shortA'
-                    : this.plan === 'defaultRotate'
-                      ? ordinal % 2 === 0
+              ? ordinal % 2 === 0
+                ? 'longA'
+                : 'shortA'
+              : ordinal % 2 === 0
+                ? 'midB'
+                : 'tunnelsB'
+            : this.plan === 'FAST_B_RUSH'
+              ? ordinal === 4
+                ? 'midB'
+                : 'tunnelsB'
+              : this.plan === 'MID_TO_B_SPLIT'
+                ? ordinal % 2 === 0
+                  ? 'midB'
+                  : 'tunnelsB'
+                : this.plan === 'A_SPLIT_EXEC'
+                  ? ordinal % 2 === 0
+                    ? 'longA'
+                    : 'shortA'
+                  : this.plan === 'DEFAULT_MAP_CONTROL'
+                    ? (['longA', 'shortA', 'midB', 'tunnelsB'] as const)[ordinal % 4]
+                    : this.plan === 'FAKE_AND_ROTATE'
+                      ? ordinal < 2
                         ? 'longA'
                         : 'midB'
-                      : 'longA';
+                      : ordinal === 4
+                        ? 'shortA'
+                        : 'longA';
 
         const role: StrategyRole =
           params.team === 'Vanguard'
-            ? ordinal % 3 === 2 || this.plan === 'retake'
+            ? ordinal % 3 === 1 || this.plan === 'RETAKE_PASSIVE'
               ? 'rotate'
               : 'anchor'
             : ordinal % 5 === 4
@@ -163,7 +193,7 @@ export class BotRoundStrategy {
           ordinal: this.assignments.size,
           siteOrdinal: 0,
           role,
-          lane: role === 'lurk' ? alternate : lane,
+          lane: role === 'lurk' && this.plan !== 'DEFAULT_MAP_CONTROL' ? alternate : lane,
           site,
           stage: 0,
           age: 0,
@@ -255,11 +285,11 @@ export class BotRoundStrategy {
         if (this.resistance >= 8 && this.elapsed >= 12 && state.remainingSec > 35) {
           this.rotate(this.site === 'a' ? 'b' : 'a', 'resistance');
         } else if (
-          this.plan === 'defaultRotate' &&
-          this.elapsed >= 22 &&
+          (this.plan === 'FAKE_AND_ROTATE' || this.plan === 'DEFAULT_MAP_CONTROL') &&
+          this.elapsed >= 20 &&
           state.remainingSec > 35
         ) {
-          this.rotate('b', 'default');
+          this.rotate(this.site === 'a' ? 'b' : 'a', 'default');
         } else if (state.remainingSec <= 30 && this.elapsed > 10) {
           const alive = state.allies.filter((a) => a.alive);
           const aSum = alive.reduce((s, a) => s + dist3(a.position, this.routes.sites.a), 0);
@@ -355,7 +385,7 @@ export class BotRoundStrategy {
       } else if (this.team === 'Vanguard') {
         const holds = this.routes.retakeAnchors?.[assignment.site] ?? anchors;
         goal =
-          this.plan === 'retake' && this.rotationReason === null
+          this.plan === 'RETAKE_PASSIVE' && this.rotationReason === null
             ? (holds[siteOrdinal % Math.max(1, holds.length)] ?? anchor)
             : anchor;
         urgent = assignment.role === 'rotate' && this.rotationReason === 'contact';

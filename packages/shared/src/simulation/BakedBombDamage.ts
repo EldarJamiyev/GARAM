@@ -1,6 +1,8 @@
 // Adapted from cs2-c4-damage, Apache-2.0. See packages/client/public/licenses/cs2-c4-damage.
 // Pure deterministic KD-tree C4 blast field evaluator (zero DOM / Three.js dependencies).
-import type { Vec3 } from '../physics/RaycastEngine.js';
+import type { MapBlockCollider } from '../maps/DeCitadelData.js';
+import { hasLineOfSight, type Vec3 } from '../physics/RaycastEngine.js';
+import type { SpatialGrid } from '../physics/SpatialGrid.js';
 
 const INCH_TO_METER = 0.0254;
 const f = Math.fround;
@@ -263,4 +265,43 @@ export class BakedBombDamage {
       direction: { x: dir.x, y: dir.z, z: -dir.y },
     };
   }
+}
+
+/**
+ * Evaluates CS2-calibrated C4 detonation blast damage with 38m falloff,
+ * solid wall occlusion attenuation, and Kevlar armor mitigation.
+ */
+export function calculateBakedBombDamage(
+  bombOrigin: Vec3,
+  targetCenter: Vec3,
+  blocks: MapBlockCollider[],
+  targetArmor: number,
+  spatialGrid?: SpatialGrid
+): { healthDamage: number; armorDamage: number } {
+  const dist = Math.hypot(
+    targetCenter.x - bombOrigin.x,
+    targetCenter.y - bombOrigin.y,
+    targetCenter.z - bombOrigin.z
+  );
+  const maxBlastRadius = 38.0;
+  if (dist >= maxBlastRadius) {
+    return { healthDamage: 0, armorDamage: 0 };
+  }
+
+  const sigma = 11.5;
+  let rawDamage = 500 * Math.exp(-(dist * dist) / (2 * sigma * sigma));
+  const clearLos = hasLineOfSight(bombOrigin, targetCenter, blocks, [], spatialGrid);
+  if (!clearLos) {
+    rawDamage *= 0.42;
+  }
+  if (rawDamage < 1) {
+    return { healthDamage: 0, armorDamage: 0 };
+  }
+
+  if (targetArmor > 0) {
+    const healthDamage = Math.round(rawDamage * 0.72);
+    const armorDamage = Math.min(targetArmor, Math.round(rawDamage * 0.28));
+    return { healthDamage, armorDamage };
+  }
+  return { healthDamage: Math.round(rawDamage), armorDamage: 0 };
 }

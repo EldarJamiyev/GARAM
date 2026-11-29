@@ -17,6 +17,7 @@ import {
   MatchParticipantScore,
   selectRoundMvp,
   selectRoundFunFact,
+  calculateBakedBombDamage,
   type RoundHighlight,
 } from '@garam/shared';
 import {
@@ -873,6 +874,42 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
       ctx.hud.updateRoundTimer(timeRemaining, isBombArmed),
     onPlantProgress: (p: number) => ctx.hud.updateInteractionBar(p, 'PLANTING PULSE CORE...'),
     onDefuseProgress: (p: number) => ctx.hud.updateInteractionBar(p, 'DEFUSING PULSE CORE...'),
+    onBombDetonated: (bombPos: THREE.Vector3) => {
+      const origin = { x: bombPos.x, y: bombPos.y + 0.25, z: bombPos.z };
+      const playerTarget = { x: ctx.player.state.x, y: ctx.player.state.y + 1.1, z: ctx.player.state.z };
+      if (ctx.playerManager.playerHealth > 0) {
+        const res = calculateBakedBombDamage(origin, playerTarget, ctx.blocks, ctx.economy.armor, ctx.spatialGrid);
+        if (res.healthDamage > 0) {
+          ctx.playerManager.damagePlayer(
+            res.healthDamage,
+            bombPos,
+            ctx.worldCamera.position,
+            ctx.inputManager?.input.yaw ?? 0,
+            ctx.bots,
+            true,
+            res.armorDamage,
+            {
+              name: 'C4 Explosive',
+              team: 'Syndicate',
+              weaponId: 'c4',
+            }
+          );
+        }
+      }
+      for (const bot of ctx.bots) {
+        if (bot.isDead) continue;
+        const botTarget = { x: bot.mesh.position.x, y: bot.mesh.position.y + 1.1, z: bot.mesh.position.z };
+        const res = calculateBakedBombDamage(origin, botTarget, ctx.blocks, bot.armor, ctx.spatialGrid);
+        if (res.healthDamage > 0) {
+          bot.armor = Math.max(0, bot.armor - Math.round(res.armorDamage));
+          bot.health = Math.max(0, bot.health - Math.round(res.healthDamage));
+          if (bot.health <= 0) {
+            bot.isDead = true;
+            bot.deaths++;
+          }
+        }
+      }
+    },
     onRoundWon: (winner: 'Vanguard' | 'Syndicate', reason: string, ctScore: number, tScore: number) => {
       ctx.hud.updateScores(ctScore, tScore);
       const localTeam = settingsStore.settings.faction;
@@ -1680,7 +1717,8 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
       ctx.spatialGrid,
       ctx.economy.hasHelmet,
       _camForward,
-      ctx.radioComms
+      ctx.radioComms,
+      rm
     );
   }
 
