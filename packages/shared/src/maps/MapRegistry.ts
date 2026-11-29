@@ -75,10 +75,105 @@ import {
   CS_OFFICE_HOSTAGE_SPAWNS,
   CS_OFFICE_RESCUE_ZONES,
 } from './HostageConfig.js';
+import {
+  DE_MIRAGE_BOUNDS,
+  DE_MIRAGE_BLOCKS,
+  DE_MIRAGE_COLLIDERS,
+  DE_MIRAGE_LADDERS,
+  DE_MIRAGE_BOMBSITES,
+  DE_MIRAGE_SPAWN_POINTS,
+  DE_MIRAGE_SPAWN_ZONES,
+  DE_MIRAGE_CALLOUT_ZONES,
+  getMirageCalloutName,
+  DE_MIRAGE_BOTS,
+  DE_MIRAGE_NAV_GRAPH,
+} from './cs2go/DeMirageData.js';
+import {
+  DE_VERTIGO_BOUNDS,
+  DE_VERTIGO_BLOCKS,
+  DE_VERTIGO_COLLIDERS,
+  DE_VERTIGO_LADDERS,
+  DE_VERTIGO_BOMBSITES,
+  DE_VERTIGO_SPAWN_POINTS,
+  DE_VERTIGO_SPAWN_ZONES,
+  DE_VERTIGO_CALLOUT_ZONES,
+  getVertigoCalloutName,
+  DE_VERTIGO_BOTS,
+  DE_VERTIGO_NAV_GRAPH,
+} from './cs2go/DeVertigoData.js';
+import {
+  DE_CACHE_BOUNDS,
+  DE_CACHE_BLOCKS,
+  DE_CACHE_COLLIDERS,
+  DE_CACHE_LADDERS,
+  DE_CACHE_BOMBSITES,
+  DE_CACHE_SPAWN_POINTS,
+  DE_CACHE_SPAWN_ZONES,
+  DE_CACHE_CALLOUT_ZONES,
+  getCacheCalloutName,
+  DE_CACHE_BOTS,
+  DE_CACHE_NAV_GRAPH,
+} from './cs2go/DeCacheData.js';
+import {
+  CS2_DUST2_BOUNDS,
+  CS2_DUST2_BLOCKS,
+  CS2_DUST2_COLLIDERS,
+  CS2_DUST2_LADDERS,
+  CS2_DUST2_BOMBSITES,
+  CS2_DUST2_SPAWN_POINTS,
+  CS2_DUST2_SPAWN_ZONES,
+  CS2_DUST2_CALLOUT_ZONES,
+  getCs2Dust2CalloutName,
+  CS2_DUST2_BOTS,
+  CS2_DUST2_NAV_GRAPH,
+} from './cs2go/Cs2Dust2Data.js';
+import {
+  CS2_INFERNO_BOUNDS,
+  CS2_INFERNO_BLOCKS,
+  CS2_INFERNO_COLLIDERS,
+  CS2_INFERNO_LADDERS,
+  CS2_INFERNO_BOMBSITES,
+  CS2_INFERNO_SPAWN_POINTS,
+  CS2_INFERNO_SPAWN_ZONES,
+  CS2_INFERNO_CALLOUT_ZONES,
+  getCs2InfernoCalloutName,
+  CS2_INFERNO_BOTS,
+  CS2_INFERNO_NAV_GRAPH,
+} from './cs2go/Cs2InfernoData.js';
+import {
+  CS2_NUKE_BOUNDS,
+  CS2_NUKE_BLOCKS,
+  CS2_NUKE_COLLIDERS,
+  CS2_NUKE_LADDERS,
+  CS2_NUKE_BOMBSITES,
+  CS2_NUKE_SPAWN_POINTS,
+  CS2_NUKE_SPAWN_ZONES,
+  CS2_NUKE_CALLOUT_ZONES,
+  getCs2NukeCalloutName,
+  CS2_NUKE_BOTS,
+  CS2_NUKE_NAV_GRAPH,
+} from './cs2go/Cs2NukeData.js';
 import { CS_OFFICE_NAV_GRAPH, type NavNode } from './TacticalNavGraph.js';
 import type { BotStrategyRoutes, StrategyWaypoint } from '../simulation/BotRoundStrategy.js';
 
-export type MapId = 'de_dust2' | 'cs_office' | 'de_nuke' | 'de_inferno' | 'fy_snow';
+export type MapId =
+  | 'de_dust2'
+  | 'cs_office'
+  | 'de_nuke'
+  | 'de_inferno'
+  | 'fy_snow'
+  | 'de_mirage'
+  | 'de_vertigo'
+  | 'de_cache'
+  | 'cs2_dust2'
+  | 'cs2_inferno'
+  | 'cs2_nuke';
+
+function navListToRecord(nodes: readonly NavNode[]): Record<string, NavNode> {
+  const out: Record<string, NavNode> = {};
+  for (const n of nodes) out[n.id] = n;
+  return out;
+}
 
 export const DEFAULT_MAP_ID: MapId = 'de_dust2';
 
@@ -467,6 +562,228 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
     isGlbArena: false,
     initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
   },
+  de_mirage: {
+    id: 'de_mirage',
+    displayName: 'DE_MIRAGE (CS2 GLB)',
+    objectiveType: 'bomb',
+    bounds: DE_MIRAGE_BOUNDS,
+    blocks: DE_MIRAGE_BLOCKS,
+    colliders: DE_MIRAGE_COLLIDERS,
+    ladders: DE_MIRAGE_LADDERS,
+    breakables: [],
+    hostageSpawns: [],
+    rescueZones: [],
+    floorWeaponSpawns: [],
+    bombsites: DE_MIRAGE_BOMBSITES,
+    spawnPoints: DE_MIRAGE_SPAWN_POINTS,
+    spawnZones: DE_MIRAGE_SPAWN_ZONES,
+    calloutZones: DE_MIRAGE_CALLOUT_ZONES,
+    getCalloutName: getMirageCalloutName,
+    tacticalBots: DE_MIRAGE_BOTS,
+    aiConfig: (() => {
+      const g = navListToRecord(DE_MIRAGE_NAV_GRAPH);
+      const ids = Object.keys(g);
+      return {
+        navGraph: g,
+        vanguardHolds: ids.slice(0, 5),
+        syndicateExecutes: ids.slice(5, 9),
+        smokeChokes: ids.slice(9, 12),
+        postPlantFallbackNode: ids[0] ?? 'n_0',
+        strategyRoutes: buildStrategyRoutes(g, DE_MIRAGE_BOMBSITES, {
+          lanes: { longA: ids.slice(0, 4), shortA: ids.slice(4, 8), tunnelsB: ids.slice(8, 12), midB: ids.slice(12, 16) },
+          anchorsA: ids.slice(0, 3),
+          anchorsB: ids.slice(3, 6),
+        }),
+      };
+    })(),
+    isGlbArena: true,
+    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+  },
+  de_vertigo: {
+    id: 'de_vertigo',
+    displayName: 'DE_VERTIGO (CS2 GLB)',
+    objectiveType: 'bomb',
+    bounds: DE_VERTIGO_BOUNDS,
+    blocks: DE_VERTIGO_BLOCKS,
+    colliders: DE_VERTIGO_COLLIDERS,
+    ladders: DE_VERTIGO_LADDERS,
+    breakables: [],
+    hostageSpawns: [],
+    rescueZones: [],
+    floorWeaponSpawns: [],
+    bombsites: DE_VERTIGO_BOMBSITES,
+    spawnPoints: DE_VERTIGO_SPAWN_POINTS,
+    spawnZones: DE_VERTIGO_SPAWN_ZONES,
+    calloutZones: DE_VERTIGO_CALLOUT_ZONES,
+    getCalloutName: getVertigoCalloutName,
+    tacticalBots: DE_VERTIGO_BOTS,
+    aiConfig: (() => {
+      const g = navListToRecord(DE_VERTIGO_NAV_GRAPH);
+      const ids = Object.keys(g);
+      return {
+        navGraph: g,
+        vanguardHolds: ids.slice(0, 5),
+        syndicateExecutes: ids.slice(5, 9),
+        smokeChokes: ids.slice(9, 12),
+        postPlantFallbackNode: ids[0] ?? 'n_0',
+        strategyRoutes: buildStrategyRoutes(g, DE_VERTIGO_BOMBSITES, {
+          lanes: { longA: ids.slice(0, 4), shortA: ids.slice(4, 8), tunnelsB: ids.slice(8, 12), midB: ids.slice(12, 16) },
+          anchorsA: ids.slice(0, 3),
+          anchorsB: ids.slice(3, 6),
+        }),
+      };
+    })(),
+    isGlbArena: true,
+    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+  },
+  de_cache: {
+    id: 'de_cache',
+    displayName: 'DE_CACHE (CS2 GLB)',
+    objectiveType: 'bomb',
+    bounds: DE_CACHE_BOUNDS,
+    blocks: DE_CACHE_BLOCKS,
+    colliders: DE_CACHE_COLLIDERS,
+    ladders: DE_CACHE_LADDERS,
+    breakables: [],
+    hostageSpawns: [],
+    rescueZones: [],
+    floorWeaponSpawns: [],
+    bombsites: DE_CACHE_BOMBSITES,
+    spawnPoints: DE_CACHE_SPAWN_POINTS,
+    spawnZones: DE_CACHE_SPAWN_ZONES,
+    calloutZones: DE_CACHE_CALLOUT_ZONES,
+    getCalloutName: getCacheCalloutName,
+    tacticalBots: DE_CACHE_BOTS,
+    aiConfig: (() => {
+      const g = navListToRecord(DE_CACHE_NAV_GRAPH);
+      const ids = Object.keys(g);
+      return {
+        navGraph: g,
+        vanguardHolds: ids.slice(0, 5),
+        syndicateExecutes: ids.slice(5, 9),
+        smokeChokes: ids.slice(9, 12),
+        postPlantFallbackNode: ids[0] ?? 'n_0',
+        strategyRoutes: buildStrategyRoutes(g, DE_CACHE_BOMBSITES, {
+          lanes: { longA: ids.slice(0, 4), shortA: ids.slice(4, 8), tunnelsB: ids.slice(8, 12), midB: ids.slice(12, 16) },
+          anchorsA: ids.slice(0, 3),
+          anchorsB: ids.slice(3, 6),
+        }),
+      };
+    })(),
+    isGlbArena: true,
+    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+  },
+  cs2_dust2: {
+    id: 'cs2_dust2',
+    displayName: 'CS2 DUST II (NATIVE GLB)',
+    objectiveType: 'bomb',
+    bounds: CS2_DUST2_BOUNDS,
+    blocks: CS2_DUST2_BLOCKS,
+    colliders: CS2_DUST2_COLLIDERS,
+    ladders: CS2_DUST2_LADDERS,
+    breakables: [],
+    hostageSpawns: [],
+    rescueZones: [],
+    floorWeaponSpawns: [],
+    bombsites: CS2_DUST2_BOMBSITES,
+    spawnPoints: CS2_DUST2_SPAWN_POINTS,
+    spawnZones: CS2_DUST2_SPAWN_ZONES,
+    calloutZones: CS2_DUST2_CALLOUT_ZONES,
+    getCalloutName: getCs2Dust2CalloutName,
+    tacticalBots: CS2_DUST2_BOTS,
+    aiConfig: (() => {
+      const g = navListToRecord(CS2_DUST2_NAV_GRAPH);
+      const ids = Object.keys(g);
+      return {
+        navGraph: g,
+        vanguardHolds: ids.slice(0, 5),
+        syndicateExecutes: ids.slice(5, 9),
+        smokeChokes: ids.slice(9, 12),
+        postPlantFallbackNode: ids[0] ?? 'n_0',
+        strategyRoutes: buildStrategyRoutes(g, CS2_DUST2_BOMBSITES, {
+          lanes: { longA: ids.slice(0, 4), shortA: ids.slice(4, 8), tunnelsB: ids.slice(8, 12), midB: ids.slice(12, 16) },
+          anchorsA: ids.slice(0, 3),
+          anchorsB: ids.slice(3, 6),
+        }),
+      };
+    })(),
+    isGlbArena: true,
+    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+  },
+  cs2_inferno: {
+    id: 'cs2_inferno',
+    displayName: 'CS2 INFERNO (NATIVE GLB)',
+    objectiveType: 'bomb',
+    bounds: CS2_INFERNO_BOUNDS,
+    blocks: CS2_INFERNO_BLOCKS,
+    colliders: CS2_INFERNO_COLLIDERS,
+    ladders: CS2_INFERNO_LADDERS,
+    breakables: [],
+    hostageSpawns: [],
+    rescueZones: [],
+    floorWeaponSpawns: [],
+    bombsites: CS2_INFERNO_BOMBSITES,
+    spawnPoints: CS2_INFERNO_SPAWN_POINTS,
+    spawnZones: CS2_INFERNO_SPAWN_ZONES,
+    calloutZones: CS2_INFERNO_CALLOUT_ZONES,
+    getCalloutName: getCs2InfernoCalloutName,
+    tacticalBots: CS2_INFERNO_BOTS,
+    aiConfig: (() => {
+      const g = navListToRecord(CS2_INFERNO_NAV_GRAPH);
+      const ids = Object.keys(g);
+      return {
+        navGraph: g,
+        vanguardHolds: ids.slice(0, 5),
+        syndicateExecutes: ids.slice(5, 9),
+        smokeChokes: ids.slice(9, 12),
+        postPlantFallbackNode: ids[0] ?? 'n_0',
+        strategyRoutes: buildStrategyRoutes(g, CS2_INFERNO_BOMBSITES, {
+          lanes: { longA: ids.slice(0, 4), shortA: ids.slice(4, 8), tunnelsB: ids.slice(8, 12), midB: ids.slice(12, 16) },
+          anchorsA: ids.slice(0, 3),
+          anchorsB: ids.slice(3, 6),
+        }),
+      };
+    })(),
+    isGlbArena: true,
+    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+  },
+  cs2_nuke: {
+    id: 'cs2_nuke',
+    displayName: 'CS2 NUKE (NATIVE GLB)',
+    objectiveType: 'bomb',
+    bounds: CS2_NUKE_BOUNDS,
+    blocks: CS2_NUKE_BLOCKS,
+    colliders: CS2_NUKE_COLLIDERS,
+    ladders: CS2_NUKE_LADDERS,
+    breakables: [],
+    hostageSpawns: [],
+    rescueZones: [],
+    floorWeaponSpawns: [],
+    bombsites: CS2_NUKE_BOMBSITES,
+    spawnPoints: CS2_NUKE_SPAWN_POINTS,
+    spawnZones: CS2_NUKE_SPAWN_ZONES,
+    calloutZones: CS2_NUKE_CALLOUT_ZONES,
+    getCalloutName: getCs2NukeCalloutName,
+    tacticalBots: CS2_NUKE_BOTS,
+    aiConfig: (() => {
+      const g = navListToRecord(CS2_NUKE_NAV_GRAPH);
+      const ids = Object.keys(g);
+      return {
+        navGraph: g,
+        vanguardHolds: ids.slice(0, 5),
+        syndicateExecutes: ids.slice(5, 9),
+        smokeChokes: ids.slice(9, 12),
+        postPlantFallbackNode: ids[0] ?? 'n_0',
+        strategyRoutes: buildStrategyRoutes(g, CS2_NUKE_BOMBSITES, {
+          lanes: { longA: ids.slice(0, 4), shortA: ids.slice(4, 8), tunnelsB: ids.slice(8, 12), midB: ids.slice(12, 16) },
+          anchorsA: ids.slice(0, 3),
+          anchorsB: ids.slice(3, 6),
+        }),
+      };
+    })(),
+    isGlbArena: true,
+    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+  },
 });
 
 export function isValidMapId(value: unknown): value is MapId {
@@ -475,7 +792,13 @@ export function isValidMapId(value: unknown): value is MapId {
     value === 'cs_office' ||
     value === 'de_nuke' ||
     value === 'de_inferno' ||
-    value === 'fy_snow'
+    value === 'fy_snow' ||
+    value === 'de_mirage' ||
+    value === 'de_vertigo' ||
+    value === 'de_cache' ||
+    value === 'cs2_dust2' ||
+    value === 'cs2_inferno' ||
+    value === 'cs2_nuke'
   );
 }
 

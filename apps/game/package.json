@@ -1,0 +1,27 @@
+{
+  "name": "@cs2go/game",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "check": "oxlint --type-aware --type-check src tests startup-tests vite.config.ts vitest.config.ts playwright.config.ts playwright.startup.config.ts",
+    "test:startup": "playwright test --config playwright.startup.config.ts"
+  },
+  "dependencies": {
+    "@cs2go/protocol": "workspace:*",
+    "@cs2go/simulation": "workspace:*",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/three": "^0.187.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0"
+  }
+}

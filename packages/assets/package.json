@@ -1,0 +1,11 @@
+{
+  "name": "@cs2go/assets",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "bun pipeline.mjs check",
+    "verify": "bun pipeline.mjs verify",
+    "sync": "python3 sync.py",
+    "generate": "bun pipeline.mjs prepare"
+  }
+}

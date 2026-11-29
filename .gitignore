@@ -1,9 +1,10 @@
-# .gitignore
 # Dependencies & build outputs
 node_modules/
 dist/
 build/
 .cache/
+.turbo/
+packages/assets/.cache/
 
 # Operating System files
 Thumbs.db
@@ -11,12 +12,13 @@ Desktop.ini
 .DS_Store
 
 # Editors and IDEs
-.vscode/
-.idea/
+.vscode/*
+!.vscode/extensions.json
+.idea
 *.swp
 *~
 
-# Temporary and log files
+# Temporary, test, and local logs
 *.log
 *.tmp
 playtest-*.png
@@ -25,11 +27,82 @@ verify_*.png
 polish_*.png
 _tmp_*.ts
 .playwright-cli/
+.playwright-mcp/
+.vitest/
+test-results/
+playwright-report/
+artifacts/
 *.zip
 GARAM/
 .tmp_sketchfab/
+.tmp_release_packs/
+
+# Heavy binary runtime packs live on GitHub Releases (cs2go-assets-v1 / assets-kutuza-cs2-pack) & assets-glb branch
+# Small catalogs, JSONs, manifests, docs, and source files remain tracked on main for Google AI Studio visibility.
 packages/client/public/models/cs_office_opt.glb
 packages/client/public/models/kutuza/
+packages/client/public/models/agents/
+packages/client/public/models/animations/
+packages/client/public/models/gloves/
+packages/client/public/models/grenades/
+packages/client/public/models/home/
+packages/client/public/models/inspection-lighting/
+packages/client/public/models/maps/
+packages/client/public/models/music-kit/
+packages/client/public/models/viewmodels/
+packages/client/public/models/ak-47.glb
+packages/client/public/models/bayonet.glb
+packages/client/public/models/m4a1_s.glb
+packages/client/public/models/usp-s.glb
+packages/client/public/audio/music-kits/
+packages/client/public/audio/acoustics/
+packages/client/public/audio/*.ogg
+packages/client/public/audio/startup.bin
+packages/client/public/skins/textures/
+packages/client/public/skins/gloves/textures/
+packages/client/public/skins/gloves/paints/
+packages/client/public/skins/gloves/thumbs/
+packages/client/public/skins/paints/
+packages/client/public/skins/defaults/
+packages/client/public/skins/thumbs/
+packages/client/public/skins/source.json
+packages/client/public/maps/*.bin.gz
+packages/client/public/maps/*-sky*.hdr
+packages/client/public/maps/*-radar*.png
+packages/assets/public/audio/
+!packages/assets/public/audio/**/
+!packages/assets/public/audio/music-kits/catalog.json
+!packages/assets/public/audio/music-kits/README.md
+packages/assets/public/models/
+!packages/assets/public/models/**/
+!packages/assets/public/models/**/*.json
+!packages/assets/public/models/**/README.md
+packages/assets/public/models/maps/*-common-complex/source.json
+packages/assets/public/models/maps/*-environment/source.json
+packages/assets/public/models/maps/*-legacy/source.json
+packages/assets/public/models/maps/*-foliage/source.json
+packages/assets/public/models/maps/*-lighting/
+packages/assets/public/models/maps/*-breakables.json
+packages/assets/public/models/maps/*-breakpiece-materials*.json
+packages/assets/public/models/agents/inspects/animations-source.json
+packages/assets/public/skins/
+!packages/assets/public/skins/**/
+!packages/assets/public/skins/catalog.json
+!packages/assets/public/skins/gloves/catalog.json
+!packages/assets/public/skins/paints/*.json
+!packages/assets/public/skins/**/*.wgsl
+!packages/assets/public/skins/**/README.md
+packages/assets/public/textures/
+packages/assets/public/effects/
+packages/assets/public/fonts/*.woff2
+packages/assets/public/fonts/*.ttf
+packages/assets/public/ui/**/*.png
+packages/assets/public/ui/**/*.webp
+packages/assets/public/ui/**/*.jpg
+packages/assets/public/maps/*.bin.gz
+packages/assets/public/maps/*-sky*.hdr
+packages/assets/manifest.json
+apps/game/*.mp4
 
 # Environment and secrets
 .env

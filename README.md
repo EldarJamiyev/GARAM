@@ -38,10 +38,13 @@ This is an actively developed game project, not a claim of a completed commercia
 | Runtime architecture | 3 TypeScript workspaces: `@garam/shared`, `@garam/client`, `@garam/server` |
 | Movement simulation | 128 Hz fixed-step client/shared movement |
 | Authoritative match loop | 64 ticks per second |
-| Registered arenas | 5 in the shared `MapRegistry` |
+| Registered arenas | 11 in the shared `MapRegistry` (5 classic GARAM + 6 CS2 Source 2 GLB arenas) |
+| First-person hands & gloves | Native CS2 `/models/agents/view-hands.glb` + 64 agent sleeves + 10 glove models (`587` finishes) |
+| Firearms & knives | All 34 CS2 firearms + Healthshot + all 22 CS2 knives with native clips |
+| Operators & music kits | 80 CS2 agents (`roster/*.glb`) + 115 CS2 music kits (`music-kits/catalog.json`) |
 | Shared weapon/equipment catalog | 44 definitions |
 | Kutuza 3D catalog | 163 web-ready GLBs from 86 Blender archives; 566.02 MB on the separate `assets-glb` branch |
-| Audio manifest | 1,106 files; 141.06 MB |
+| Audio manifest | 1,106 files; 141.06 MB (+ 115 CS2 music kits in `packages/assets/public`) |
 | Weapon skin catalog | 2,005 entries |
 | Baseline automated verification | 39 test files; 245 tests passing in the latest inspected main CI run |
 
@@ -101,15 +104,21 @@ These are implemented controls, not a guarantee that cheating, exploits, or netw
 
 ## Arenas and match rules
 
-Five map IDs are registered in the shared `MapRegistry`. The registry supplies map bounds, collision data, spawn information, objectives, callout zones, and tactical bot configurations.
+Eleven map IDs are registered in the shared `MapRegistry` (`5` classic GARAM arenas + `6` CS2 Source 2 GLB arenas compiled from `packages/assets/public/models/maps/`). The registry supplies map bounds, collision data, spawn information, objectives, callout zones, and tactical bot configurations.
 
-| Map ID | In-game label | Objective |
-| :--- | :--- | :--- |
-| `de_dust2` | **DE_DUST2 (A-SITE)** | Bomb |
-| `cs_office` | **CS_OFFICE** | Hostage rescue |
-| `de_nuke` | **DE_NUKE** | Bomb |
-| `de_inferno` | **DE_INFERNO** | Bomb |
-| `fy_snow` | **FY_SNOW** | Elimination |
+| Map ID | In-game label | Objective | Pipeline |
+| :--- | :--- | :--- | :--- |
+| `de_dust2` | **DE_DUST2 (A-SITE)** | Bomb | Baked Lightmap GLB |
+| `cs_office` | **CS_OFFICE** | Hostage rescue | Baked Corona GLB |
+| `de_nuke` | **DE_NUKE** | Bomb | Procedural CS 1.6 |
+| `de_inferno` | **DE_INFERNO** | Bomb | Procedural CS 1.6 |
+| `fy_snow` | **FY_SNOW** | Elimination | Procedural Arena |
+| `de_mirage` | **DE_MIRAGE (CS2 GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
+| `de_vertigo` | **DE_VERTIGO (CS2 GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
+| `de_cache` | **DE_CACHE (CS2 GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
+| `cs2_dust2` | **CS2 DUST II (NATIVE GLB)** | Bomb | CS2GO Source 2 GLB + Cables |
+| `cs2_inferno` | **CS2 INFERNO (NATIVE GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
+| `cs2_nuke` | **CS2 NUKE (NATIVE GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
 
 The registry currently flags Dust2 as the GLB arena; the presence of five map descriptors should not be read as a claim that all five use the same 3D asset pipeline.
 
@@ -285,7 +294,12 @@ npm run assets:sync -- --only ak47,m4a4,awp
 npm run assets:sync
 ```
 
-See the [Kutuza integration guide](docs/KUTUZA_ASSET_INTEGRATION.md) for model hosting, manifest fields, and local synchronization details.
+See the [Kutuza integration guide](docs/KUTUZA_ASSET_INTEGRATION.md) and [Multi-Branch & Release Asset Architecture](docs/ASSETS_ARCHITECTURE.md) for how `main`, `assets-glb`, `assets-kutuza-cs2-pack`, and `cs2go-assets-v1` interconnect.
+
+```bash
+npm run assets:fetch-releases   # Unpacks CS2GO release volumes into packages/assets/public/
+npm run assets:pack-releases    # Bundles < 1.65 GB split release zip volumes in .tmp_release_packs/
+```
 
 ## Verification snapshot
 

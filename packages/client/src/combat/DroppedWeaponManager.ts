@@ -6,6 +6,12 @@ import {
   getKutuzaUrls,
   KUTUZA_WORLD_TARGET_LENGTH,
 } from '../render/KutuzaAssetCatalog.js';
+import {
+  getCs2goWeaponUrls,
+  CS2GO_VIEWMODEL_ROTATION_3P,
+  resolveCs2goUrl,
+  resolveCs2goWeaponMapping,
+} from '../render/CS2GoAssetCatalog.js';
 import { buildProceduralCS2Weapon } from '../render/ProceduralWeaponBuilder.js';
 
 const WEAPON_GLB_MAP: Record<string, { path: string; length: number; bundledLocal?: boolean }> = {
@@ -217,7 +223,35 @@ export class DroppedWeaponManager {
     const spec = isBomb
       ? { path: '/models/c4.glb', length: 0.30, bundledLocal: true }
       : WEAPON_GLB_MAP[weaponId];
-    if (spec) {
+    if (isBomb) {
+      void AssetManager.getInstance()
+        .loadModelWithFallback([resolveCs2goUrl('/models/c4.glb'), '/models/c4.glb'], {
+          targetLength: 0.30,
+          centerPivot: true,
+          rotationEuler: [0, 0, 0],
+          envMapIntensity: 1.6,
+        })
+        .then((glb) => {
+          if (!glb || !group.parent) return;
+          proxyGroup.visible = false;
+          group.add(glb);
+        });
+    } else if (!isBomb && resolveCs2goWeaponMapping(weaponId)) {
+      const targetLen = KUTUZA_WORLD_TARGET_LENGTH[weaponId] ?? spec?.length ?? 0.65;
+      void AssetManager.getInstance()
+        .loadModelWithFallback(getCs2goWeaponUrls(weaponId, false), {
+          targetLength: targetLen,
+          centerPivot: true,
+          rotationEuler: CS2GO_VIEWMODEL_ROTATION_3P,
+          envMapIntensity: 1.6,
+        })
+        .then((glb) => {
+          if (glb && group.parent) {
+            proxyGroup.visible = false;
+            group.add(glb);
+          }
+        });
+    } else if (spec) {
       if (spec.bundledLocal) {
         void AssetManager.getInstance()
           .loadModel(spec.path, {

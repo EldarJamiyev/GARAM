@@ -14,6 +14,7 @@ import { ProceduralAudio } from '../audio/ProceduralAudio.js';
 import { BotEntity } from '../maps/DeCitadelMap.js';
 import { AssetManager } from '../render/AssetManager.js';
 import { kutuzaCatalog, getKutuzaUrls } from '../render/KutuzaAssetCatalog.js';
+import { CS2GO_GRENADE_PATHS, resolveCs2goUrl } from '../render/CS2GoAssetCatalog.js';
 import { SmokeRenderer, smokeSampleBudget } from './SmokeRenderer.js';
 import { FireBillboardVisual } from './FireBillboardVisual.js';
 
@@ -306,7 +307,12 @@ export class UtilityManager {
     void (async () => {
       const targetLen = type === 'molotov' ? 0.28 : 0.14;
       const entry = await kutuzaCatalog.getWeaponEntry(type);
-      const urls = entry ? [...getKutuzaUrls(entry), '/models/grenade.glb'] : ['/models/grenade.glb'];
+      const cs2Path = CS2GO_GRENADE_PATHS[type];
+      const urls = [
+        ...(cs2Path ? [resolveCs2goUrl(cs2Path)] : []),
+        ...(entry ? getKutuzaUrls(entry) : []),
+        '/models/grenade.glb',
+      ];
       const glb = await AssetManager.getInstance().loadModelWithFallback(urls, {
         targetLength: targetLen,
         centerPivot: true,

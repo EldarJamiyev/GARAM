@@ -4,7 +4,9 @@
   "private": true,
   "description": "GARAM: ZERO HOUR - Competitive 5v5 Tactical FPS",
   "workspaces": [
-    "packages/*"
+    "packages/shared",
+    "packages/client",
+    "packages/server"
   ],
   "scripts": {
     "dev:client": "npm --workspace=@garam/client run dev",
@@ -16,7 +18,9 @@
     "test": "vitest run",
     "postinstall": "node scripts/patch-three.cjs",
     "assets:sync": "node scripts/sync-kutuza-assets.mjs",
-    "assets:check": "node scripts/assets-check.mjs"
+    "assets:check": "node scripts/assets-check.mjs",
+    "assets:pack-releases": "node scripts/pack-cs2go-release.mjs --pack",
+    "assets:fetch-releases": "node scripts/pack-cs2go-release.mjs --fetch"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",

@@ -140,6 +140,12 @@ export function mapDisplayLabel(mapId: string): string {
     de_nuke: 'Nuke',
     de_inferno: 'Inferno',
     fy_snow: 'Fy Snow',
+    de_mirage: 'Mirage (CS2)',
+    de_vertigo: 'Vertigo (CS2)',
+    de_cache: 'Cache (CS2)',
+    cs2_dust2: 'Dust II (CS2)',
+    cs2_inferno: 'Inferno (CS2)',
+    cs2_nuke: 'Nuke (CS2)',
   };
   return mapLabels[mapId as ActiveMapId] ?? mapId.toUpperCase();
 }

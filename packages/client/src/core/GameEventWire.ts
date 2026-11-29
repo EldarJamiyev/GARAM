@@ -34,6 +34,7 @@ import {
   BotAISystem,
   BotAISystemCallbacks,
   BotMapConfig,
+  getBotMapConfigForMap as getSharedBotMapConfig,
   DE_DUST2_BOT_MAP_CONFIG,
   CS_OFFICE_BOT_MAP_CONFIG,
   DE_NUKE_BOT_MAP_CONFIG,
@@ -45,6 +46,7 @@ import { buildCsOfficeMap } from '../maps/CsOfficeMap.js';
 import { buildDeNukeMap } from '../maps/DeNukeMap.js';
 import { buildDeInfernoMap } from '../maps/DeInfernoMap.js';
 import { buildFySnowMap } from '../maps/FySnowMap.js';
+import { buildCs2goArenaMap } from '../maps/CS2GoMapBuilder.js';
 import { ChickenAmbientManager } from '../maps/ChickenAmbientManager.js';
 import { BreakablePropManager } from '../maps/BreakablePropManager.js';
 import { SprayManager, SprayEmblemId } from '../combat/SprayManager.js';
@@ -142,8 +144,10 @@ export function getBotMapConfigForMap(mapId: ActiveMapId): BotMapConfig {
       return DE_INFERNO_BOT_MAP_CONFIG;
     case 'fy_snow':
       return FY_SNOW_BOT_MAP_CONFIG;
-    default:
+    case 'de_dust2':
       return DE_DUST2_BOT_MAP_CONFIG;
+    default:
+      return getSharedBotMapConfig(mapId);
   }
 }
 
@@ -162,6 +166,15 @@ export function buildArenaMap(
       return buildDeInfernoMap(worldScene);
     case 'fy_snow':
       return buildFySnowMap(worldScene, droppedWeapons);
+    case 'de_mirage':
+    case 'de_vertigo':
+    case 'de_cache':
+    case 'cs2_dust2':
+    case 'cs2_inferno':
+    case 'cs2_nuke':
+      return buildCs2goArenaMap(mapId, worldScene, droppedWeapons, () => {
+        onDust2Ready?.();
+      });
     default:
       return buildDeDust2Map(worldScene, onDust2Ready);
   }
@@ -1097,6 +1110,17 @@ export function buildCustomizerCallbacks(ctx: GameContext): CustomizerCallbacks 
     onKnifeChanged: (knifeId: string) => {
       void ctx.viewmodel.setKnifeModel(knifeId);
       ctx.hud.addRadioMessage(`Armory: Equipped ${knifeId.replace(/_/g, ' ').toUpperCase()}`);
+    },
+    onGloveChanged: (gloveId: string) => {
+      ctx.viewmodel.setGloveStyle(gloveId);
+      ctx.hud.addRadioMessage(`Armory: Gloves updated (${gloveId || 'Agent Default'})`);
+    },
+    onMusicKitChanged: (kitId: string) => {
+      ctx.audio.setMusicKit(kitId);
+      ctx.hud.addRadioMessage(`Audio: Equipped Music Kit (${kitId})`);
+    },
+    onPreviewMusicKit: (kitId: string) => {
+      void ctx.audio.previewMusicKit(kitId);
     },
     getActiveWeaponId: () => ctx.inventory.getActiveWeapon().id,
     onSkinChanged: (weaponId, selection) => {

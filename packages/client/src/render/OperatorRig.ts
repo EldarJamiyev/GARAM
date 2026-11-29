@@ -13,6 +13,10 @@ import {
   KUTUZA_OPERATOR_ROTATION,
   KUTUZA_MISC_MODELS,
 } from './KutuzaAssetCatalog.js';
+import {
+  loadCs2goAgentCatalog,
+  resolveCs2goUrl,
+} from './CS2GoAssetCatalog.js';
 import { OperatorArmIK, WORLD_WEAPON_CATALOG, resolveWorldWeaponSpec } from './OperatorArmIK.js';
 import { OperatorRagdoll, RagdollNodeSpec } from './OperatorRagdoll.js';
 
@@ -559,16 +563,37 @@ export class OperatorRig {
     const initialWeaponId = team === 'Vanguard' ? 'vanguard-m4' : 'garam-47';
 
     let agentModel: THREE.Object3D | null = null;
-    const kutuzaEntry = await kutuzaCatalog.getOperatorEntry(team, operatorName, preferredKutuzaId);
-    if (kutuzaEntry) {
-      agentModel = await assetManager.loadModelWithFallback(getKutuzaUrls(kutuzaEntry), {
+    // 1. Prefer native CS2GO agent roster GLBs (80 agents, meters/Y-up)
+    const targetTeam = team === 'Vanguard' ? 'ct' : 't';
+    const roster = await loadCs2goAgentCatalog();
+    const idNorm = (preferredKutuzaId ?? operatorName ?? '').toLowerCase();
+    const matchedAgent =
+      roster.find((a) => a.team === targetTeam && (a.id === preferredKutuzaId || (idNorm && a.name.toLowerCase().includes(idNorm)))) ??
+      roster.find((a) => a.team === targetTeam);
+    if (matchedAgent) {
+      agentModel = await assetManager.loadModel(resolveCs2goUrl(matchedAgent.model), {
         targetHeight: 1.82,
         centerAtFeet: true,
-        rotationEuler: KUTUZA_OPERATOR_ROTATION,
+        rotationEuler: [0, 0, 0],
         envMapIntensity: 1.35,
         castShadow: true,
         receiveShadow: true,
       });
+    }
+
+    // 2. Fallback to Kutuza / origin/assets-glb branch
+    if (!agentModel) {
+      const kutuzaEntry = await kutuzaCatalog.getOperatorEntry(team, operatorName, preferredKutuzaId);
+      if (kutuzaEntry) {
+        agentModel = await assetManager.loadModelWithFallback(getKutuzaUrls(kutuzaEntry), {
+          targetHeight: 1.82,
+          centerAtFeet: true,
+          rotationEuler: KUTUZA_OPERATOR_ROTATION,
+          envMapIntensity: 1.35,
+          castShadow: true,
+          receiveShadow: true,
+        });
+      }
     }
 
     if (!agentModel) {
@@ -624,7 +649,11 @@ export class OperatorRig {
       void kutuzaCatalog
         .getModelEntry(KUTUZA_MISC_MODELS.c4)
         .then((entry) => {
-          const urls = entry ? [...getKutuzaUrls(entry), '/models/c4.glb'] : ['/models/c4.glb'];
+          const urls = [
+            resolveCs2goUrl('/models/c4.glb'),
+            ...(entry ? getKutuzaUrls(entry) : []),
+            '/models/c4.glb',
+          ];
           return AssetManager.getInstance().loadModelWithFallback(urls, {
             targetLength: 0.28,
             centerAtFeet: false,

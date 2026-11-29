@@ -70,3 +70,14 @@ Collection **"Counter Strike Global Offensive"** by **GHOST CS GO (`valeradyoval
 | `packages/client/public/audio/knife_draw.mp3` | Project Audio Synthesis (ElevenLabs SFX) | **Project-Licensed** | Karambit metallic draw ring sample. |
 | `packages/client/public/audio/low_ammo_click.mp3` | Project Audio Synthesis (ElevenLabs SFX) | **Project-Licensed** | Dry-fire / low-ammo mechanical warning click. |
 | `ProceduralAudio.ts` | **GARAM Systems Team** | **MIT** | Real-time Web Audio API synthesis for Garam-47 (AK-47) layered gunfire, mechanical reload foley, footsteps, surface impacts, headshot dink, shell clinks, flashbang tinnitus, smoke hiss, and indoor tunnel convolver reverb. |
+
+
+---
+
+## 6. Integrated CS2GO Runtime Assets (`packages/assets/public/`)
+
+Binary asset packs from `packages/assets/public/` are distributed via split GitHub Release volumes (`cs2go-assets-v1`) and mounted via `/cs2go-assets/*`:
+- **First-Person Hands & Agent Sleeves**: `/models/agents/view-hands.glb` + 64 agent-specific sleeves (`/models/gloves/agents/*.glb`) + 10 native CS2 glove families (`/models/gloves/*.glb`) and 587 glove finishes (`/skins/gloves/`).
+- **Viewmodels & Native Animations**: All 34 CS2 firearms + Healthshot (`/models/viewmodels/*-hd.glb` & per-weapon clips), all 22 CS2 knives (`/models/animations/knives/*.glb` & `animations/bayonet/*.glb`), 6 grenades (`/models/grenades/*.glb`), and C4 (`/models/c4.glb`).
+- **80 Operators & 115 Music Kits**: `/models/agents/roster/*.glb` and `/audio/music-kits/catalog.json` (115 licensed music kit cues) plus CS2 `.ogg` weapon/utility SFX.
+- **6 Native CS2 Maps**: `mirage`, `vertigo`, `cache`, `dust2`, `inferno`, `nuke` GLBs, PVS visibility maps, HDR skies, doors, breakables, and radar overlays (`packages/assets/public/models/maps/`).

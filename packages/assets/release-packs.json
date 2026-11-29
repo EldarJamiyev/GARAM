@@ -1,0 +1,50 @@
+{
+  "tag": "cs2go-assets-v1",
+  "parts": [
+    {
+      "name": "cs2go-assets-part-01.zip",
+      "files": 2849,
+      "bytes": 1575367966
+    },
+    {
+      "name": "cs2go-assets-part-02.zip",
+      "files": 1098,
+      "bytes": 1690701090
+    },
+    {
+      "name": "cs2go-assets-part-03.zip",
+      "files": 526,
+      "bytes": 1704724284
+    },
+    {
+      "name": "cs2go-assets-part-04.zip",
+      "files": 931,
+      "bytes": 1702977396
+    },
+    {
+      "name": "cs2go-assets-part-05.zip",
+      "files": 1206,
+      "bytes": 1628098941
+    },
+    {
+      "name": "cs2go-assets-part-06.zip",
+      "files": 2134,
+      "bytes": 1703519792
+    },
+    {
+      "name": "cs2go-assets-part-07.zip",
+      "files": 4341,
+      "bytes": 1607316846
+    },
+    {
+      "name": "cs2go-assets-part-08.zip",
+      "files": 1454,
+      "bytes": 1694963296
+    },
+    {
+      "name": "cs2go-assets-part-09.zip",
+      "files": 2840,
+      "bytes": 844101847
+    }
+  ]
+}

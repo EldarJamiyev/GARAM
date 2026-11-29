@@ -1,0 +1,135 @@
+#steam-account {
+  padding: 0 22px;
+  flex: 0 0 auto;
+}
+#steam-account [hidden],
+.steam-account-actions [hidden] {
+  display: none;
+}
+.steam-account-actions {
+  display: flex;
+  gap: 8px;
+}
+#skin-menu .steam-account-actions button {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  background: #416579;
+}
+#steam-status {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #d3d7d7;
+}
+#steam-items {
+  display: contents;
+}
+.steam-item {
+  position: relative;
+  min-width: 0;
+  width: calc(192 * var(--menu-unit));
+  height: calc(190 * var(--menu-unit));
+  padding: 0 calc(13 * var(--menu-unit));
+}
+#skin-menu #skin-grid .steam-item img,
+.steam-item:not(:has(img))::before {
+  height: calc(121 * var(--menu-unit));
+  width: 100%;
+  object-fit: contain;
+}
+.steam-item:not(:has(img))::before {
+  content: "◇";
+  display: grid;
+  place-items: center;
+  background: #ffffff12;
+  color: #cad4db;
+  border-bottom: 5px solid var(--item-rarity);
+}
+.steam-item strong,
+.steam-item small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.steam-item strong {
+  font-size: 13px;
+}
+.steam-item small {
+  font-size: 12px;
+  color: #e5e6df;
+  margin-top: 2px;
+}
+.steam-inventory-empty {
+  grid-column: 1 / -1;
+  color: #bfc7ca;
+}
+#steam-account-button {
+  background: none;
+  border: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: #c2ccd3;
+}
+#steam-avatar {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #9bc0d6;
+}
+#steam-account-label {
+  font-size: 9px;
+  white-space: nowrap;
+}
+#home-player-name {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#steam-account-button [hidden] {
+  display: none;
+}
+#steam-local-import {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  margin: 4px 0 10px;
+  background: #18212677;
+  font-size: 13px;
+}
+#steam-local-import summary {
+  cursor: pointer;
+  color: #b9dbea;
+}
+#steam-local-import p {
+  margin: 8px 0;
+}
+#steam-local-import .secondary {
+  display: inline-block;
+  width: auto;
+  color: #d3e2ec;
+  text-decoration: none;
+  padding: 7px 12px;
+  margin: 0 8px 8px 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+#steam-local-import input {
+  max-width: 240px;
+  margin-left: 10px;
+}
+#steam-local-import small {
+  display: block;
+  color: #b4b9ba;
+  margin-bottom: 4px;
+}
+
+.steam-item-inspectable {
+  cursor: pointer;
+}
+.steam-item-inspectable:focus-visible {
+  outline: 1px solid #ddd;
+  outline-offset: -1px;
+}

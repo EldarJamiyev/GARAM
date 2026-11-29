@@ -211,6 +211,21 @@ export class AssetManager {
   }
 
   /**
+   * Loads a raw GLTF (supports `.glb` and `.glb.gz`, preserving `parser.json` and native units)
+   * with in-flight deduplication and shared Meshopt/KTX2 transcoding.
+   */
+  public loadRawGLTF(url: string, priority = 0): Promise<GLTF> {
+    return this.fetchQueue(async () => {
+      const data = await fetchGzipped(url);
+      return this.parseQueue(async () => {
+        await yieldLoadingWork();
+        const base = url.slice(0, url.lastIndexOf('/') + 1);
+        return await this.loader.parseAsync(data, base);
+      }, priority);
+    }, priority);
+  }
+
+  /**
    * Asynchronously loads a .glb / .gltf model with in-flight deduplication and graceful fallback.
    * Returns a normalized wrapper Group containing a SkeletonUtils-cloned model, or null on failure.
    */

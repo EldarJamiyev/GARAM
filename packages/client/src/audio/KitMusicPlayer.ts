@@ -1,8 +1,14 @@
+import { loadCs2goMusicKitCatalog, resolveCs2goUrl, type Cs2goMusicKitEntry } from '../render/CS2GoAssetCatalog.js';
+
 export type MusicCueName =
   | 'menu'
+  | 'mvp-preview'
   | 'start'
+  | 'start-gg'
   | 'action'
   | 'selection'
+  | 'match-found'
+  | 'loading'
   | 'deathcam'
   | 'win'
   | 'lose'
@@ -10,11 +16,13 @@ export type MusicCueName =
   | 'countdown'
   | 'bomb'
   | 'bomb-countdown'
+  | 'hostage'
+  | 'hostage-rescue'
   | 'match'
   | 'end';
 
 export interface MusicCueDef {
-  tracks: string[];
+  tracks: Array<string | { path: string; weight?: number }>;
   loop?: boolean;
   gain?: number;
   fadeOut?: number;
@@ -22,7 +30,7 @@ export interface MusicCueDef {
   fadeIn?: { start: number; end: number; from: number; to: number };
 }
 
-export const GARAM_MUSIC_CUES: Record<MusicCueName, MusicCueDef> = {
+export const GARAM_MUSIC_CUES: Record<string, MusicCueDef> = {
   menu: { tracks: ['/audio/cs2go/music-menu.ogg'], loop: true, gain: 0.85, fadeOut: 0.6 },
   selection: { tracks: ['/audio/cs2go/music-start.ogg'], loop: true, gain: 0.75, fadeOut: 0.4 },
   match: { tracks: ['/audio/cs2go/music-match.ogg'], loop: false, gain: 0.9, fadeOut: 0.5 },
@@ -32,6 +40,7 @@ export const GARAM_MUSIC_CUES: Record<MusicCueName, MusicCueDef> = {
   win: { tracks: ['/audio/cs2go/music-win.ogg'], loop: false, gain: 0.9, fadeOut: 0.5 },
   lose: { tracks: ['/audio/cs2go/music-lose.ogg'], loop: false, gain: 0.9, fadeOut: 0.5 },
   mvp: { tracks: ['/audio/cs2go/music-mvp.ogg'], loop: false, gain: 0.95, fadeOut: 0.6 },
+  'mvp-preview': { tracks: ['/audio/cs2go/music-mvp.ogg'], loop: false, gain: 0.85, fadeOut: 0.5 },
   countdown: { tracks: ['/audio/cs2go/music-countdown.ogg'], loop: false, gain: 0.92, fadeOut: 0.3 },
   bomb: { tracks: ['/audio/cs2go/music-bomb.ogg'], loop: true, gain: 0.78, fadeOut: 0.35 },
   'bomb-countdown': {
@@ -57,6 +66,9 @@ interface ActiveMusicVoice {
  */
 export class KitMusicPlayer {
   public currentCue: MusicCueName | null = null;
+  public activeKitId = 'valve_cs2_01';
+  private catalogKits: Cs2goMusicKitEntry[] = [];
+  private catalogLoaded = false;
   private volume = 0.25;
   private active?: ActiveMusicVoice;
   private outgoing?: ActiveMusicVoice;
@@ -67,6 +79,43 @@ export class KitMusicPlayer {
 
   constructor(createAudio = () => new Audio()) {
     this.createAudio = createAudio;
+  }
+
+  public async loadCatalog(): Promise<Cs2goMusicKitEntry[]> {
+    if (this.catalogLoaded) return this.catalogKits;
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return [];
+    const data = await loadCs2goMusicKitCatalog();
+    // catalog.json returns either `{ kits: [...] }` or an array depending on wrapper
+    const list = Array.isArray(data)
+      ? data
+      : Array.isArray((data as unknown as { kits?: Cs2goMusicKitEntry[] })?.kits)
+        ? (data as unknown as { kits: Cs2goMusicKitEntry[] }).kits
+        : [];
+    this.catalogKits = list;
+    this.catalogLoaded = true;
+    return this.catalogKits;
+  }
+
+  public getKits(): readonly Cs2goMusicKitEntry[] {
+    return this.catalogKits;
+  }
+
+  public setMusicKit(kitId: string): void {
+    this.activeKitId = kitId || 'valve_cs2_01';
+    if (this.currentCue && !this.suspended) {
+      const cue = this.currentCue;
+      this.currentCue = null;
+      this.play(cue);
+    }
+  }
+
+  public async previewKit(kitId: string): Promise<void> {
+    await this.loadCatalog();
+    const prev = this.activeKitId;
+    this.activeKitId = kitId || 'valve_cs2_01';
+    this.currentCue = null;
+    this.play('mvp-preview');
+    this.activeKitId = prev;
   }
 
   public setVolume(masterVolume01: number, musicVolume01: number): void {
@@ -85,12 +134,25 @@ export class KitMusicPlayer {
       return;
     }
 
-    const cue = GARAM_MUSIC_CUES[cueName];
+    if (!this.catalogLoaded && typeof window !== 'undefined' && typeof fetch === 'function') {
+      void this.loadCatalog().then(() => {
+        if (this.currentCue === cueName && this.catalogKits.length > 0 && !this.suspended) {
+          this.currentCue = null;
+          this.play(cueName);
+        }
+      });
+    }
+
+    const kit = this.catalogKits.find((k) => k.id === this.activeKitId);
+    const kitEvent = (kit as unknown as { events?: Record<string, MusicCueDef> } | undefined)?.events?.[cueName];
+    const cue = kitEvent ?? GARAM_MUSIC_CUES[cueName] ?? GARAM_MUSIC_CUES.menu;
     if (!cue || cue.tracks.length === 0) return;
 
     this.retireActive();
     const audio = this.createAudio();
-    const track = cue.tracks[Math.floor(Math.random() * cue.tracks.length)];
+    const rawPick = cue.tracks[Math.floor(Math.random() * cue.tracks.length)];
+    const rawPath = typeof rawPick === 'string' ? rawPick : rawPick.path;
+    const track = kitEvent ? resolveCs2goUrl(rawPath) : rawPath;
     audio.preload = 'none';
     audio.src = track;
     audio.loop = !!cue.loop;

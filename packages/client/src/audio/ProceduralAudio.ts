@@ -386,12 +386,20 @@ export class ProceduralAudio {
     this.musicPlayer.play(cue);
   }
 
+  public setMusicKit(kitId: string): void {
+    this.musicPlayer.setMusicKit(kitId);
+  }
+
+  public async previewMusicKit(kitId: string): Promise<void> {
+    await this.musicPlayer.previewKit(kitId);
+  }
+
   public setMapAcoustics(blocks: MapBlockCollider[], spatialGrid?: SpatialGrid): void {
     this.acousticsBlocks = blocks;
     this.acousticsGrid = spatialGrid;
   }
 
-  public async loadMapAcousticsBinary(url = '/audio/cs2go/acoustics/dust2-pathing.bin.gz'): Promise<boolean> {
+  public async loadMapAcousticsBinary(url = '/cs2go-assets/audio/acoustics/dust2-pathing.bin.gz'): Promise<boolean> {
     if (this.nativeAcousticsLoaded) return true;
     try {
       const buf = await fetchGzipped(url);

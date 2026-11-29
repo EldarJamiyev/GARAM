@@ -12,6 +12,7 @@ import {
 import { settingsStore } from '../core/SettingsStore.js';
 import { buildProceduralCS2Weapon } from '../render/ProceduralWeaponBuilder.js';
 import { ArmIKSolver } from './ArmIKSolver.js';
+import { Cs2goViewmodelRig } from './Cs2goViewmodelRig.js';
 import {
   classifyCS2ArmMaterialRole,
   remasterCS2ArmsMaterials,
@@ -904,6 +905,10 @@ export class WeaponViewmodel {
   private proceduralFallbackWeapons: Set<string> = new Set();
   private kutuzaUpgradePending: Set<string> = new Set();
   private activeKnifeModelId = 'karambit';
+  private cs2goRig: Cs2goViewmodelRig;
+  private cs2goClock = 0;
+  private cs2goShotTimer = 0;
+  private cs2goShotDur = 0.25;
   private statTrakEnabled = true;
   private statTrakKills = 0;
   private statTrakGroup: THREE.Group | null = null;
@@ -958,6 +963,11 @@ export class WeaponViewmodel {
     this.armsContainer.position.set(0.058, -0.872, -0.135);
     this.armsContainer.visible = false;
     this.mesh.add(this.armsContainer);
+
+    // 2b. Native CS2GO Viewmodel Rig (view-hands.glb + 64 agent sleeves + 10 glove models + 34 firearms + 22 knives)
+    this.cs2goRig = new Cs2goViewmodelRig();
+    this.mesh.add(this.cs2goRig.container);
+    void this.cs2goRig.preloadViewHands();
 
     // 3. Muzzle Flash Hand-Bounce PointLight (1.6m fiery orange glow), Multi-Layer Star Bloom & Gunsmoke Wisp
     this.muzzleFlashLight = new THREE.PointLight(0xff9c2a, 0, 1.6);
@@ -1640,8 +1650,10 @@ export class WeaponViewmodel {
    * Hot-swaps the player's melee knife model to any of the 22 Kutuza CS2 knife GLBs.
    */
   public async setKnifeModel(knifeId: string): Promise<void> {
-    this.activeKnifeModelId = knifeId;
-    const spec = KUTUZA_KNIFE_CATALOG.find((k) => k.id === knifeId);
+    this.activeKnifeModelId = knifeId || 'karambit';
+    settingsStore.update('preferredKnifeId', this.activeKnifeModelId);
+    this.cs2goRig.requestKnife(this.activeKnifeModelId);
+    const spec = KUTUZA_KNIFE_CATALOG.find((k) => k.id === this.activeKnifeModelId);
     const holder = this.glbWeaponRoots.get('garam-karambit');
     if (!spec || !holder) return;
 
@@ -2098,7 +2110,9 @@ export class WeaponViewmodel {
     this.isInspecting = false;
     this.wasReloading = false;
     this.activeOneShotTimer = 0;
+    this.cs2goShotTimer = 0;
     this.drawProgress = 0.0;
+    this.cs2goRig.requestWeapon(weaponId);
 
     // Calibrate fallback muzzle flash & procedural arm framing per weapon
     if (weaponId === 'desert-eagle') {
@@ -2164,7 +2178,11 @@ export class WeaponViewmodel {
     out = new THREE.Vector3(),
     vmCamera: THREE.PerspectiveCamera | null = this.vmCamera
   ): THREE.Vector3 | null {
-    if (this.isScoped || !this.armsLoaded || !vmCamera) return null;
+    if (this.isScoped || !vmCamera) return null;
+    if (this.cs2goRig.isActiveWeaponReady(this.currentWeaponId, this.activeKnifeModelId)) {
+      return viewmodelPointToWorld(this.cs2goRig.muzzleWorldPos, vmCamera, worldCamera, out);
+    }
+    if (!this.armsLoaded) return null;
     const helper = this.muzzleHelpers.get(this.currentWeaponId);
     if (!helper) return null;
     this.armsContainer.updateMatrixWorld(true);
@@ -2375,6 +2393,9 @@ export class WeaponViewmodel {
           ? 1.35
           : 1.5;
     this.playWeaponAnimation('fire', fireSpeed);
+    this.cs2goShotDur =
+      this.currentWeaponId === 'sovereign-awp' || this.currentWeaponId === 'schmidt-scout' ? 0.85 : 0.24;
+    this.cs2goShotTimer = this.cs2goShotDur;
     this.syncMuzzleTipPosition();
 
     // Authentic CS2 Muzzle VFX: suppressed weapons emit zero orange fireball only while silencer is attached
@@ -2539,6 +2560,67 @@ export class WeaponViewmodel {
     } else {
       this.gunsmokeMesh.visible = false;
     }
+
+    this.cs2goClock += safeDt;
+    if (this.drawProgress < 1.0) {
+      this.drawProgress = Math.min(1.0, this.drawProgress + safeDt / 0.42);
+    }
+    if (this.cs2goShotTimer > 0) {
+      this.cs2goShotTimer = Math.max(0, this.cs2goShotTimer - safeDt);
+    }
+    if (this.isInspecting) {
+      this.inspectTime += safeDt;
+      if (this.inspectTime >= 4.0) this.isInspecting = false;
+    }
+    if (this.isSlashing) {
+      this.slashTime += safeDt;
+      if (this.slashTime >= 0.65) this.isSlashing = false;
+    }
+    if (this.isStabbing) {
+      this.stabTime += safeDt;
+      if (this.stabTime >= 0.95) this.isStabbing = false;
+    }
+
+    const usesCs2goRig = this.cs2goRig.update({
+      weaponId: this.currentWeaponId,
+      knifeId: this.activeKnifeModelId,
+      faction: this.currentFaction,
+      agentId:
+        this.currentFaction === 'Vanguard'
+          ? settingsStore.settings.preferredAgentVanguard
+          : settingsStore.settings.preferredAgentSyndicate,
+      gloveId: settingsStore.settings.preferredGloveId,
+      suppressed: this.isSilencerAttached,
+      clock: this.cs2goClock,
+      drawProgress: this.drawProgress,
+      isReloading: this.isReloading,
+      reloadProgress: this.reloadProgress,
+      isEmptyReload: this.isEmptyReload,
+      isInspecting: this.isInspecting,
+      inspectProgress: THREE.MathUtils.clamp(this.inspectTime / 4.0, 0, 1),
+      shotActive: this.cs2goShotTimer > 0,
+      shotProgress: 1 - this.cs2goShotTimer / Math.max(0.01, this.cs2goShotDur),
+      knifeAttackActive: this.isSlashing || this.isStabbing,
+      knifeStab: this.isStabbing,
+      knifeAttackProgress: this.isStabbing
+        ? THREE.MathUtils.clamp(this.stabTime / 0.95, 0, 1)
+        : THREE.MathUtils.clamp(this.slashTime / 0.65, 0, 1),
+      bobY: walkBob * 0.35 + this.landingDipY,
+      swayX: THREE.MathUtils.clamp(-mouseDeltaX * 0.00022, -0.012, 0.012),
+    });
+
+    if (usesCs2goRig) {
+      this.armsContainer.visible = false;
+      this.weaponContainer.visible = false;
+      this.leftArm.visible = false;
+      this.rightArm.visible = false;
+      this.mesh.position.set(0, 0, 0);
+      this.mesh.rotation.set(0, 0, 0);
+      this.muzzleFlashLight.position.copy(this.cs2goRig.muzzleWorldPos);
+      this.muzzleFlashMesh.position.copy(this.cs2goRig.muzzleWorldPos);
+      return;
+    }
+    this.weaponContainer.visible = true;
 
     const usesUnifiedArms =
       this.armsLoaded &&
@@ -2989,8 +3071,13 @@ export class WeaponViewmodel {
     this.mesh.rotation.copy(this.currentRot);
   }
 
+  public setGloveStyle(gloveId: string): void {
+    settingsStore.update('preferredGloveId', gloveId);
+  }
+
   public async setWeaponSkin(weaponId: string, selection: SkinSelection | null): Promise<void> {
     const baked = selection?.id ? await SkinBaker.getInstance().bakeFinish(selection) : null;
+    await this.cs2goRig.applySkinFinish(weaponId, baked);
     const roots = [this.glbWeaponRoots.get(weaponId), this.weaponMeshes.get(weaponId)];
     for (const root of roots) {
       if (root) SkinBaker.getInstance().applyFinishToObject3D(root, baked);
@@ -2998,6 +3085,7 @@ export class WeaponViewmodel {
   }
 
   public dispose(): void {
+    this.cs2goRig.dispose();
     this.armsMixer?.stopAllAction();
     this.armsMixer = null;
     this.armsActions.clear();

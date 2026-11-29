@@ -8,6 +8,11 @@ import {
   KUTUZA_WEAPON_3P_ROTATION,
   KUTUZA_WORLD_TARGET_LENGTH,
 } from './KutuzaAssetCatalog.js';
+import {
+  getCs2goWeaponUrls,
+  CS2GO_VIEWMODEL_ROTATION_3P,
+  resolveCs2goWeaponMapping,
+} from './CS2GoAssetCatalog.js';
 import { buildProceduralCS2Weapon } from './ProceduralWeaponBuilder.js';
 
 export interface WorldWeaponSpec {
@@ -516,6 +521,21 @@ export class OperatorArmIK {
         castShadow: true,
         receiveShadow: true,
       });
+    }
+
+    if (!model && resolveCs2goWeaponMapping(spec.id)) {
+      model = await AssetManager.getInstance().loadModelWithFallback(
+        getCs2goWeaponUrls(spec.id, false),
+        {
+          targetLength: KUTUZA_WORLD_TARGET_LENGTH[spec.id] ?? spec.targetLength,
+          anchorBoneName: spec.stance === 'melee' ? undefined : 'weapon_hand_r',
+          centerPivot: spec.stance === 'melee',
+          rotationEuler: CS2GO_VIEWMODEL_ROTATION_3P,
+          envMapIntensity: 1.5,
+          castShadow: true,
+          receiveShadow: true,
+        }
+      );
     }
 
     if (!model) {

@@ -3,7 +3,18 @@ import type { SprayEmblemId } from '../combat/SprayManager.js';
 export type BotDifficulty = 'Recruit' | 'Veteran' | 'Elite' | 'Sovereign';
 export type PlayerFaction = 'Vanguard' | 'Syndicate';
 export type GameMode = 'offline' | 'multiplayer';
-export type ActiveMapId = 'de_dust2' | 'cs_office' | 'de_nuke' | 'de_inferno' | 'fy_snow';
+export type ActiveMapId =
+  | 'de_dust2'
+  | 'cs_office'
+  | 'de_nuke'
+  | 'de_inferno'
+  | 'fy_snow'
+  | 'de_mirage'
+  | 'de_vertigo'
+  | 'de_cache'
+  | 'cs2_dust2'
+  | 'cs2_inferno'
+  | 'cs2_nuke';
 export type GraphicsQuality = 'AUTO' | 'POTATO' | 'LOW' | 'MEDIUM' | 'HIGH';
 export type QualityTier = 'POTATO' | 'LOW' | 'MEDIUM' | 'HIGH';
 export type FpsLimit = 'VSYNC' | '120' | '240' | 'UNLIMITED';
@@ -39,6 +50,8 @@ export interface UserSettings {
   sprayEmblem: SprayEmblemId;
   csOfficeObjective: 'bomb' | 'hostage';
   preferredKnifeId: string;
+  preferredGloveId: string;
+  preferredMusicKit: string;
   preferredOperatorId: string;
   preferredAgentVanguard: string;
   preferredAgentSyndicate: string;
@@ -97,6 +110,8 @@ const DEFAULT_SETTINGS: UserSettings = {
   sprayEmblem: 'sovereign',
   csOfficeObjective: 'hostage',
   preferredKnifeId: 'karambit',
+  preferredGloveId: '5029_0',
+  preferredMusicKit: 'valve_cs2_01',
   preferredOperatorId: 'ct_sas_ctm_sas',
   preferredAgentVanguard: 'ct_sas_ctm_sas',
   preferredAgentSyndicate: 't_phoenix_tm_phoenix',
@@ -147,6 +162,12 @@ const VALID_MAP_IDS: ReadonlySet<ActiveMapId> = new Set([
   'de_nuke',
   'de_inferno',
   'fy_snow',
+  'de_mirage',
+  'de_vertigo',
+  'de_cache',
+  'cs2_dust2',
+  'cs2_inferno',
+  'cs2_nuke',
 ]);
 
 export class SettingsStore {

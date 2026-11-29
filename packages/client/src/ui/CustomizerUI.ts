@@ -12,6 +12,11 @@ import {
   KUTUZA_OPERATOR_POOLS,
   formatKutuzaOperatorLabel,
 } from '../render/KutuzaAssetCatalog.js';
+import {
+  CS2GO_GLOVE_FAMILIES,
+  loadCs2goGloveCatalog,
+  loadCs2goMusicKitCatalog,
+} from '../render/CS2GoAssetCatalog.js';
 
 export interface CustomizerCallbacks {
   onCrosshairChanged: (config: CrosshairConfig) => void;
@@ -43,6 +48,9 @@ export interface CustomizerCallbacks {
   onToggleHitboxes?: (show: boolean) => void;
   onToggleFollowRecoil?: (enabled: boolean) => void;
   onKnifeChanged?: (knifeId: string) => void;
+  onGloveChanged?: (gloveId: string) => void;
+  onMusicKitChanged?: (kitId: string) => void;
+  onPreviewMusicKit?: (kitId: string) => void;
   onAgentChanged?: (faction: 'Vanguard' | 'Syndicate', agentId: string) => void;
   onStatTrakChanged?: (enabled: boolean) => void;
   onRespawnBots: () => void;
@@ -205,6 +213,15 @@ export class CustomizerUI {
             <div class="cust-row"><span>MASTER VOLUME</span><input type="range" id="aud-master" min="0" max="1" step="0.02"><span id="aud-master-v">85%</span></div>
             <div class="cust-row"><span>EFFECTS VOLUME</span><input type="range" id="aud-sfx" min="0" max="1" step="0.02"><span id="aud-sfx-v">100%</span></div>
             <div class="cust-row"><span>MUSIC KIT VOLUME</span><input type="range" id="aud-music" min="0" max="1" step="0.02"><span id="aud-music-v">25%</span></div>
+            <div class="cust-row">
+              <span>MUSIC KIT (115 CS2 KITS)</span>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <select id="aud-musickit-select" style="background: #11141a; border: 1px solid rgba(59,158,255,0.4); color: #fff; padding: 4px 8px; border-radius: 4px; font-size: 12px; min-width: 210px;">
+                  <option value="valve_cs2_01">Valve, Counter-Strike 2 (Default)</option>
+                </select>
+                <button type="button" class="cust-btn" id="aud-musickit-preview">PREVIEW</button>
+              </div>
+            </div>
             <div class="cust-row"><span>HUD ACCENT HUE</span><input type="range" id="aud-hud-hue" min="0" max="360" step="1"><span id="aud-hud-hue-v">198°</span></div>
             <div class="cust-row"><span>RADAR ZOOM</span><input type="range" id="aud-radar-zoom" min="0.4" max="1.2" step="0.05"><span id="aud-radar-zoom-v">0.70</span></div>
             <div class="cust-row"><span>RADAR ROTATES WITH VIEW</span><input type="checkbox" id="aud-radar-rot" checked style="width:18px;height:18px;cursor:pointer;"></div>
@@ -275,11 +292,23 @@ export class CustomizerUI {
               <input type="checkbox" id="armory-stattrak-toggle" style="width: 18px; height: 18px; cursor: pointer;">
             </div>
 
+            <div class="cust-row">
+              <div>
+                <div style="font-weight: 700; color: #38bdf8;">CS2 GLOVES & AGENT SLEEVES (10 FAMILIES · 587 SKINS)</div>
+                <div style="font-size: 11px; color: #8892a0;">Replaces first-person gloves with native CS2 Source 2 glove meshes</div>
+              </div>
+              <select id="armory-glove-select" style="background: #11141a; border: 1px solid rgba(56,189,248,0.4); color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 12px; min-width: 240px;">
+                <option value="">Agent Default Sleeves & Gloves</option>
+                ${CS2GO_GLOVE_FAMILIES.map((g) => `<option value="${g.defaultPaintId}">${g.name}</option>`).join('')}
+              </select>
+            </div>
+
             <div class="cust-row" style="flex-direction: column; align-items: stretch; gap: 8px; margin-top: 4px; border-color: rgba(228,174,57,0.35);">
               <div style="display:flex;justify-content:space-between;align-items:center;">
                 <span style="font-weight: 700; color: #e4ae39;">WEAPON FINISH STUDIO (2,005 SKINS · WEAR · SEED)</span>
                 <span id="armory-skin-backend" style="font-size: 10px; color: #38bdf8;">WEBGL2 PROCEDURAL</span>
               </div>
+              <input type="search" id="armory-skin-search" placeholder="Search all 2,005 CS2 skins (Dragon Lore, Fade, Asiimov...)" style="background: #0d1016; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 5px 10px; border-radius: 4px; font-size: 12px;">
               <div style="display:flex;gap:8px;align-items:center;">
                 <select id="armory-skin-select" style="flex:1; background: #11141a; border: 1px solid rgba(228,174,57,0.4); color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 12px;">
                   <option value="">Factory Standard (Stock PBR)</option>
@@ -632,7 +661,57 @@ export class CustomizerUI {
       emitAudio();
     });
 
-    // 5. P4 Armory Finish / Wear / Pattern Seed Controls
+    // 5. P4 Armory Finish / Wear / Pattern Seed / Gloves / 115 Music Kits Controls
+    const musicSel = this.modal.querySelector('#aud-musickit-select') as HTMLSelectElement | null;
+    if (musicSel) {
+      musicSel.value = settingsStore.settings.preferredMusicKit || 'valve_cs2_01';
+      void loadCs2goMusicKitCatalog().then((raw) => {
+        const kits = Array.isArray(raw)
+          ? raw
+          : Array.isArray((raw as unknown as { kits?: typeof raw })?.kits)
+            ? (raw as unknown as { kits: typeof raw }).kits
+            : [];
+        for (const kit of kits) {
+          if (musicSel.querySelector(`option[value="${kit.id}"]`)) continue;
+          const opt = document.createElement('option');
+          opt.value = kit.id;
+          opt.textContent = kit.name || kit.id;
+          musicSel.appendChild(opt);
+        }
+        musicSel.value = settingsStore.settings.preferredMusicKit || 'valve_cs2_01';
+      });
+      musicSel.addEventListener('change', () => {
+        settingsStore.update('preferredMusicKit', musicSel.value);
+        this.callbacks.onMusicKitChanged?.(musicSel.value);
+        this.showStatusToast(`MUSIC KIT: ${musicSel.selectedOptions[0]?.textContent || musicSel.value}`);
+      });
+    }
+    this.modal.querySelector('#aud-musickit-preview')?.addEventListener('click', () => {
+      const kitId = musicSel?.value || settingsStore.settings.preferredMusicKit || 'valve_cs2_01';
+      this.callbacks.onPreviewMusicKit?.(kitId);
+    });
+
+    const gloveSel = this.modal.querySelector('#armory-glove-select') as HTMLSelectElement | null;
+    if (gloveSel) {
+      gloveSel.value = settingsStore.settings.preferredGloveId || '';
+      void loadCs2goGloveCatalog().then((gloves) => {
+        for (const g of gloves.slice(0, 200)) {
+          if (gloveSel.querySelector(`option[value="${g.id}"]`)) continue;
+          const opt = document.createElement('option');
+          opt.value = g.id;
+          opt.textContent = g.name;
+          gloveSel.appendChild(opt);
+        }
+        gloveSel.value = settingsStore.settings.preferredGloveId || '';
+      });
+      gloveSel.addEventListener('change', () => {
+        settingsStore.update('preferredGloveId', gloveSel.value);
+        this.callbacks.onGloveChanged?.(gloveSel.value);
+        this.showStatusToast(`GLOVES: ${gloveSel.selectedOptions[0]?.textContent || 'Default'}`);
+      });
+    }
+
+    const skinSearch = this.modal.querySelector('#armory-skin-search') as HTMLInputElement | null;
     const skinSel = this.modal.querySelector('#armory-skin-select') as HTMLSelectElement | null;
     const skinWear = this.modal.querySelector('#armory-skin-wear') as HTMLInputElement | null;
     const skinSeed = this.modal.querySelector('#armory-skin-seed') as HTMLInputElement | null;
@@ -653,17 +732,27 @@ export class CustomizerUI {
       if (skinSeed) skinSeed.value = String(Math.floor(Math.random() * 1001));
     });
     if (skinSel) {
+      const populateSkins = (filterText: string) => {
+        const q = filterText.trim().toLowerCase();
+        const catalog = SkinBaker.getInstance().getLoadedCatalog();
+        const matches = (q
+          ? catalog.filter((e) => e.name.toLowerCase().includes(q) || e.rarity.toLowerCase().includes(q))
+          : catalog
+        ).slice(0, 150);
+        const cur = skinSel.value;
+        skinSel.innerHTML = '<option value="">Factory Standard (Stock PBR)</option>';
+        for (const entry of matches) {
+          const opt = document.createElement('option');
+          opt.value = entry.id;
+          opt.textContent = `${entry.name} (${entry.rarity})`;
+          skinSel.appendChild(opt);
+        }
+        if (cur) skinSel.value = cur;
+      };
       void SkinBaker.getInstance()
         .loadCatalog()
-        .then((catalog) => {
-          for (const entry of catalog.slice(0, 120)) {
-            if (skinSel.querySelector(`option[value="${entry.id}"]`)) continue;
-            const opt = document.createElement('option');
-            opt.value = entry.id;
-            opt.textContent = `${entry.name} (${entry.rarity})`;
-            skinSel.appendChild(opt);
-          }
-        });
+        .then(() => populateSkins(''));
+      skinSearch?.addEventListener('input', () => populateSkins(skinSearch.value));
     }
     this.modal.querySelector('#armory-skin-apply')?.addEventListener('click', () => {
       const activeId = this.callbacks.getActiveWeaponId?.() || 'garam-47';

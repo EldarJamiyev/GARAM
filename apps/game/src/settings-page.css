@@ -1,0 +1,253 @@
+/* Panorama mainmenu-content__container + settings row layout. */
+#settings[data-category="viewmodel"] {
+  background: transparent;
+  backdrop-filter: none;
+}
+#settings[data-category="viewmodel"] .settings-panel {
+  align-self: flex-start;
+  width: min(440px, calc(48 * var(--game-vw, 1vw)));
+  padding: 22px;
+  margin: 12px 0;
+  background: #17212fec;
+  border: 1px solid #ffffff25;
+}
+#settings[data-category="viewmodel"] :is(.dialog-heading, .settings-tabs) {
+  background: #17212fe8;
+}
+#reset-viewmodel {
+  width: 100%;
+}
+#settings {
+  inset: calc(64 * var(--menu-unit)) 0 0;
+  align-items: stretch;
+  justify-content: stretch;
+  background: #000000bf;
+  backdrop-filter: blur(16px);
+}
+#settings::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/ui/match/bluedots.png) repeat;
+  opacity: 0.01;
+  pointer-events: none;
+}
+#settings .dialog.settings {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  overflow: hidden;
+  color: #ccc;
+}
+/* settings.xml uses the shared 48-unit navbar, without a page title. */
+#settings .dialog-heading {
+  position: absolute;
+  top: 0;
+  right: calc(24 * var(--menu-unit));
+  height: calc(48 * var(--menu-unit));
+  margin: 0;
+  z-index: 1;
+  align-items: center;
+}
+#settings .dialog-heading > div {
+  display: none;
+}
+#settings .settings-tabs {
+  flex: 0 0 calc(48 * var(--menu-unit));
+  min-height: calc(48 * var(--menu-unit));
+  justify-content: center;
+  align-items: center;
+  gap: calc(12 * var(--menu-unit));
+  margin: 0;
+  padding-inline: calc(64 * var(--menu-unit));
+  border: 0;
+  background: rgb(0 0 0 / 25%);
+}
+#settings .settings-tabs button {
+  flex: 0 0 auto;
+  font:
+    500 calc(16 * var(--menu-unit)) "Stratum2",
+    sans-serif;
+  text-transform: uppercase;
+  color: #ccc;
+  padding: calc(4 * var(--menu-unit)) calc(6 * var(--menu-unit));
+  border: 1px solid transparent;
+  border-radius: calc(3 * var(--menu-unit));
+  box-shadow: none;
+}
+#settings .settings-tabs button[aria-selected="true"] {
+  color: #82d8ff;
+  background: #82d7ff1a;
+  box-shadow: none;
+}
+#settings .settings-panel {
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+  padding: 30px max(12px, calc((100% - 946px) / 2)) 64px;
+}
+#settings .settings-panel[hidden] {
+  display: none;
+}
+#settings .settings-section-title {
+  font-size: 22px;
+  font-weight: 500;
+  color: #eee;
+  margin: 0 0 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #ffffff20;
+}
+#settings .settings-panel > label {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  gap: 18px;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 18px;
+  font-weight: 400;
+  color: #ccc;
+}
+#settings .settings-panel > label:hover {
+  background: #ffffff08;
+}
+#settings .settings-panel > label > input[type="range"] {
+  order: 1;
+  width: 25.5%;
+  margin: 0 0 0 auto;
+  accent-color: #b5d4ee;
+}
+#settings .settings-panel > label > output {
+  order: 2;
+  flex: 0 0 80px;
+  float: none;
+  text-align: center;
+  color: #ccc;
+  font:
+    700 20px "Stratum2",
+    sans-serif;
+  border: 2px solid #cccccc15;
+  border-radius: 2px;
+  padding: 4px;
+}
+#settings select {
+  margin-left: auto;
+  min-width: 260px;
+  max-width: 55%;
+  font-size: 17px;
+  background: #141c27;
+  color: #ccc;
+  border: 0;
+  padding: 8px 12px;
+}
+#settings .toggle-label input,
+#settings input[type="color"] {
+  margin-left: auto;
+}
+#settings .toggle-label small {
+  font-size: 13px;
+  color: #999;
+}
+#settings .hint {
+  color: #999;
+  font-size: 14px;
+  line-height: 1.5;
+}
+#settings .controls {
+  display: none;
+}
+#settings .secondary {
+  width: auto;
+  font-size: 15px;
+}
+#settings .crosshair-preview-stage {
+  height: 170px;
+  background: #141c2780;
+}
+#settings .key-bindings {
+  grid-template-columns: 1fr 1fr;
+}
+#settings .key-bindings label {
+  font-size: 16px;
+}
+@media (max-width: 720px) {
+  #settings .dialog.settings {
+    padding-inline: 16px;
+  }
+  #settings .settings-tabs {
+    gap: 14px;
+    overflow-x: auto;
+  }
+  #settings .settings-tabs button {
+    font-size: 18px;
+  }
+  #settings .settings-panel {
+    padding-inline: 0;
+  }
+  #settings .settings-panel > label {
+    font-size: 15px;
+    gap: 8px;
+  }
+  #settings select {
+    min-width: 0;
+    max-width: 50%;
+    font-size: 14px;
+  }
+  #settings .settings-panel > label > output {
+    flex-basis: 54px;
+    font-size: 16px;
+  }
+}
+
+body:has(#menu.hidden) #settings {
+  inset: 0;
+}
+#settings .key-bindings button {
+  min-width: 120px;
+  padding: 7px 12px;
+  border: 1px solid #cccccc26;
+  border-radius: 2px;
+  background: #ffffff0d;
+  color: #ccc;
+  font:
+    400 17px "Stratum2",
+    sans-serif;
+}
+#settings .key-bindings button:hover,
+#settings .key-bindings button:focus-visible {
+  background: #141c27;
+  color: white;
+}
+
+#settings .settings-panel > .settings-section-title:not(:first-child) {
+  margin-top: 28px;
+}
+
+.settings-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(390px, calc((100vw - 24px) / var(--game-stretch, 1)));
+  transform: scaleX(var(--game-stretch, 1));
+  transform-origin: top left;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: 5px;
+  background: #101010f5;
+  color: #c8c8c8;
+  box-shadow: 0 2px 7px #0008;
+  font:
+    400 15px/1.4 "Stratum2",
+    sans-serif;
+  white-space: normal;
+  pointer-events: none;
+}

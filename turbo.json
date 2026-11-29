@@ -1,0 +1,38 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/build-assets.mjs",
+        "$TURBO_ROOT$/scripts/service-worker.js",
+        "$TURBO_ROOT$/packages/assets/manifest.json",
+        "$TURBO_ROOT$/packages/assets/pipeline.mjs",
+        "$TURBO_ROOT$/packages/protocol/src/**",
+        "$TURBO_ROOT$/packages/simulation/src/**"
+      ],
+      "outputs": ["dist/**"],
+      "env": ["ASSET_CDN_URL", "VERCEL"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["STEAM_ORIGIN", "STEAM_SESSION_SECRET", "PORT", "ALLOWED_ORIGINS"]
+    },
+    "preview": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["STEAM_ORIGIN", "STEAM_SESSION_SECRET"]
+    },
+    "check": {
+      "cache": false
+    },
+    "test": {
+      "cache": false
+    },
+    "test:browser": {
+      "cache": false,
+      "passThroughEnv": ["CI"]
+    }
+  }
+}

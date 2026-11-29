@@ -67,9 +67,9 @@ export class RadarRenderer {
   private ensureNukeRadarImages(): void {
     if (typeof Image === 'undefined' || this.nukeUpperImg) return;
     const upper = new Image();
-    upper.src = '/maps/cs2go/nuke-radar.png';
+    upper.src = '/cs2go-assets/models/maps/nuke-radar.png';
     const lower = new Image();
-    lower.src = '/maps/cs2go/nuke-lower-radar.png';
+    lower.src = '/cs2go-assets/models/maps/nuke-lower-radar.png';
     this.nukeUpperImg = upper;
     this.nukeLowerImg = lower;
   }
@@ -130,10 +130,11 @@ export class RadarRenderer {
       const halfW = (maxX - minX) * 0.5;
       const halfH = (maxZ - minZ) * 0.5;
 
+      const cy = (this.bombsites.A?.center as { x: number; y?: number; z: number } | undefined)?.y ?? 0;
       const orthoCam = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 1, 90);
-      orthoCam.position.set(cx, 48, cz);
+      orthoCam.position.set(cx, cy + 48, cz);
       orthoCam.up.set(0, 0, -1); // -Z (North) points UP on baked image
-      orthoCam.lookAt(cx, 0, cz);
+      orthoCam.lookAt(cx, cy, cz);
       orthoCam.updateMatrixWorld();
 
       const hidden: THREE.Object3D[] = [];

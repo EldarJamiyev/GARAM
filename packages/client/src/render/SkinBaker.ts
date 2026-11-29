@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fetchCs2goAsset, resolveCs2goUrl } from './CS2GoAssetCatalog.js';
 
 export interface SkinCatalogEntry {
   id: string;
@@ -157,7 +158,7 @@ export class SkinBaker {
     if (typeof fetch !== 'function' || typeof window === 'undefined') {
       return this.catalogItems;
     }
-    this.catalogPromise = fetch('/skins/catalog.json')
+    this.catalogPromise = fetchCs2goAsset('/skins/catalog.json')
       .then(async (r) => {
         if (!r.ok) return this.catalogItems;
         const json = (await r.json()) as SkinCatalogEntry[];
@@ -174,12 +175,16 @@ export class SkinBaker {
     return this.catalogItems;
   }
 
+  public getSkinThumbnailUrl(entry: Pick<SkinCatalogEntry, 'id' | 'image'>): string {
+    return entry.image ? resolveCs2goUrl(entry.image) : resolveCs2goUrl(`/skins/thumbs/${entry.id}.webp`);
+  }
+
   public async loadWgslShader(shaderHexId: string): Promise<string | null> {
     if (!/^[0-9a-f]{16}$/i.test(shaderHexId)) return null;
     if (this.wgslCache.has(shaderHexId)) return this.wgslCache.get(shaderHexId) ?? null;
     if (typeof fetch !== 'function' || typeof window === 'undefined') return null;
     try {
-      const resp = await fetch(`/skins/shaders/${shaderHexId}.wgsl`);
+      const resp = await fetchCs2goAsset(`/skins/shaders/${shaderHexId}.wgsl`);
       const text = resp.ok ? await resp.text() : null;
       this.wgslCache.set(shaderHexId, text);
       return text;
