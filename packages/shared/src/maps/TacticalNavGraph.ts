@@ -5,6 +5,34 @@ import {
   CS_OFFICE_UPPER_Y,
 } from './CsOfficeData.js';
 import { hasLineOfSight } from '../physics/RaycastEngine.js';
+import type { SpatialGrid } from '../physics/SpatialGrid.js';
+
+export type NavTraversalType =
+  | 'WALK'
+  | 'CROUCH'
+  | 'JUMP'
+  | 'DROP_DOWN'
+  | 'LADDER'
+  | 'SPECIAL_INTERACTION';
+
+export interface NavEdge {
+  sourceNode: string;
+  targetNode: string;
+  traversalType: NavTraversalType;
+  traversalDistance: number;
+  movementMultiplier: number;
+  corridorWidth: number;
+  traversalConstraints?: {
+    requiresCrouch?: boolean;
+    requiresJump?: boolean;
+    elevationDelta?: number;
+  };
+  portalLeft?: Vec3;
+  portalRight?: Vec3;
+  dangerWeight: number;
+  congestionWeight: number;
+  exposureWeight: number;
+}
 
 export interface NavNode {
   id: string;
@@ -19,6 +47,46 @@ export interface NavNode {
   watchAngles?: number[];
   /** Nearest high-cover retreat node IDs for low-HP / reload disengagement */
   retreatNodeIds?: string[];
+  /** Optional tactical attributes (sightline exposure, site tag, flank preference) */
+  tacticalAttributes?: {
+    exposureScore?: number;
+    siteTag?: 'A' | 'B' | 'MID' | 'SPAWN' | 'FLANK';
+    isSniperNest?: boolean;
+  };
+  /** Optional explicit per-neighbor edge overrides */
+  traversalMetadata?: Record<string, Partial<Omit<NavEdge, 'sourceNode' | 'targetNode'>>>;
+}
+
+export interface NavEdgeCostBreakdown {
+  traversalTime: number;
+  dangerPenalty: number;
+  exposurePenalty: number;
+  hazardPenalty: number;
+  congestionPenalty: number;
+  blocked?: boolean;
+}
+
+export interface AStarOptions {
+  /** Legacy node-keyed additive penalties (seconds or meters depending on scale) */
+  dynamicWeights?: Record<string, number>;
+  /** Calibrated edge cost callback returning T, D, E, H, G terms (in seconds) */
+  edgeCostEvaluator?: (from: NavNode, to: NavNode, edge: NavEdge) => NavEdgeCostBreakdown;
+  /** Optional blocked node IDs (e.g. locked doors or impassable fire) */
+  blockedNodeIds?: ReadonlySet<string>;
+  /** Maximum speed used for admissible Euclidean heuristic (m/s, default 6.25 knife speed) */
+  maxSpeedMps?: number;
+  /** Optional blocks for start/goal LOS lookup */
+  blocks?: MapBlockCollider[];
+  /** Optional SpatialGrid for O(1) LOS acceleration during nearest-node lookup */
+  spatialGrid?: SpatialGrid;
+}
+
+export interface PathResult {
+  reachable: boolean;
+  path: Vec3[];
+  nodeIds: string[];
+  totalCost: number;
+  expandedNodes: number;
 }
 
 const F = CS_OFFICE_FLOOR_Y; // 1.4m
@@ -644,7 +712,8 @@ export function findNearestNavNode(
   pos: Vec3,
   filter?: (node: NavNode) => boolean,
   blocks?: MapBlockCollider[],
-  navGraph: Record<string, NavNode> = CS_OFFICE_NAV_GRAPH
+  navGraph: Record<string, NavNode> = CS_OFFICE_NAV_GRAPH,
+  spatialGrid?: SpatialGrid
 ): NavNode {
   let closest: NavNode | null = null;
   let minDistSq = Infinity;
@@ -667,13 +736,11 @@ export function findNearestNavNode(
       closest = node;
     }
 
-    if (blocks && blocks.length > 0) {
+    if (blocks && blocks.length > 0 && dSq < minLOSDistSq) {
       const eyeB = { x: node.pos.x, y: node.pos.y + 1.2, z: node.pos.z };
-      if (hasLineOfSight(eyeA, eyeB, blocks, [])) {
-        if (dSq < minLOSDistSq) {
-          minLOSDistSq = dSq;
-          closestWithLOS = node;
-        }
+      if (hasLineOfSight(eyeA, eyeB, blocks, [], spatialGrid)) {
+        minLOSDistSq = dSq;
+        closestWithLOS = node;
       }
     }
   }
@@ -688,8 +755,250 @@ function dist3D(a: Vec3, b: Vec3): number {
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+interface HeapItem {
+  id: string;
+  f: number;
+}
+
+class BinaryMinHeap {
+  private readonly items: HeapItem[] = [];
+
+  public get size(): number {
+    return this.items.length;
+  }
+
+  public push(id: string, f: number): void {
+    this.items.push({ id, f });
+    let idx = this.items.length - 1;
+    while (idx > 0) {
+      const parent = (idx - 1) >> 1;
+      if (this.items[parent].f <= this.items[idx].f) break;
+      const tmp = this.items[parent];
+      this.items[parent] = this.items[idx];
+      this.items[idx] = tmp;
+      idx = parent;
+    }
+  }
+
+  public pop(): HeapItem | undefined {
+    const n = this.items.length;
+    if (n === 0) return undefined;
+    const top = this.items[0];
+    const last = this.items.pop()!;
+    if (n > 1) {
+      this.items[0] = last;
+      let idx = 0;
+      const len = this.items.length;
+      while (true) {
+        const left = (idx << 1) + 1;
+        const right = left + 1;
+        let smallest = idx;
+        if (left < len && this.items[left].f < this.items[smallest].f) smallest = left;
+        if (right < len && this.items[right].f < this.items[smallest].f) smallest = right;
+        if (smallest === idx) break;
+        const tmp = this.items[smallest];
+        this.items[smallest] = this.items[idx];
+        this.items[idx] = tmp;
+        idx = smallest;
+      }
+    }
+    return top;
+  }
+}
+
+function buildDefaultEdge(from: NavNode, to: NavNode): NavEdge {
+  const override = from.traversalMetadata?.[to.id];
+  const dist = override?.traversalDistance ?? dist3D(from.pos, to.pos);
+  const dy = to.pos.y - from.pos.y;
+  const traversalType: NavTraversalType =
+    override?.traversalType ??
+    (dy > 1.85 ? 'LADDER' : dy > 0.55 ? 'JUMP' : dy < -1.1 ? 'DROP_DOWN' : 'WALK');
+  const movementMultiplier =
+    override?.movementMultiplier ??
+    (traversalType === 'LADDER'
+      ? 0.58
+      : traversalType === 'CROUCH'
+        ? 0.48
+        : traversalType === 'JUMP'
+          ? 0.82
+          : 1.0);
+  const exposureWeight =
+    override?.exposureWeight ??
+    ((to.coverType === 'NONE' ? 0.65 : to.coverType === 'LOW' ? 0.25 : 0.05) +
+      (to.isChoke ? 0.35 : 0));
+
+  return {
+    sourceNode: from.id,
+    targetNode: to.id,
+    traversalType,
+    traversalDistance: dist,
+    movementMultiplier,
+    corridorWidth: override?.corridorWidth ?? (to.isChoke ? 2.1 : 3.4),
+    traversalConstraints: override?.traversalConstraints ?? {
+      requiresCrouch: traversalType === 'CROUCH',
+      requiresJump: traversalType === 'JUMP',
+      elevationDelta: dy,
+    },
+    portalLeft: override?.portalLeft,
+    portalRight: override?.portalRight,
+    dangerWeight: override?.dangerWeight ?? 0,
+    congestionWeight: override?.congestionWeight ?? 0,
+    exposureWeight,
+  };
+}
+
 /**
- * Fast A* pathfinding across any connected tactical navigation graph (defaults to CS_OFFICE_NAV_GRAPH)
+ * Calibrated binary-heap A* pathfinder supporting C(A, B) = T + D + E + H + G edge costs,
+ * admissible Euclidean / maxSpeed heuristic, and explicit unreachable reporting
+ * (never returns a direct wall-piercing fallback path).
+ */
+export function findPathAStarDetailed(
+  start: Vec3,
+  goal: Vec3,
+  navGraph: Record<string, NavNode> = CS_OFFICE_NAV_GRAPH,
+  options: AStarOptions = {}
+): PathResult {
+  const keys = Object.keys(navGraph);
+  if (keys.length === 0) {
+    return { reachable: false, path: [], nodeIds: [], totalCost: Infinity, expandedNodes: 0 };
+  }
+
+  const { blocks, spatialGrid, dynamicWeights, edgeCostEvaluator, blockedNodeIds, maxSpeedMps = 6.25 } = options;
+  const safeMaxSpeed = Math.max(0.5, maxSpeedMps);
+  const nodeFilter = blockedNodeIds && blockedNodeIds.size > 0
+    ? (n: NavNode) => !blockedNodeIds.has(n.id)
+    : undefined;
+
+  const startNode = findNearestNavNode(start, nodeFilter, blocks, navGraph, spatialGrid);
+  const goalNode = findNearestNavNode(goal, nodeFilter, blocks, navGraph, spatialGrid);
+
+  if (!startNode || !goalNode || blockedNodeIds?.has(startNode.id) || blockedNodeIds?.has(goalNode.id)) {
+    return { reachable: false, path: [], nodeIds: [], totalCost: Infinity, expandedNodes: 0 };
+  }
+
+  if (startNode.id === goalNode.id) {
+    const directDist = dist3D(start, goal);
+    if (
+      blocks &&
+      blocks.length > 0 &&
+      !hasLineOfSight(
+        { x: start.x, y: start.y + 1.2, z: start.z },
+        { x: goal.x, y: goal.y + 1.2, z: goal.z },
+        blocks,
+        [],
+        spatialGrid
+      )
+    ) {
+      return {
+        reachable: true,
+        path: [
+          { x: start.x, y: start.y, z: start.z },
+          { x: startNode.pos.x, y: startNode.pos.y, z: startNode.pos.z },
+          { x: goal.x, y: goal.y, z: goal.z },
+        ],
+        nodeIds: [startNode.id],
+        totalCost: (dist3D(start, startNode.pos) + dist3D(startNode.pos, goal)) / safeMaxSpeed,
+        expandedNodes: 1,
+      };
+    }
+    return {
+      reachable: true,
+      path: [
+        { x: start.x, y: start.y, z: start.z },
+        { x: goal.x, y: goal.y, z: goal.z },
+      ],
+      nodeIds: [startNode.id],
+      totalCost: directDist / safeMaxSpeed,
+      expandedNodes: 1,
+    };
+  }
+
+  const openHeap = new BinaryMinHeap();
+  const closedSet = new Set<string>();
+  const cameFrom = new Map<string, string>();
+  const gScore = new Map<string, number>();
+
+  gScore.set(startNode.id, 0);
+  openHeap.push(startNode.id, dist3D(startNode.pos, goalNode.pos) / safeMaxSpeed);
+
+  let expandedNodes = 0;
+
+  while (openHeap.size > 0) {
+    const popped = openHeap.pop()!;
+    const currentId = popped.id;
+    if (closedSet.has(currentId)) continue;
+    closedSet.add(currentId);
+    expandedNodes++;
+
+    if (currentId === goalNode.id) {
+      const path: Vec3[] = [{ x: goal.x, y: goal.y, z: goal.z }];
+      const nodeIds: string[] = [];
+      let curr = currentId;
+      while (cameFrom.has(curr)) {
+        nodeIds.unshift(curr);
+        path.unshift({ ...navGraph[curr].pos });
+        curr = cameFrom.get(curr)!;
+      }
+      nodeIds.unshift(curr);
+      path.unshift({ ...navGraph[curr].pos });
+      path.unshift({ x: start.x, y: start.y, z: start.z });
+      return {
+        reachable: true,
+        path,
+        nodeIds,
+        totalCost: gScore.get(currentId) ?? 0,
+        expandedNodes,
+      };
+    }
+
+    const currentNode = navGraph[currentId];
+    if (!currentNode) continue;
+    const currentG = gScore.get(currentId) ?? Infinity;
+
+    for (let i = 0; i < currentNode.neighbors.length; i++) {
+      const neighborId = currentNode.neighbors[i];
+      if (closedSet.has(neighborId) || blockedNodeIds?.has(neighborId)) continue;
+      const neighbor = navGraph[neighborId];
+      if (!neighbor) continue;
+
+      let stepCost: number;
+      if (edgeCostEvaluator) {
+        const edge = buildDefaultEdge(currentNode, neighbor);
+        const breakdown = edgeCostEvaluator(currentNode, neighbor, edge);
+        if (breakdown.blocked) continue;
+        stepCost =
+          Math.max(0.001, breakdown.traversalTime) +
+          Math.max(0, breakdown.dangerPenalty) +
+          Math.max(0, breakdown.exposurePenalty) +
+          Math.max(0, breakdown.hazardPenalty) +
+          Math.max(0, breakdown.congestionPenalty);
+      } else {
+        const penalty = dynamicWeights?.[neighborId] ?? 0;
+        stepCost = (dist3D(currentNode.pos, neighbor.pos) + Math.max(0, penalty)) / safeMaxSpeed;
+      }
+
+      const tentativeG = currentG + stepCost;
+      if (tentativeG < (gScore.get(neighborId) ?? Infinity)) {
+        cameFrom.set(neighborId, currentId);
+        gScore.set(neighborId, tentativeG);
+        const h = dist3D(neighbor.pos, goalNode.pos) / safeMaxSpeed;
+        openHeap.push(neighborId, tentativeG + h);
+      }
+    }
+  }
+
+  return {
+    reachable: false,
+    path: [],
+    nodeIds: [],
+    totalCost: Infinity,
+    expandedNodes,
+  };
+}
+
+/**
+ * Fast A* pathfinding across any connected tactical navigation graph (defaults to CS_OFFICE_NAV_GRAPH).
+ * Returns an empty array if the destination is unreachable (never pierces walls).
  */
 export function findPathAStar(
   start: Vec3,
@@ -698,93 +1007,11 @@ export function findPathAStar(
   blocks?: MapBlockCollider[],
   navGraph: Record<string, NavNode> = CS_OFFICE_NAV_GRAPH
 ): Vec3[] {
-  const startNode = findNearestNavNode(start, undefined, blocks, navGraph);
-  const goalNode = findNearestNavNode(goal, undefined, blocks, navGraph);
-
-  if (startNode.id === goalNode.id) {
-    if (
-      blocks &&
-      blocks.length > 0 &&
-      !hasLineOfSight(
-        { x: start.x, y: start.y + 1.2, z: start.z },
-        { x: goal.x, y: goal.y + 1.2, z: goal.z },
-        blocks,
-        []
-      )
-    ) {
-      return [
-        { x: start.x, y: start.y, z: start.z },
-        { x: startNode.pos.x, y: startNode.pos.y, z: startNode.pos.z },
-        { x: goal.x, y: goal.y, z: goal.z },
-      ];
-    }
-    return [
-      { x: start.x, y: start.y, z: start.z },
-      { x: goal.x, y: goal.y, z: goal.z },
-    ];
-  }
-
-  const openSet: Set<string> = new Set([startNode.id]);
-  const cameFrom: Map<string, string> = new Map();
-
-  const gScore: Map<string, number> = new Map();
-  gScore.set(startNode.id, 0);
-
-  const fScore: Map<string, number> = new Map();
-  fScore.set(startNode.id, dist3D(startNode.pos, goalNode.pos));
-
-  while (openSet.size > 0) {
-    let currentId = '';
-    let lowestF = Infinity;
-
-    for (const id of openSet) {
-      const f = fScore.get(id) ?? Infinity;
-      if (f < lowestF) {
-        lowestF = f;
-        currentId = id;
-      }
-    }
-
-    if (currentId === goalNode.id) {
-      const path: Vec3[] = [{ x: goal.x, y: goal.y, z: goal.z }];
-      let curr = currentId;
-      while (cameFrom.has(curr)) {
-        path.unshift(navGraph[curr].pos);
-        curr = cameFrom.get(curr)!;
-      }
-      path.unshift(navGraph[curr].pos);
-      path.unshift({ x: start.x, y: start.y, z: start.z });
-      return path;
-    }
-
-    openSet.delete(currentId);
-    const currentNode = navGraph[currentId];
-    if (!currentNode) continue;
-
-    const currentG = gScore.get(currentId) ?? Infinity;
-
-    for (const neighborId of currentNode.neighbors) {
-      const neighbor = navGraph[neighborId];
-      if (!neighbor) continue;
-
-      const penalty = dynamicWeights?.[neighborId] ?? 0;
-      const tentativeG = currentG + dist3D(currentNode.pos, neighbor.pos) + penalty;
-
-      if (tentativeG < (gScore.get(neighborId) ?? Infinity)) {
-        cameFrom.set(neighborId, currentId);
-        gScore.set(neighborId, tentativeG);
-        fScore.set(neighborId, tentativeG + dist3D(neighbor.pos, goalNode.pos));
-        openSet.add(neighborId);
-      }
-    }
-  }
-
-  return [
-    { x: start.x, y: start.y, z: start.z },
-    startNode.pos,
-    goalNode.pos,
-    { x: goal.x, y: goal.y, z: goal.z },
-  ];
+  const result = findPathAStarDetailed(start, goal, navGraph, {
+    dynamicWeights,
+    blocks,
+  });
+  return result.reachable ? result.path : [];
 }
 
 export type SyndicateStrategy =

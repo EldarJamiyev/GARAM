@@ -1661,7 +1661,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   ctx.utilityManager.update(frameDelta, ctx.colliders, ctx.blocks, playerFeet, worldCamera, ctx.bots, ctx.spatialGrid);
   const smokeOccluders = ctx.utilityManager.getActiveSmokeOccluders();
 
-  if (!cust?.freezeBots) {
+  if (!cust?.freezeBots && !net.isConnected) {
     worldCamera.getWorldDirection(_camForward);
     botAI.update(
       ctx.bots,

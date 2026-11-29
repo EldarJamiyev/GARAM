@@ -5,6 +5,7 @@
 
 export type BotDifficultyTier = 'Recruit' | 'Veteran' | 'Elite' | 'Sovereign';
 export type TacticalRole = 'entry' | 'support' | 'lurker' | 'anchor' | 'rotator';
+export type BotFiringPolicy = 'combat' | 'harmless';
 
 export interface BotArchetype {
   id: string;
@@ -22,6 +23,17 @@ export interface BotArchetype {
   tacticalPatienceSec: number; // Angle-holding duration before repositioning
   voicePitch: number; // 0.80 to 1.25 (maps directly to CS 1.6 BotProfile.db VoicePitch / 100)
   attackDelayMs: number; // 0 to 400ms hesitation delay for lower skill bots
+  // Extended calibrated tactical personality traits (0..100, derived cleanly if omitted on base table)
+  spatialAwareness?: number;
+  riskTolerance?: number;
+  aimStability?: number;
+  utilityIntelligence?: number;
+  positioningDiscipline?: number;
+  adaptability?: number;
+  communicationFrequency?: number;
+  attentionRetention?: number;
+  repositioningPreference?: number;
+  firingPolicy?: BotFiringPolicy;
 }
 
 export const BOT_ARCHETYPES: Record<string, BotArchetype> = {
@@ -268,19 +280,25 @@ export const BOT_ARCHETYPES: Record<string, BotArchetype> = {
   },
 };
 
+function clamp100(v: number): number {
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
 /**
  * Resolves a dynamic bot archetype scaled to match the global difficulty tier setting
+ * and optional independent firing policy (`'combat' | 'harmless'`).
  */
 export function resolveBotArchetype(
   botId: string,
   botName: string,
   faction: 'Vanguard' | 'Syndicate',
-  globalDifficulty: BotDifficultyTier = 'Veteran'
+  globalDifficulty: BotDifficultyTier = 'Veteran',
+  firingPolicy: BotFiringPolicy = 'combat'
 ): BotArchetype {
   const key = botName.toLowerCase().replace(/[^a-z0-9]/g, '');
   for (const archKey of Object.keys(BOT_ARCHETYPES)) {
     if (key.includes(archKey)) {
-      return scaleArchetypeToDifficulty(BOT_ARCHETYPES[archKey], globalDifficulty);
+      return scaleArchetypeToDifficulty(BOT_ARCHETYPES[archKey], globalDifficulty, firingPolicy);
     }
   }
 
@@ -305,17 +323,24 @@ export function resolveBotArchetype(
     attackDelayMs: 50,
   };
 
-  return scaleArchetypeToDifficulty(fallback, globalDifficulty);
+  return scaleArchetypeToDifficulty(fallback, globalDifficulty, firingPolicy);
 }
 
-function scaleArchetypeToDifficulty(arch: BotArchetype, diff: BotDifficultyTier): BotArchetype {
-  const scaled = { ...arch, difficulty: diff };
+function scaleArchetypeToDifficulty(
+  arch: BotArchetype,
+  diff: BotDifficultyTier,
+  firingPolicy: BotFiringPolicy = 'combat'
+): BotArchetype {
+  const scaled: BotArchetype = { ...arch, difficulty: diff, firingPolicy };
+  let tierWeight = 0.6;
   if (diff === 'Recruit') {
+    tierWeight = 0.35;
     scaled.reactionTimeMs = Math.max(480, Math.round(arch.reactionTimeMs * 2.0));
     scaled.slewRateDegPerSec = Math.min(240, Math.round(arch.slewRateDegPerSec * 0.55));
     scaled.skill = Math.min(48, Math.round(arch.skill * 0.58));
     scaled.attackDelayMs = Math.max(220, arch.attackDelayMs);
   } else if (diff === 'Veteran') {
+    tierWeight = 0.62;
     if (arch.reactionTimeMs < 280) {
       scaled.reactionTimeMs = Math.round(280 + (arch.reactionTimeMs - 140) * 0.45 + 35);
     } else {
@@ -325,6 +350,7 @@ function scaleArchetypeToDifficulty(arch: BotArchetype, diff: BotDifficultyTier)
     scaled.skill = Math.min(80, Math.max(64, arch.skill));
     scaled.attackDelayMs = Math.min(120, Math.max(30, arch.attackDelayMs));
   } else if (diff === 'Elite') {
+    tierWeight = 0.84;
     scaled.reactionTimeMs = Math.max(
       210,
       Math.min(275, arch.reactionTimeMs < 210 ? 210 + Math.round((arch.reactionTimeMs - 140) * 0.4) : arch.reactionTimeMs)
@@ -333,10 +359,94 @@ function scaleArchetypeToDifficulty(arch: BotArchetype, diff: BotDifficultyTier)
     scaled.skill = Math.min(91, Math.max(84, arch.skill));
     scaled.attackDelayMs = Math.min(40, arch.attackDelayMs);
   } else if (diff === 'Sovereign') {
+    tierWeight = 1.0;
     scaled.reactionTimeMs = Math.min(arch.reactionTimeMs, 155);
     scaled.slewRateDegPerSec = Math.max(arch.slewRateDegPerSec, 720);
     scaled.skill = Math.max(96, arch.skill);
     scaled.attackDelayMs = 0;
   }
+
+  const roleSupportBonus = arch.preferredRole === 'support' || arch.preferredRole === 'anchor' ? 8 : 0;
+  const roleAggroBonus = arch.preferredRole === 'entry' || arch.preferredRole === 'lurker' ? 10 : 0;
+
+  scaled.spatialAwareness = clamp100(22 + tierWeight * 68 + (arch.teamwork - 70) * 0.12);
+  scaled.riskTolerance = clamp100(arch.aggression * 0.72 + roleAggroBonus + (1 - tierWeight) * 10);
+  scaled.aimStability = clamp100(scaled.skill * 0.92 + tierWeight * 8);
+  scaled.utilityIntelligence = clamp100(18 + tierWeight * 74 + roleSupportBonus);
+  scaled.positioningDiscipline = clamp100(25 + tierWeight * 65 + (100 - arch.aggression) * 0.12);
+  scaled.adaptability = clamp100(24 + tierWeight * 70 + (arch.preferredRole === 'rotator' ? 6 : 0));
+  scaled.communicationFrequency = clamp100(20 + arch.teamwork * 0.55 + tierWeight * 25);
+  scaled.attentionRetention = clamp100(30 + tierWeight * 62 + Math.min(8, arch.tacticalPatienceSec));
+  scaled.repositioningPreference = clamp100(30 + tierWeight * 55 + (arch.preferredRole === 'lurker' ? 12 : 0));
+
   return scaled;
+}
+
+export type BotDifficulty = 'RECRUIT' | 'VETERAN' | 'ELITE' | 'SOVEREIGN' | BotDifficultyTier;
+
+export interface BotProfile extends BotArchetype {
+  spatialAwareness: number;
+  riskTolerance: number;
+  aimStability: number;
+  utilityIntelligence: number;
+  positioningDiscipline: number;
+  adaptability: number;
+  communicationFrequency: number;
+  attentionRetention: number;
+  repositioningPreference: number;
+  firingPolicy: BotFiringPolicy;
+}
+
+function normalizeDifficultyTier(diff: BotDifficulty): BotDifficultyTier {
+  switch (diff.toUpperCase()) {
+    case 'RECRUIT':
+      return 'Recruit';
+    case 'ELITE':
+      return 'Elite';
+    case 'SOVEREIGN':
+      return 'Sovereign';
+    default:
+      return 'Veteran';
+  }
+}
+
+export function getDifficultySettings(diff: BotDifficulty): {
+  reactionDelaySec: number;
+  slewRateDegPerSec: number;
+  skill: number;
+} {
+  const tier = normalizeDifficultyTier(diff);
+  switch (tier) {
+    case 'Recruit':
+      return { reactionDelaySec: 0.48, slewRateDegPerSec: 220, skill: 42 };
+    case 'Elite':
+      return { reactionDelaySec: 0.22, slewRateDegPerSec: 540, skill: 88 };
+    case 'Sovereign':
+      return { reactionDelaySec: 0.14, slewRateDegPerSec: 720, skill: 96 };
+    default:
+      return { reactionDelaySec: 0.32, slewRateDegPerSec: 390, skill: 74 };
+  }
+}
+
+export function getDifficultyProfile(
+  botName: string,
+  difficulty: BotDifficulty,
+  faction: 'Vanguard' | 'Syndicate' = 'Vanguard',
+  firingPolicy: BotFiringPolicy = 'combat'
+): BotProfile {
+  const tier = normalizeDifficultyTier(difficulty);
+  const arch = resolveBotArchetype(botName, botName, faction, tier, firingPolicy);
+  return {
+    ...arch,
+    spatialAwareness: arch.spatialAwareness ?? 60,
+    riskTolerance: arch.riskTolerance ?? 55,
+    aimStability: arch.aimStability ?? 70,
+    utilityIntelligence: arch.utilityIntelligence ?? 60,
+    positioningDiscipline: arch.positioningDiscipline ?? 60,
+    adaptability: arch.adaptability ?? 60,
+    communicationFrequency: arch.communicationFrequency ?? 65,
+    attentionRetention: arch.attentionRetention ?? 65,
+    repositioningPreference: arch.repositioningPreference ?? 55,
+    firingPolicy: arch.firingPolicy ?? firingPolicy,
+  };
 }

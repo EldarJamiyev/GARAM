@@ -39,6 +39,16 @@ import {
   MatchSimulation,
   RoundEndResult,
   Vec3,
+  TacticalAIKernel,
+  createInitialBotInventory,
+  purchaseBotLoadout,
+  type BotInventoryState,
+  type BotEntitySnapshot,
+  type AcousticEvent,
+  type ActiveFireHazard,
+  type BotDifficulty,
+  type BotFiringPolicy,
+  type TacticalGrenadeType,
 } from '@garam/shared';
 import { LagCompensation, SnapshotTarget } from './LagCompensation.js';
 
@@ -138,15 +148,33 @@ interface ServerBot {
   team: 'Vanguard' | 'Syndicate';
   active: boolean; // Deactivated when a human player takes over a 5v5 team slot
   controller: KinematicPlayerController;
+  inventory: BotInventoryState;
+  difficulty: BotDifficulty;
+  firingPolicy: BotFiringPolicy;
   health: number;
   armor: number;
   hasHelmet: boolean;
+  hasDefuseKit: boolean;
+  isReloading: boolean;
+  reloadCompleteAt: number;
+  isScoped: boolean;
+  consecutiveShots: number;
+  lastShotTime: number;
+  blindTimerSec: number;
+  isCarryingBomb: boolean;
   isDead: boolean;
   kills: number;
   deaths: number;
   waypointIndex: number;
   waypoints: Array<{ x: number; y: number; z: number }>;
   burnDamageAccum: number;
+}
+
+export interface GameRoomOptions {
+  autoStartLoop?: boolean;
+  aiSeed?: number;
+  botDifficulty?: BotDifficulty;
+  botFiringPolicy?: BotFiringPolicy;
 }
 
 function freezeColliders( descriptor: MapDescriptor ): readonly AABBCollider[] {
@@ -286,14 +314,132 @@ export class GameRoom {
   private breakableColliderMap = new Map<string, AABBCollider>();
   private spatialGrid: SpatialGrid;
 
-  constructor(initialMapId: MapId = DEFAULT_MAP_ID) {
+  // Authoritative Tactical AI Kernel (sole multiplayer bot execution owner)
+  private aiKernel!: TacticalAIKernel;
+  private aiSeed: number;
+  private botDifficulty: BotDifficulty;
+  private botFiringPolicy: BotFiringPolicy;
+  private simTimeSec = 0;
+  private acousticSeq = 0;
+  private botAcousticQueue: AcousticEvent[] = [];
+  private recentDamageByVictim = new Map<string, { attackerId: string; timestampSec: number }>();
+
+  constructor(initialMapId: MapId = DEFAULT_MAP_ID, options?: GameRoomOptions) {
     this.mapId = initialMapId;
+    this.aiSeed = options?.aiSeed ?? 1337;
+    this.botDifficulty = options?.botDifficulty ?? 'VETERAN';
+    this.botFiringPolicy = options?.botFiringPolicy ?? 'combat';
     this.mapDescriptor = getMapDescriptor(initialMapId);
     this.staticColliders = freezeColliders(this.mapDescriptor);
     this.spatialGrid = new SpatialGrid(this.mapDescriptor.blocks, 10);
     this.initBreakablesForMap();
     this.initDefaultBots();
-    this.startLoop();
+    this.initAIKernel();
+    if (options?.autoStartLoop !== false) {
+      this.startLoop();
+    }
+  }
+
+  public getAIKernel(): TacticalAIKernel {
+    return this.aiKernel;
+  }
+
+  public setBotDifficulty(difficulty: BotDifficulty): void {
+    this.botDifficulty = difficulty;
+    for (const b of this.bots) b.difficulty = difficulty;
+  }
+
+  public setBotFiringPolicy(policy: BotFiringPolicy): void {
+    this.botFiringPolicy = policy;
+    for (const b of this.bots) b.firingPolicy = policy;
+  }
+
+  public getServerBotsSnapshot(): Array<{
+    id: string;
+    team: 'Vanguard' | 'Syndicate';
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    pitch: number;
+    health: number;
+    armor: number;
+    isDead: boolean;
+    activeWeapon: string;
+    currentAmmo: number;
+    reserveAmmo: number;
+    hasDefuseKit: boolean;
+    cash: number;
+    kills: number;
+    deaths: number;
+  }> {
+    return this.bots
+      .filter((b) => b.active)
+      .map((b) => {
+        const ammo = b.inventory.ammoByWeapon[b.inventory.activeWeaponId] ?? { clip: 0, reserve: 0 };
+        return {
+          id: b.id,
+          team: b.team,
+          x: b.controller.state.x,
+          y: b.controller.state.y,
+          z: b.controller.state.z,
+          yaw: b.controller.state.yaw,
+          pitch: b.controller.state.pitch,
+          health: b.health,
+          armor: b.armor,
+          isDead: b.isDead,
+          activeWeapon: b.inventory.activeWeaponId,
+          currentAmmo: ammo.clip,
+          reserveAmmo: ammo.reserve,
+          hasDefuseKit: b.hasDefuseKit,
+          cash: b.inventory.cash,
+          kills: b.kills,
+          deaths: b.deaths,
+        };
+      });
+  }
+
+  /**
+   * Public deterministic single-tick entry point for headless testing & server verification.
+   */
+  public stepAuthoritativeTick(simNowMs?: number): void {
+    this.tickAuthoritative(simNowMs);
+  }
+
+  private initAIKernel(): void {
+    const vgIds = this.bots.filter((b) => b.team === 'Vanguard').map((b) => b.id);
+    const synIds = this.bots.filter((b) => b.team === 'Syndicate').map((b) => b.id);
+    this.aiKernel = new TacticalAIKernel({
+      navGraph: this.mapDescriptor.aiConfig.navGraph,
+      routes: this.mapDescriptor.aiConfig.strategyRoutes,
+      bombsites: {
+        A: this.mapDescriptor.bombsites.A.center,
+        B: this.mapDescriptor.bombsites.B.center,
+      },
+      seed: this.aiSeed + this.matchSim.round * 97,
+      roundId: this.matchSim.round,
+      vanguardBotIds: vgIds,
+      syndicateBotIds: synIds,
+    });
+  }
+
+  private emitAcousticEvent(
+    kind: AcousticEvent['kind'],
+    sourceId: string,
+    sourceTeam: 'Vanguard' | 'Syndicate' | 'Neutral',
+    position: Vec3
+  ): void {
+    this.botAcousticQueue.push({
+      id: `ac_${++this.acousticSeq}`,
+      kind,
+      sourceId,
+      sourceTeam,
+      position: { ...position },
+      timestampSec: this.simTimeSec,
+    });
+    if (this.botAcousticQueue.length > 64) {
+      this.botAcousticQueue.shift();
+    }
   }
 
   private initBreakablesForMap(): void {
@@ -333,6 +479,7 @@ export class GameRoom {
     this.initBreakablesForMap();
     this.bots = [];
     this.initDefaultBots();
+    this.initAIKernel();
     this.rebalanceTeamBots();
   }
 
@@ -342,6 +489,8 @@ export class GameRoom {
     const spawns = this.mapDescriptor.spawnPoints;
     const vgConfigs = this.mapDescriptor.tacticalBots.filter((b) => b.team === 'Vanguard');
     const synConfigs = this.mapDescriptor.tacticalBots.filter((b) => b.team === 'Syndicate');
+    const vgRoles: Array<'anchor' | 'rotate' | 'sniper'> = ['anchor', 'rotate', 'anchor', 'sniper', 'rotate'];
+    const synRoles: Array<'entry' | 'support' | 'lurk' | 'sniper'> = ['entry', 'support', 'entry', 'sniper', 'lurk'];
 
     for (let i = 0; i < 5; i++) {
       const vCtrl = new KinematicPlayerController(
@@ -349,9 +498,20 @@ export class GameRoom {
         spawns.VANGUARD_CT.y,
         spawns.VANGUARD_CT.z
       );
+      vCtrl.state.yaw = this.mapDescriptor.initialYaw.Vanguard;
       const vgWp = vgConfigs[i % Math.max(1, vgConfigs.length)]?.waypoints ?? [
         { x: spawns.VANGUARD_CT.x, y: spawns.VANGUARD_CT.y, z: spawns.VANGUARD_CT.z },
       ];
+      const vgInv = createInitialBotInventory('Vanguard', ECONOMY.startingCash);
+      purchaseBotLoadout({
+        inventory: vgInv,
+        team: 'Vanguard',
+        teamAverageCash: ECONOMY.startingCash,
+        roundNumber: this.matchSim.round,
+        lossStreak: this.matchSim.ctLossStreak,
+        rolePreference: vgRoles[i],
+        utilityIntelligence: 65,
+      });
       this.bots.push({
         id: `bot_ct_${i}`,
         entitySlot: i,
@@ -359,9 +519,20 @@ export class GameRoom {
         team: 'Vanguard',
         active: true,
         controller: vCtrl,
+        inventory: vgInv,
+        difficulty: this.botDifficulty,
+        firingPolicy: this.botFiringPolicy,
         health: 100,
-        armor: 100,
-        hasHelmet: true,
+        armor: vgInv.armor,
+        hasHelmet: vgInv.hasHelmet,
+        hasDefuseKit: vgInv.hasDefuseKit,
+        isReloading: false,
+        reloadCompleteAt: 0,
+        isScoped: false,
+        consecutiveShots: 0,
+        lastShotTime: 0,
+        blindTimerSec: 0,
+        isCarryingBomb: false,
         isDead: false,
         kills: 0,
         deaths: 0,
@@ -375,9 +546,20 @@ export class GameRoom {
         spawns.OBSIDIAN_T.y,
         spawns.OBSIDIAN_T.z
       );
+      sCtrl.state.yaw = this.mapDescriptor.initialYaw.Syndicate;
       const synWp = synConfigs[i % Math.max(1, synConfigs.length)]?.waypoints ?? [
         { x: spawns.OBSIDIAN_T.x, y: spawns.OBSIDIAN_T.y, z: spawns.OBSIDIAN_T.z },
       ];
+      const synInv = createInitialBotInventory('Syndicate', ECONOMY.startingCash);
+      purchaseBotLoadout({
+        inventory: synInv,
+        team: 'Syndicate',
+        teamAverageCash: ECONOMY.startingCash,
+        roundNumber: this.matchSim.round,
+        lossStreak: this.matchSim.tLossStreak,
+        rolePreference: synRoles[i],
+        utilityIntelligence: 65,
+      });
       this.bots.push({
         id: `bot_t_${i}`,
         entitySlot: 5 + i,
@@ -385,9 +567,20 @@ export class GameRoom {
         team: 'Syndicate',
         active: true,
         controller: sCtrl,
+        inventory: synInv,
+        difficulty: this.botDifficulty,
+        firingPolicy: this.botFiringPolicy,
         health: 100,
-        armor: 100,
-        hasHelmet: true,
+        armor: synInv.armor,
+        hasHelmet: synInv.hasHelmet,
+        hasDefuseKit: false,
+        isReloading: false,
+        reloadCompleteAt: 0,
+        isScoped: false,
+        consecutiveShots: 0,
+        lastShotTime: 0,
+        blindTimerSec: 0,
+        isCarryingBomb: i === 0,
         isDead: false,
         kills: 0,
         deaths: 0,
@@ -1438,7 +1631,20 @@ export class GameRoom {
         attacker.kills++;
         attacker.cash = Math.min(ECONOMY.maxCash, attacker.cash + killReward);
         this.sendEconomySync(attacker);
+      } else {
+        const botKiller = this.bots.find((b) => b.id === attackerId);
+        if (botKiller) {
+          botKiller.kills++;
+          botKiller.inventory.cash = Math.min(ECONOMY.maxCash, botKiller.inventory.cash + killReward);
+        }
       }
+      this.aiKernel?.blackboards[victim.team].reportDanger(
+        'teammate_death',
+        victim.controller.state,
+        this.simTimeSec,
+        this.mapDescriptor.aiConfig.navGraph,
+        this.mapDescriptor.blocks
+      );
       this.broadcast({
         type: 'kill_event',
         killerId: attackerId,
@@ -1467,6 +1673,8 @@ export class GameRoom {
     if (!victim.active || victim.isDead || healthDamage <= 0) return;
     victim.health = Math.max(0, victim.health - healthDamage);
     victim.armor = Math.max(0, victim.armor - armorDamage);
+    victim.inventory.armor = victim.armor;
+    this.recentDamageByVictim.set(victim.id, { attackerId, timestampSec: this.simTimeSec });
     if (taggingPower < 1.0) {
       victim.controller.applyTagging(taggingPower);
     }
@@ -1485,11 +1693,57 @@ export class GameRoom {
     if (victim.health <= 0) {
       victim.isDead = true;
       victim.deaths++;
+      if (this.activePlanterId === victim.id) {
+        this.activePlanterId = null;
+        this.matchSim.plantProgress = 0;
+      }
+      if (this.activeDefuserId === victim.id) {
+        this.activeDefuserId = null;
+        this.matchSim.defuseProgress = 0;
+      }
+      if (victim.isCarryingBomb) {
+        victim.isCarryingBomb = false;
+        // Transfer bomb carrier to nearest alive Syndicate bot for seamless recovery
+        let nextCarrier: ServerBot | null = null;
+        let bestD = Infinity;
+        for (const ally of this.bots) {
+          if (!ally.active || ally.isDead || ally.team !== 'Syndicate' || ally.id === victim.id) continue;
+          const d = Math.hypot(
+            ally.controller.state.x - victim.controller.state.x,
+            ally.controller.state.z - victim.controller.state.z
+          );
+          if (d < bestD) {
+            bestD = d;
+            nextCarrier = ally;
+          }
+        }
+        if (nextCarrier) nextCarrier.isCarryingBomb = true;
+      }
+      // Drop primary weapon on death (classic CS economy)
+      victim.inventory.primaryWeaponId = null;
+      victim.inventory.armor = 0;
+      victim.inventory.hasHelmet = false;
+      victim.inventory.hasDefuseKit = false;
+      victim.hasDefuseKit = false;
+
       if (attacker) {
         attacker.kills++;
         attacker.cash = Math.min(ECONOMY.maxCash, attacker.cash + killReward);
         this.sendEconomySync(attacker);
+      } else {
+        const botKiller = this.bots.find((b) => b.id === attackerId);
+        if (botKiller) {
+          botKiller.kills++;
+          botKiller.inventory.cash = Math.min(ECONOMY.maxCash, botKiller.inventory.cash + killReward);
+        }
       }
+      this.aiKernel?.blackboards[victim.team].reportDanger(
+        'teammate_death',
+        victim.controller.state,
+        this.simTimeSec,
+        this.mapDescriptor.aiConfig.navGraph,
+        this.mapDescriptor.blocks
+      );
       this.broadcast({
         type: 'kill_event',
         killerId: attackerId,
@@ -1607,6 +1861,10 @@ export class GameRoom {
         });
       } else if (proj.utilityType === 'he-grenade') {
         this.detonateHE(proj);
+        this.emitAcousticEvent('grenade_impact', proj.ownerId, proj.ownerTeam, proj.pos);
+      } else if (proj.utilityType === 'flashbang') {
+        this.detonateFlashbang(proj);
+        this.emitAcousticEvent('grenade_impact', proj.ownerId, proj.ownerTeam, proj.pos);
       }
     }
 
@@ -1714,75 +1972,581 @@ export class GameRoom {
     }
   }
 
-  private updateServerBots(): void {
-    if (this.matchSim.phase !== 'ROUND_LIVE') return;
-
-    const maxYawStep = ((340 * Math.PI) / 180) * this.TICK_DT;
-
-    for (let i = 0; i < this.bots.length; i++) {
-      const b = this.bots[i];
-      if (!b.active || b.isDead || b.waypoints.length === 0) continue;
-
-      const wp = b.waypoints[b.waypointIndex % b.waypoints.length];
-      const dx = wp.x - b.controller.state.x;
-      const dz = wp.z - b.controller.state.z;
-      const dist = Math.hypot(dx, dz);
-
-      if (dist < 1.8) {
-        b.waypointIndex = (b.waypointIndex + 1) % b.waypoints.length;
-        continue;
-      }
-
-      const otherPos = [];
-      for (let j = 0; j < this.bots.length; j++) {
-        if (i === j || !this.bots[j].active || this.bots[j].isDead) continue;
-        otherPos.push({
-          x: this.bots[j].controller.state.x,
-          y: this.bots[j].controller.state.y,
-          z: this.bots[j].controller.state.z,
-        });
-      }
-
-      const sep = BotBrain.computeCorridorSeparation(
-        { x: b.controller.state.x, y: b.controller.state.y, z: b.controller.state.z },
-        dx / dist,
-        dz / dist,
-        i,
-        otherPos
-      );
-
-      const desiredYaw = Math.atan2(-sep.dirX, -sep.dirZ);
-      let yawDiff = desiredYaw - b.controller.state.yaw;
-      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-      while (yawDiff <= -Math.PI) yawDiff += Math.PI * 2;
-      const smoothYaw = b.controller.state.yaw + Math.sign(yawDiff) * Math.min(Math.abs(yawDiff), maxYawStep);
-
-      const botInput: PlayerInput = {
-        forward: true,
-        backward: false,
-        left: false,
-        right: false,
-        jump: false,
-        crouch: false,
-        walk: false,
-        yaw: smoothYaw,
-        pitch: 0,
+  private detonateFlashbang(proj: ServerProjectile): void {
+    for (const b of this.bots) {
+      if (!b.active || b.isDead) continue;
+      const eye: Vec3 = {
+        x: b.controller.state.x,
+        y: b.controller.state.y + (b.controller.state.isCrouching ? KINEMATICS.EYE_HEIGHT_CROUCH : KINEMATICS.EYE_HEIGHT_STAND),
+        z: b.controller.state.z,
       };
-
-      b.controller.update(
-        botInput,
-        this.TICK_DT,
-        KINEMATICS.SPEED_RIFLE * 0.85 * sep.speedMultiplier,
-        this.staticColliders as AABBCollider[],
-        undefined,
-        this.spatialGrid
-      );
+      const dx = proj.pos.x - eye.x;
+      const dy = proj.pos.y - eye.y;
+      const dz = proj.pos.z - eye.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > 20) continue;
+      if (!hasLineOfSight(eye, proj.pos, this.mapDescriptor.blocks, this.activeSmokes, this.spatialGrid)) continue;
+      const fwdX = -Math.sin(b.controller.state.yaw);
+      const fwdZ = -Math.cos(b.controller.state.yaw);
+      const horiz = Math.hypot(dx, dz) || 1;
+      const dot = (fwdX * dx + fwdZ * dz) / horiz;
+      const duration = dot > 0.2 ? Math.max(0.8, 3.2 * (1 - dist / 22)) : Math.max(0.35, 1.1 * (1 - dist / 20));
+      b.blindTimerSec = Math.max(b.blindTimerSec, duration);
     }
   }
 
-  private tickAuthoritative(): void {
+  private executeServerBotShot(bot: ServerBot, aimDir: Vec3, now: number): void {
+    const weapon = WEAPONS[bot.inventory.activeWeaponId] ?? WEAPONS['garam-47'];
+    const ammo = bot.inventory.ammoByWeapon[weapon.id];
+    if (weapon.category !== 'melee' && (!ammo || ammo.clip <= 0)) return;
+    if (bot.isReloading) return;
+
+    const minIntervalMs = (60 / Math.max(30, weapon.fireRateRpm)) * 1000;
+    if (now - bot.lastShotTime < minIntervalMs * 0.92) return;
+
+    const recoveryMs = (bot.controller.state.isCrouching ? weapon.recoveryTimeCrouch : weapon.recoveryTimeStand) * 1000;
+    const elapsedSinceLastShot = now - bot.lastShotTime;
+    if (bot.lastShotTime === 0 || elapsedSinceLastShot >= recoveryMs * 1.15) {
+      bot.consecutiveShots = 0;
+    } else if (elapsedSinceLastShot > minIntervalMs * 1.25) {
+      const decaySteps = Math.floor((elapsedSinceLastShot - minIntervalMs) / Math.max(40, recoveryMs * 0.25));
+      bot.consecutiveShots = Math.max(0, bot.consecutiveShots - decaySteps);
+    }
+
+    bot.lastShotTime = now;
+    if (weapon.category !== 'melee' && ammo) {
+      ammo.clip--;
+    }
+
+    const eyeY =
+      bot.controller.state.y +
+      (bot.controller.state.isCrouching ? KINEMATICS.EYE_HEIGHT_CROUCH : KINEMATICS.EYE_HEIGHT_STAND);
+    const origin: Vec3 = { x: bot.controller.state.x, y: eyeY, z: bot.controller.state.z };
+    const horizSpeed = Math.hypot(bot.controller.state.vx, bot.controller.state.vz);
+
+    const aimLen = Math.hypot(aimDir.x, aimDir.y, aimDir.z) || 1;
+    const aimYaw = Math.atan2(-aimDir.x / aimLen, -aimDir.z / aimLen);
+    const aimPitch = Math.asin(Math.max(-1, Math.min(1, aimDir.y / aimLen)));
+    const shotSeed = ((this.tick * 2654435761) ^ (bot.entitySlot * 97) ^ (bot.consecutiveShots * 31)) >>> 0;
+
+    const { direction: shotDir } = computeDeterministicShotDirection(
+      aimYaw,
+      aimPitch,
+      weapon,
+      horizSpeed,
+      bot.controller.state.isGrounded,
+      bot.controller.state.isCrouching,
+      bot.isScoped,
+      bot.consecutiveShots,
+      shotSeed
+    );
+    bot.consecutiveShots++;
+
+    const isSuppressed = weapon.id === 'usp-s' || weapon.id === 'vanguard-m4' || weapon.id === 'tmp';
+    this.emitAcousticEvent(isSuppressed ? 'suppressed_gunfire' : 'gunfire', bot.id, bot.team, origin);
+
+    const targets: Array<{
+      id: string;
+      name: string;
+      team: 'Vanguard' | 'Syndicate';
+      center: Vec3;
+      hasHelmet: boolean;
+      armor: number;
+      isDead: boolean;
+      isCrouched: boolean;
+      yaw: number;
+    }> = [];
+
+    this.sessions.forEach((s) => {
+      if (s.isDead || s.team === bot.team) return;
+      targets.push({
+        id: s.id,
+        name: s.name,
+        team: s.team,
+        center: { x: s.controller.state.x, y: s.controller.state.y, z: s.controller.state.z },
+        hasHelmet: s.hasHelmet,
+        armor: s.armor,
+        isDead: false,
+        isCrouched: s.controller.state.isCrouching,
+        yaw: s.controller.state.yaw,
+      });
+    });
+
+    for (const other of this.bots) {
+      if (!other.active || other.isDead || other.team === bot.team || other.id === bot.id) continue;
+      targets.push({
+        id: other.id,
+        name: other.name,
+        team: other.team,
+        center: { x: other.controller.state.x, y: other.controller.state.y, z: other.controller.state.z },
+        hasHelmet: other.hasHelmet,
+        armor: other.armor,
+        isDead: false,
+        isCrouched: other.controller.state.isCrouching,
+        yaw: other.controller.state.yaw,
+      });
+    }
+
+    const ray: Ray = { origin, direction: shotDir };
+    const maxDistance = weapon.category === 'melee' ? MELEE_MAX_RANGE : 250;
+
+    if (weapon.pelletCount && weapon.pelletCount > 1) {
+      const pelletOutcomes = executeShotgunRaycast(
+        origin,
+        aimYaw,
+        aimPitch,
+        weapon.pelletCount,
+        weapon.pelletSpreadRad ?? 0.062,
+        weapon.damage,
+        weapon.armorPenetration,
+        weapon.penetrationPower,
+        this.mapDescriptor.blocks,
+        targets,
+        weapon.damageDropoffPer10m,
+        this.spatialGrid,
+        weapon.headDamageMultiplier,
+        shotSeed
+      );
+
+      const damageByTarget = new Map<
+        string,
+        { totalDamage: number; totalArmorDamage: number; anyHeadshot: boolean }
+      >();
+      for (const pellet of pelletOutcomes) {
+        for (const hit of pellet.hits) {
+          if (!hit.targetId || hit.awardedDamage <= 0) continue;
+          const prev = damageByTarget.get(hit.targetId) ?? {
+            totalDamage: 0,
+            totalArmorDamage: 0,
+            anyHeadshot: false,
+          };
+          prev.totalDamage += hit.awardedDamage;
+          prev.totalArmorDamage += hit.armorDamage;
+          if (hit.isHeadshot) prev.anyHeadshot = true;
+          damageByTarget.set(hit.targetId, prev);
+        }
+      }
+
+      for (const [targetId, agg] of damageByTarget.entries()) {
+        const humanVictim = this.sessions.get(targetId);
+        if (humanVictim && !humanVictim.isDead && humanVictim.team !== bot.team) {
+          if (
+            isBlockedByTacticalShield(
+              ray.direction,
+              humanVictim.controller.state.yaw,
+              humanVictim.isShieldRaised,
+              agg.anyHeadshot ? 'HEAD' : 'CHEST'
+            )
+          ) {
+            continue;
+          }
+          this.applyDamageToHuman(
+            humanVictim,
+            agg.totalDamage,
+            agg.totalArmorDamage,
+            weapon.taggingPower,
+            bot.id,
+            bot.name,
+            weapon.name,
+            weapon.killReward,
+            agg.anyHeadshot
+          );
+          continue;
+        }
+        const botVictim = this.bots.find((b) => b.active && b.id === targetId);
+        if (botVictim && !botVictim.isDead && botVictim.team !== bot.team) {
+          this.applyDamageToBot(
+            botVictim,
+            agg.totalDamage,
+            agg.totalArmorDamage,
+            weapon.taggingPower,
+            bot.id,
+            bot.name,
+            weapon.name,
+            weapon.killReward,
+            agg.anyHeadshot
+          );
+        }
+      }
+      return;
+    }
+
+    const hits = executeTacticalRaycast(
+      ray,
+      weapon.damage,
+      weapon.armorPenetration,
+      weapon.penetrationPower,
+      maxDistance,
+      this.mapDescriptor.blocks,
+      targets,
+      weapon.damageDropoffPer10m,
+      this.spatialGrid,
+      weapon.headDamageMultiplier
+    );
+
+    const allowCollateral = weapon.penetrationPower >= 250;
+    for (const hit of hits) {
+      if (!hit.hit || !hit.targetId || hit.awardedDamage <= 0) continue;
+      const humanVictim = this.sessions.get(hit.targetId);
+      if (humanVictim && !humanVictim.isDead && humanVictim.team !== bot.team) {
+        if (
+          isBlockedByTacticalShield(
+            ray.direction,
+            humanVictim.controller.state.yaw,
+            humanVictim.isShieldRaised,
+            hit.hitZone ?? (hit.isHeadshot ? 'HEAD' : 'CHEST')
+          )
+        ) {
+          continue;
+        }
+        this.applyDamageToHuman(
+          humanVictim,
+          hit.awardedDamage,
+          hit.armorDamage,
+          weapon.taggingPower,
+          bot.id,
+          bot.name,
+          weapon.name,
+          weapon.killReward,
+          Boolean(hit.isHeadshot)
+        );
+        if (!allowCollateral) break;
+        continue;
+      }
+      const botVictim = this.bots.find((b) => b.active && b.id === hit.targetId);
+      if (botVictim && !botVictim.isDead && botVictim.team !== bot.team) {
+        this.applyDamageToBot(
+          botVictim,
+          hit.awardedDamage,
+          hit.armorDamage,
+          weapon.taggingPower,
+          bot.id,
+          bot.name,
+          weapon.name,
+          weapon.killReward,
+          Boolean(hit.isHeadshot)
+        );
+        if (!allowCollateral) break;
+      }
+    }
+  }
+
+  private updateServerBots(now: number): void {
+    const activeBots = this.bots.filter((b) => b.active);
+    if (activeBots.length === 0) return;
+
+    const isFreezeTime = this.matchSim.phase === 'FREEZE_TIME';
+    const isLive = this.matchSim.phase === 'ROUND_LIVE';
+    if (!isFreezeTime && !isLive) return;
+
+    // 1. Update reloads & flash blind decay
+    for (const b of activeBots) {
+      if (b.blindTimerSec > 0) {
+        b.blindTimerSec = Math.max(0, b.blindTimerSec - this.TICK_DT);
+      }
+      if (b.isReloading && now >= b.reloadCompleteAt) {
+        const wDef = WEAPONS[b.inventory.activeWeaponId];
+        const ammo = wDef ? b.inventory.ammoByWeapon[wDef.id] : undefined;
+        if (wDef && ammo) {
+          const needed = wDef.magCapacity - ammo.clip;
+          const transfer = Math.min(needed, ammo.reserve);
+          ammo.clip += transfer;
+          ammo.reserve -= transfer;
+        }
+        b.isReloading = false;
+      }
+      if (now - b.lastShotTime > 420) {
+        b.consecutiveShots = 0;
+      }
+    }
+
+    // 2. Build authoritative entity snapshot for TacticalAIKernel
+    const entities: BotEntitySnapshot[] = [];
+    const inventories = new Map<string, BotInventoryState>();
+
+    this.sessions.forEach((s) => {
+      entities.push({
+        id: s.id,
+        team: s.team,
+        position: { x: s.controller.state.x, y: s.controller.state.y, z: s.controller.state.z },
+        velocity: { x: s.controller.state.vx, y: s.controller.state.vy, z: s.controller.state.vz },
+        yaw: s.controller.state.yaw,
+        pitch: s.controller.state.pitch,
+        health: s.health,
+        armor: s.armor,
+        isAlive: !s.isDead,
+        isCrouching: s.controller.state.isCrouching,
+        activeWeaponId: s.activeWeaponId,
+        ammoInMag: s.currentAmmo,
+        reserveAmmo: s.reserveAmmo,
+        isReloading: s.isReloading,
+        isScoped: s.isScoped,
+        blindTimerSec: 0,
+        hasDefuseKit: s.hasDefuseKit,
+        isPlanting: s.plantDefuseAction === 'plant',
+        isDefusing: s.plantDefuseAction === 'defuse',
+      });
+    });
+
+    let bombCarrierId: string | null = null;
+    let bombCarrierIndex: number | 'player' | -1 = -1;
+    let synIdx = 0;
+
+    for (const b of activeBots) {
+      const ammo = b.inventory.ammoByWeapon[b.inventory.activeWeaponId] ?? { clip: 0, reserve: 0 };
+      inventories.set(b.id, b.inventory);
+      if (b.team === 'Syndicate') {
+        if (b.isCarryingBomb && !b.isDead) {
+          bombCarrierId = b.id;
+          bombCarrierIndex = synIdx;
+        }
+        synIdx++;
+      }
+      entities.push({
+        id: b.id,
+        team: b.team,
+        position: { x: b.controller.state.x, y: b.controller.state.y, z: b.controller.state.z },
+        velocity: { x: b.controller.state.vx, y: b.controller.state.vy, z: b.controller.state.vz },
+        yaw: b.controller.state.yaw,
+        pitch: b.controller.state.pitch,
+        health: b.health,
+        armor: b.armor,
+        isAlive: !b.isDead,
+        isCrouching: b.controller.state.isCrouching,
+        activeWeaponId: b.inventory.activeWeaponId,
+        ammoInMag: ammo.clip,
+        reserveAmmo: ammo.reserve,
+        isReloading: b.isReloading,
+        isScoped: b.isScoped,
+        blindTimerSec: b.blindTimerSec,
+        hasDefuseKit: b.hasDefuseKit,
+        isPlanting: this.activePlanterId === b.id,
+        isDefusing: this.activeDefuserId === b.id,
+        isCarryingBomb: b.isCarryingBomb,
+        profileName: b.name,
+        difficulty: b.difficulty,
+        firingPolicy: b.firingPolicy,
+      });
+    }
+
+    const activeFires: ActiveFireHazard[] = this.activeMolotovs.map((m) => ({
+      id: m.id,
+      center: m.center,
+      radius: m.radius,
+      expiresAtSec: this.simTimeSec + Math.max(0, (m.expiresAt - now) / 1000),
+    }));
+
+    const bombCarrierBot = bombCarrierId ? activeBots.find((b) => b.id === bombCarrierId) : undefined;
+    const bombPos: Vec3 | null = this.matchSim.isBombPlanted
+      ? this.matchSim.bombPos
+        ? { ...this.matchSim.bombPos }
+        : null
+      : bombCarrierBot
+        ? {
+            x: bombCarrierBot.controller.state.x,
+            y: bombCarrierBot.controller.state.y,
+            z: bombCarrierBot.controller.state.z,
+          }
+        : null;
+
+    const commands = this.aiKernel.step(
+      activeBots.map((b) => b.id),
+      {
+        dt: this.TICK_DT,
+        simTimeSec: this.simTimeSec,
+        remainingRoundSec: this.matchSim.phaseTimer,
+        isFreezeTime,
+        objectiveType: this.mapDescriptor.objectiveType,
+        entities,
+        blocks: this.mapDescriptor.blocks,
+        spatialGrid: this.spatialGrid,
+        bounds: this.mapDescriptor.bounds,
+        activeSmokes: this.activeSmokes,
+        activeFires,
+        bomb: {
+          planted: this.matchSim.isBombPlanted,
+          position: bombPos,
+          carrierId: bombCarrierId,
+          carrierIndex: bombCarrierIndex,
+          site: this.matchSim.bombSite ? (this.matchSim.bombSite.toLowerCase() as 'a' | 'b') : undefined,
+          remainingBombSec: this.matchSim.bombTimer,
+        },
+        hostagePositions: this.mapDescriptor.hostageSpawns.map((h) => h.pos),
+        rescueZoneCenter: this.mapDescriptor.rescueZones[0]?.center,
+        acousticEvents: this.botAcousticQueue,
+        recentDamageByVictim: this.recentDamageByVictim,
+        botInventories: inventories,
+      }
+    );
+    this.botAcousticQueue.length = 0;
+
+    // 3. Apply authoritative bot commands with dual 128 Hz kinematic substeps
+    const SUBSTEPS = 2; // 2 * (1/128) === 1/64 authoritative server tick
+    for (const b of activeBots) {
+      if (b.isDead) continue;
+      const cmd = commands.get(b.id);
+      if (!cmd) continue;
+
+      // Weapon selection
+      if (cmd.selectWeaponId && cmd.selectWeaponId !== b.inventory.activeWeaponId && WEAPONS[cmd.selectWeaponId]) {
+        b.inventory.activeWeaponId = cmd.selectWeaponId;
+        b.isReloading = false;
+        b.isScoped = false;
+      }
+
+      const activeDef = WEAPONS[b.inventory.activeWeaponId] ?? WEAPONS['garam-47'];
+      b.isScoped = cmd.scope && activeDef.category === 'sniper';
+
+      // Trigger reload
+      if (cmd.reload && !b.isReloading) {
+        const ammo = b.inventory.ammoByWeapon[activeDef.id];
+        if (ammo && ammo.clip < activeDef.magCapacity && ammo.reserve > 0) {
+          b.isReloading = true;
+          b.reloadCompleteAt = now + Math.round(activeDef.reloadTime * 1000);
+          this.emitAcousticEvent('reload', b.id, b.team, b.controller.state);
+        }
+      }
+
+      const botInput: PlayerInput = isFreezeTime
+        ? {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false,
+            jump: false,
+            crouch: cmd.crouch,
+            walk: false,
+            yaw: cmd.yaw,
+            pitch: cmd.pitch,
+          }
+        : {
+            forward: cmd.forward > 0.2,
+            backward: cmd.forward < -0.2,
+            left: cmd.right < -0.2,
+            right: cmd.right > 0.2,
+            jump: cmd.jump,
+            crouch: cmd.crouch,
+            walk: cmd.walk,
+            yaw: cmd.yaw,
+            pitch: cmd.pitch,
+          };
+
+      for (let s = 0; s < SUBSTEPS; s++) {
+        b.controller.update(
+          botInput,
+          KINEMATICS.FIXED_DT,
+          activeDef.movementSpeed,
+          this.serverColliders,
+          this.mapDescriptor.bounds,
+          this.spatialGrid,
+          this.mapDescriptor.ladders
+        );
+      }
+      b.controller.state.yaw = cmd.yaw;
+      b.controller.state.pitch = cmd.pitch;
+
+      if (!isLive) continue;
+
+      // Authoritative bomb plant / defuse by bots
+      if (cmd.plantBomb && b.team === 'Syndicate' && b.isCarryingBomb && !this.matchSim.isBombPlanted) {
+        const site = this.getBombSiteAt(b.controller.state.x, b.controller.state.z);
+        if (site && (!this.activePlanterId || this.activePlanterId === b.id)) {
+          if (!this.activePlanterId) {
+            this.emitAcousticEvent('bomb_plant', b.id, b.team, b.controller.state);
+          }
+          this.activePlanterId = b.id;
+          this.matchSim.plantProgress = Math.min(
+            1.0,
+            this.matchSim.plantProgress + this.TICK_DT / ECONOMY.plantTimeSec
+          );
+          if (this.matchSim.plantProgress >= 1.0) {
+            this.matchSim.armBomb(site, {
+              x: b.controller.state.x,
+              y: b.controller.state.y,
+              z: b.controller.state.z,
+            });
+            b.isCarryingBomb = false;
+            this.activePlanterId = null;
+          }
+        }
+      } else if (this.activePlanterId === b.id) {
+        this.activePlanterId = null;
+        this.matchSim.plantProgress = 0;
+      }
+
+      if (cmd.defuseBomb && b.team === 'Vanguard' && this.matchSim.isBombPlanted && this.matchSim.bombPos) {
+        const dBomb = Math.hypot(
+          b.controller.state.x - this.matchSim.bombPos.x,
+          b.controller.state.z - this.matchSim.bombPos.z
+        );
+        if (dBomb <= 3.0 && (!this.activeDefuserId || this.activeDefuserId === b.id)) {
+          if (!this.activeDefuserId) {
+            this.emitAcousticEvent('bomb_defuse', b.id, b.team, b.controller.state);
+          }
+          this.activeDefuserId = b.id;
+          const defRes = this.matchSim.stepDefuse(this.TICK_DT, b.hasDefuseKit);
+          if (defRes.defused) {
+            this.activeDefuserId = null;
+            b.inventory.cash = Math.min(ECONOMY.maxCash, b.inventory.cash + ECONOMY.defuseBonus);
+            const res = this.matchSim.endRound('Vanguard', 'Pulse Core Defused');
+            this.applyRoundEnd(res);
+            return;
+          }
+        }
+      } else if (this.activeDefuserId === b.id) {
+        this.activeDefuserId = null;
+        this.matchSim.defuseProgress = 0;
+      }
+
+      // Authoritative bot grenade throw
+      if (cmd.throwGrenade) {
+        const gType: TacticalGrenadeType = cmd.throwGrenade.type;
+        if ((b.inventory.utilities[gType] ?? 0) > 0) {
+          b.inventory.utilities[gType]--;
+          const utilityKey =
+            gType === 'smoke'
+              ? 'smoke-grenade'
+              : gType === 'flash'
+                ? 'flashbang'
+                : gType === 'he'
+                  ? 'he-grenade'
+                  : 'molotov';
+          const projId = generateSecureId('proj');
+          this.activeProjectiles.push({
+            id: projId,
+            utilityType: utilityKey,
+            ownerId: b.id,
+            ownerName: b.name,
+            ownerTeam: b.team,
+            pos: { ...cmd.throwGrenade.origin },
+            vel: { ...cmd.throwGrenade.velocity },
+            fuseRemaining: gType === 'flash' ? 1.35 : gType === 'molotov' ? 1.8 : 1.5,
+            detonateOnGround: gType === 'molotov',
+          });
+          const vel = cmd.throwGrenade.velocity;
+          const velLen = Math.hypot(vel.x, vel.y, vel.z) || 1;
+          this.broadcast({
+            type: 'utility_event',
+            id: projId,
+            utilityType: utilityKey,
+            origin: cmd.throwGrenade.origin,
+            direction: { x: vel.x / velLen, y: vel.y / velLen, z: vel.z / velLen },
+            velocity: vel,
+          });
+        }
+      }
+
+      // Authoritative bot gunfire
+      if (cmd.fire) {
+        this.executeServerBotShot(b, cmd.aimDir, now);
+      }
+    }
+  }
+
+  private tickAuthoritative(simNowMs?: number): void {
     this.tick++;
-    const now = Date.now();
+    this.simTimeSec += this.TICK_DT;
+    const now = simNowMs ?? Date.now();
 
     // Prune expired smoke volumes
     if (this.activeSmokes.length > 0) {
@@ -1792,8 +2556,8 @@ export class GameRoom {
     // Step authoritative grenade trajectories, HE blasts, and Molotov fire zones
     this.updateProjectilesAndZones(now);
 
-    // Step active bots along tactical waypoints during ROUND_LIVE
-    this.updateServerBots();
+    // Step authoritative Tactical AI bots (sole multiplayer execution owner)
+    this.updateServerBots(now);
 
     // 0. Drain queued inputs, handle reloads, ping challenges, and plant/defuse timers
     const secondBucket = Math.floor(now / 1000);
@@ -2010,6 +2774,7 @@ export class GameRoom {
 
     for (const b of this.bots) {
       if (!b.active) continue;
+      const ammo = b.inventory.ammoByWeapon[b.inventory.activeWeaponId] ?? { clip: 0, reserve: 0 };
       playerStates.push({
         id: b.id,
         entitySlot: b.entitySlot,
@@ -2022,16 +2787,16 @@ export class GameRoom {
         vy: b.controller.state.vy,
         vz: b.controller.state.vz,
         yaw: b.controller.state.yaw,
-        pitch: 0,
+        pitch: b.controller.state.pitch,
         health: b.health,
         armor: b.armor,
         hasHelmet: b.hasHelmet,
-        hasDefuseKit: false,
-        activeWeapon: 'garam-47',
-        currentAmmo: 30,
-        reserveAmmo: 90,
-        isScoped: false,
-        isReloading: false,
+        hasDefuseKit: b.hasDefuseKit,
+        activeWeapon: b.inventory.activeWeaponId,
+        currentAmmo: ammo.clip,
+        reserveAmmo: ammo.reserve,
+        isScoped: b.isScoped,
+        isReloading: b.isReloading,
         isCrouching: b.controller.state.isCrouching,
         isDead: b.isDead,
         ping: 0,
@@ -2097,6 +2862,11 @@ export class GameRoom {
       s.plantDefuseAction = 'none';
       this.sendEconomySync(s);
     });
+
+    for (const b of this.bots) {
+      const payout = b.team === 'Vanguard' ? result.ctPayout : result.tPayout;
+      b.inventory.cash = Math.min(ECONOMY.maxCash, b.inventory.cash + payout);
+    }
 
     this.broadcast({
       type: 'round_event',
@@ -2239,18 +3009,23 @@ export class GameRoom {
 
     const synBots = this.bots.filter((b) => b.team === 'Syndicate');
     const vgBots = this.bots.filter((b) => b.team === 'Vanguard');
-    const synBuys = BotBrain.evaluateTeamEconomy(
-      synBots.map(() => (isHalftimeReset ? ECONOMY.startingCash : 4500)),
-      this.matchSim.tLossStreak,
-      this.matchSim.round,
-      false
-    );
-    const vgBuys = BotBrain.evaluateTeamEconomy(
-      vgBots.map(() => (isHalftimeReset ? ECONOMY.startingCash : 4500)),
-      this.matchSim.ctLossStreak,
-      this.matchSim.round,
-      true
-    );
+    const vgRoles: Array<'anchor' | 'rotate' | 'sniper'> = ['anchor', 'rotate', 'anchor', 'sniper', 'rotate'];
+    const synRoles: Array<'entry' | 'support' | 'lurk' | 'sniper'> = ['entry', 'support', 'entry', 'sniper', 'lurk'];
+
+    if (isHalftimeReset) {
+      for (const b of this.bots) {
+        b.inventory = createInitialBotInventory(b.team, ECONOMY.startingCash);
+      }
+    }
+
+    const synAvgCash =
+      synBots.length > 0
+        ? synBots.reduce((sum, b) => sum + b.inventory.cash, 0) / synBots.length
+        : ECONOMY.startingCash;
+    const vgAvgCash =
+      vgBots.length > 0
+        ? vgBots.reduce((sum, b) => sum + b.inventory.cash, 0) / vgBots.length
+        : ECONOMY.startingCash;
 
     let synIdx = 0;
     let vgIdx = 0;
@@ -2259,16 +3034,28 @@ export class GameRoom {
       b.health = 100;
       b.burnDamageAccum = 0;
       b.waypointIndex = 0;
+      b.isReloading = false;
+      b.isScoped = false;
+      b.consecutiveShots = 0;
+      b.blindTimerSec = 0;
       const isVg = b.team === 'Vanguard';
       const idx = isVg ? vgIdx++ : synIdx++;
-      const decision = isVg ? vgBuys[idx] : synBuys[idx];
-      if (decision) {
-        b.armor = decision.buyArmor ? 100 : 0;
-        b.hasHelmet = decision.buyHelmet;
-      } else {
-        b.armor = 100;
-        b.hasHelmet = true;
-      }
+
+      purchaseBotLoadout({
+        inventory: b.inventory,
+        team: b.team,
+        teamAverageCash: isVg ? vgAvgCash : synAvgCash,
+        roundNumber: this.matchSim.round,
+        lossStreak: isVg ? this.matchSim.ctLossStreak : this.matchSim.tLossStreak,
+        rolePreference: isVg ? vgRoles[idx % vgRoles.length] : synRoles[idx % synRoles.length],
+        utilityIntelligence: 68,
+      });
+
+      b.armor = b.inventory.armor;
+      b.hasHelmet = b.inventory.hasHelmet;
+      b.hasDefuseKit = b.inventory.hasDefuseKit;
+      b.isCarryingBomb = !isVg && idx === 0;
+
       const spawn = b.team === 'Syndicate' ? spawns.OBSIDIAN_T : spawns.VANGUARD_CT;
       b.controller.state.x = spawn.x + ((idx % 5) - 2) * 2;
       b.controller.state.y = spawn.y;
@@ -2276,7 +3063,18 @@ export class GameRoom {
       b.controller.state.vx = 0;
       b.controller.state.vy = 0;
       b.controller.state.vz = 0;
+      b.controller.state.yaw = isVg ? this.mapDescriptor.initialYaw.Vanguard : this.mapDescriptor.initialYaw.Syndicate;
+      b.controller.state.pitch = 0;
     }
+
+    this.recentDamageByVictim.clear();
+    this.botAcousticQueue.length = 0;
+    this.aiKernel?.resetForRound(
+      this.matchSim.round,
+      this.aiSeed + this.matchSim.round * 97,
+      vgBots.map((b) => b.id),
+      synBots.map((b) => b.id)
+    );
   }
 
   private sendToSession(sessionId: string, packet: ServerPacket): void {

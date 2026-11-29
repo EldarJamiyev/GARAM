@@ -23,6 +23,7 @@ import {
   DE_DUST2_CALLOUT_ZONES,
   getDust2CalloutName,
   DE_DUST2_BOTS,
+  DE_DUST2_NAV_GRAPH,
 } from './DeDust2Data.js';
 import {
   BreakableBlockSpec,
@@ -37,6 +38,7 @@ import {
   DE_NUKE_CALLOUT_ZONES,
   getNukeCalloutName,
   DE_NUKE_BOTS,
+  DE_NUKE_NAV_GRAPH,
 } from './DeNukeData.js';
 import {
   DE_INFERNO_BOUNDS,
@@ -50,6 +52,7 @@ import {
   DE_INFERNO_CALLOUT_ZONES,
   getInfernoCalloutName,
   DE_INFERNO_BOTS,
+  DE_INFERNO_NAV_GRAPH,
 } from './DeInfernoData.js';
 import {
   FloorWeaponSpawnSpec,
@@ -63,6 +66,7 @@ import {
   FY_SNOW_CALLOUT_ZONES,
   getSnowCalloutName,
   FY_SNOW_BOTS,
+  FY_SNOW_NAV_GRAPH,
 } from './FySnowData.js';
 import {
   HostageSpawnSpec,
@@ -71,6 +75,8 @@ import {
   CS_OFFICE_HOSTAGE_SPAWNS,
   CS_OFFICE_RESCUE_ZONES,
 } from './HostageConfig.js';
+import { CS_OFFICE_NAV_GRAPH, type NavNode } from './TacticalNavGraph.js';
+import type { BotStrategyRoutes, StrategyWaypoint } from '../simulation/BotRoundStrategy.js';
 
 export type MapId = 'de_dust2' | 'cs_office' | 'de_nuke' | 'de_inferno' | 'fy_snow';
 
@@ -79,6 +85,68 @@ export const DEFAULT_MAP_ID: MapId = 'de_dust2';
 export interface MapBombsiteEntry {
   center: { x: number; y: number; z: number };
   radius: number;
+}
+
+export interface MapAIConfig {
+  navGraph: Record<string, NavNode>;
+  vanguardHolds: readonly string[];
+  syndicateExecutes: readonly string[];
+  smokeChokes: readonly string[];
+  postPlantFallbackNode: string;
+  strategyRoutes: BotStrategyRoutes;
+}
+
+function nodePos(graph: Record<string, NavNode>, id: string, fallback: { x: number; y: number; z: number }) {
+  return graph[id]?.pos ?? fallback;
+}
+
+function buildLaneWaypoints(
+  graph: Record<string, NavNode>,
+  ids: readonly string[],
+  fallback: { x: number; y: number; z: number }
+): StrategyWaypoint[] {
+  return ids.map((id) => ({
+    position: { ...nodePos(graph, id, fallback) },
+    radius: 2.2,
+    timeout: 9.0,
+  }));
+}
+
+function buildStrategyRoutes(
+  graph: Record<string, NavNode>,
+  bombsites: { A: MapBombsiteEntry; B: MapBombsiteEntry },
+  spec: {
+    lanes: {
+      longA: readonly string[];
+      shortA: readonly string[];
+      tunnelsB: readonly string[];
+      midB: readonly string[];
+    };
+    anchorsA: readonly string[];
+    anchorsB: readonly string[];
+    ctRotate?: readonly string[];
+  }
+): BotStrategyRoutes {
+  return {
+    directRotations: true,
+    sites: {
+      a: { ...bombsites.A.center },
+      b: { ...bombsites.B.center },
+    },
+    lanes: {
+      longA: buildLaneWaypoints(graph, spec.lanes.longA, bombsites.A.center),
+      shortA: buildLaneWaypoints(graph, spec.lanes.shortA, bombsites.A.center),
+      tunnelsB: buildLaneWaypoints(graph, spec.lanes.tunnelsB, bombsites.B.center),
+      midB: buildLaneWaypoints(graph, spec.lanes.midB, bombsites.B.center),
+    },
+    anchors: {
+      a: spec.anchorsA.map((id) => ({ ...nodePos(graph, id, bombsites.A.center) })),
+      b: spec.anchorsB.map((id) => ({ ...nodePos(graph, id, bombsites.B.center) })),
+    },
+    ...(spec.ctRotate
+      ? { ctRotate: buildLaneWaypoints(graph, spec.ctRotate, bombsites.A.center) }
+      : {}),
+  };
 }
 
 export interface MapDescriptor {
@@ -108,6 +176,7 @@ export interface MapDescriptor {
   calloutZones: CalloutZone[];
   getCalloutName: (x: number, y: number, z: number) => string;
   tacticalBots: TacticalBotConfig[];
+  aiConfig: MapAIConfig;
   isGlbArena: boolean;
   initialYaw: {
     Vanguard: number;
@@ -134,6 +203,49 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
     calloutZones: DE_DUST2_CALLOUT_ZONES,
     getCalloutName: getDust2CalloutName,
     tacticalBots: DE_DUST2_BOTS,
+    aiConfig: {
+      navGraph: DE_DUST2_NAV_GRAPH,
+      vanguardHolds: [
+        'long_corner',
+        'default',
+        'short_plat',
+        'goose',
+        'ramp_top',
+        'car',
+        'site_center',
+        'stairs_bot',
+        'site_sw',
+        'site_e',
+        'elbow',
+        'pit',
+        'ramp_mid',
+      ],
+      syndicateExecutes: [
+        'site_center',
+        'default',
+        'site_nw',
+        'site_n',
+        'short_plat',
+        'stairs_bot',
+        'long_corner',
+        'car',
+        'elbow',
+        'goose',
+      ],
+      smokeChokes: ['long_corner', 'ramp_top', 'short_plat', 'elbow'],
+      postPlantFallbackNode: 'goose',
+      strategyRoutes: buildStrategyRoutes(DE_DUST2_NAV_GRAPH, DE_DUST2_BOMBSITES, {
+        lanes: {
+          longA: ['pit', 'long_corner', 'car', 'ramp_mid', 'ramp_top', 'site_center'],
+          shortA: ['elbow', 'stairs_bot', 'short_plat', 'site_nw', 'default'],
+          tunnelsB: ['pit', 'long_corner', 'ramp_mid', 'site_sw'],
+          midB: ['elbow', 'stairs_bot', 'short_plat', 'site_e'],
+        },
+        anchorsA: ['default', 'goose', 'short_plat', 'long_corner', 'ramp_top'],
+        anchorsB: ['car', 'site_e', 'stairs_bot', 'site_sw'],
+        ctRotate: ['ramp_top', 'site_center'],
+      }),
+    },
     isGlbArena: true,
     initialYaw: { Vanguard: -0.35, Syndicate: -Math.PI * 0.5 },
   },
@@ -155,6 +267,45 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
     calloutZones: CS_OFFICE_CALLOUT_ZONES,
     getCalloutName: getOfficeCalloutName,
     tacticalBots: CS_OFFICE_BOTS,
+    aiConfig: {
+      navGraph: CS_OFFICE_NAV_GRAPH,
+      vanguardHolds: [
+        'front_hall_mid',
+        'sniper_mezz_center',
+        'front_hall_west',
+        'front_hall_east',
+        'long_hall_north',
+        'side_hall_west',
+        'storage_entry',
+        'a_site_center',
+        'b_site_paper_center',
+        'main_hall_north',
+      ],
+      syndicateExecutes: [
+        'a_site_center',
+        'a_site_west_door',
+        'b_site_paper_center',
+        'b_site_paper_south',
+        'main_hall_north',
+        'long_hall_mid_n',
+        'front_main_door',
+        'kitchen_north_door',
+        'side_hall_west',
+      ],
+      smokeChokes: ['front_main_door', 'long_hall_north', 'a_site_north_door', 'b_site_paper_east'],
+      postPlantFallbackNode: 'a_site_east',
+      strategyRoutes: buildStrategyRoutes(CS_OFFICE_NAV_GRAPH, CS_OFFICE_BOMBSITES, {
+        lanes: {
+          longA: ['main_hall_north', 'a_site_west_door', 'a_site_center'],
+          shortA: ['front_hall_mid', 'a_site_north_door', 'a_site_center'],
+          tunnelsB: ['long_hall_mid_n', 'b_site_paper_south', 'b_site_paper_center'],
+          midB: ['front_main_door', 'b_site_paper_east', 'b_site_paper_center'],
+        },
+        anchorsA: ['front_hall_mid', 'a_site_center', 'sniper_mezz_center'],
+        anchorsB: ['long_hall_north', 'b_site_paper_center', 'side_hall_west'],
+        ctRotate: ['front_hall_mid', 'main_hall_north'],
+      }),
+    },
     isGlbArena: false,
     initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
   },
@@ -176,6 +327,24 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
     calloutZones: DE_NUKE_CALLOUT_ZONES,
     getCalloutName: getNukeCalloutName,
     tacticalBots: DE_NUKE_BOTS,
+    aiConfig: {
+      navGraph: DE_NUKE_NAV_GRAPH,
+      vanguardHolds: ['nuke_a_site', 'nuke_ct_main', 'nuke_ct_ramp', 'nuke_yard_east', 'nuke_b_site'],
+      syndicateExecutes: ['nuke_a_site', 'nuke_b_site', 'nuke_hut_door', 'nuke_yard_mid'],
+      smokeChokes: ['nuke_yard_mid', 'nuke_ct_main', 'nuke_ct_ramp'],
+      postPlantFallbackNode: 'nuke_hut_door',
+      strategyRoutes: buildStrategyRoutes(DE_NUKE_NAV_GRAPH, DE_NUKE_BOMBSITES, {
+        lanes: {
+          longA: ['nuke_lobby', 'nuke_hut_door', 'nuke_a_site'],
+          shortA: ['nuke_lobby', 'nuke_squeaky', 'nuke_a_site'],
+          tunnelsB: ['nuke_yard_west', 'nuke_yard_mid', 'nuke_yard_east', 'nuke_garage_yard', 'nuke_secret_bot', 'nuke_b_decon', 'nuke_b_site'],
+          midB: ['nuke_lobby', 'nuke_squeaky', 'nuke_ct_ramp', 'nuke_ramp_mid', 'nuke_b_site'],
+        },
+        anchorsA: ['nuke_a_site', 'nuke_ct_main', 'nuke_yard_east'],
+        anchorsB: ['nuke_ct_ramp', 'nuke_b_site', 'nuke_b_decon'],
+        ctRotate: ['nuke_ct_main', 'nuke_ct_ramp'],
+      }),
+    },
     isGlbArena: false,
     initialYaw: { Vanguard: -Math.PI * 0.5, Syndicate: Math.PI * 0.5 },
   },
@@ -197,6 +366,24 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
     calloutZones: DE_INFERNO_CALLOUT_ZONES,
     getCalloutName: getInfernoCalloutName,
     tacticalBots: DE_INFERNO_BOTS,
+    aiConfig: {
+      navGraph: DE_INFERNO_NAV_GRAPH,
+      vanguardHolds: ['inf_top_mid', 'inf_a_site', 'inf_pit', 'inf_b_site', 'inf_b_ct_entry'],
+      syndicateExecutes: ['inf_a_site', 'inf_b_site', 'inf_banana_mid', 'inf_top_mid'],
+      smokeChokes: ['inf_mid', 'inf_banana_mid', 'inf_ct_arch'],
+      postPlantFallbackNode: 'inf_pit',
+      strategyRoutes: buildStrategyRoutes(DE_INFERNO_NAV_GRAPH, DE_INFERNO_BOMBSITES, {
+        lanes: {
+          longA: ['inf_t_ramp', 'inf_mid', 'inf_top_mid', 'inf_a_site'],
+          shortA: ['inf_t_ramp', 'inf_mid', 'inf_top_mid', 'inf_ct_arch', 'inf_a_site'],
+          tunnelsB: ['inf_banana_bot', 'inf_banana_mid', 'inf_b_site'],
+          midB: ['inf_t_ramp', 'inf_mid', 'inf_top_mid', 'inf_ct_arch', 'inf_b_ct_entry', 'inf_b_site'],
+        },
+        anchorsA: ['inf_a_site', 'inf_pit', 'inf_top_mid'],
+        anchorsB: ['inf_b_site', 'inf_b_ct_entry', 'inf_ct_arch'],
+        ctRotate: ['inf_ct_arch'],
+      }),
+    },
     isGlbArena: false,
     initialYaw: { Vanguard: -Math.PI * 0.5, Syndicate: Math.PI * 0.5 },
   },
@@ -218,6 +405,23 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
     calloutZones: FY_SNOW_CALLOUT_ZONES,
     getCalloutName: getSnowCalloutName,
     tacticalBots: FY_SNOW_BOTS,
+    aiConfig: {
+      navGraph: FY_SNOW_NAV_GRAPH,
+      vanguardHolds: ['snow_w_lane', 'snow_mid', 'snow_e_lane'],
+      syndicateExecutes: ['snow_w_lane', 'snow_mid', 'snow_e_lane'],
+      smokeChokes: ['snow_mid'],
+      postPlantFallbackNode: 'snow_mid',
+      strategyRoutes: buildStrategyRoutes(FY_SNOW_NAV_GRAPH, FY_SNOW_BOMBSITES, {
+        lanes: {
+          longA: ['snow_w_lane', 'snow_mid'],
+          shortA: ['snow_mid'],
+          tunnelsB: ['snow_e_lane', 'snow_mid'],
+          midB: ['snow_mid', 'snow_e_lane'],
+        },
+        anchorsA: ['snow_w_lane', 'snow_mid'],
+        anchorsB: ['snow_e_lane', 'snow_mid'],
+      }),
+    },
     isGlbArena: false,
     initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
   },

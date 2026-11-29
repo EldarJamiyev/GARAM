@@ -9,43 +9,25 @@ import {
   resolveHorizontalAABB,
   computeSpreadRayDirection,
   KINEMATICS,
-  BOMBSITES,
-  SPAWN_POINTS,
-  DEFAULT_MAP_BOUNDS,
   MapBounds,
   executeTacticalRaycast,
   TargetCollider,
   Ray,
   HitZone,
   SurfaceMaterial,
-  CS_OFFICE_NAV_GRAPH,
-  CS_OFFICE_BLOCKS,
-  DE_DUST2_NAV_GRAPH,
-  DE_DUST2_BLOCKS,
-  DE_DUST2_BOUNDS,
-  DE_DUST2_BOMBSITES,
-  DE_DUST2_SPAWN_POINTS,
-  DE_NUKE_NAV_GRAPH,
-  DE_NUKE_BLOCKS,
-  DE_NUKE_BOUNDS,
-  DE_NUKE_BOMBSITES,
-  DE_NUKE_SPAWN_POINTS,
-  DE_INFERNO_NAV_GRAPH,
-  DE_INFERNO_BLOCKS,
-  DE_INFERNO_BOUNDS,
-  DE_INFERNO_BOMBSITES,
-  DE_INFERNO_SPAWN_POINTS,
-  FY_SNOW_NAV_GRAPH,
-  FY_SNOW_BLOCKS,
-  FY_SNOW_BOUNDS,
-  FY_SNOW_BOMBSITES,
-  FY_SNOW_SPAWN_POINTS,
+  MAP_REGISTRY,
+  type MapId,
   NavNode,
   findNearestNavNode,
   findPathAStar,
   rollRandomStrategies,
   RoundStrategySelection,
   BotBrain,
+  createAimState,
+  type AimState,
+  type BotFiringPolicy,
+  type BotStrategyRoutes,
+  TacticalBlackboard,
   CombatFootworkPhase,
   PerceptionConfig,
   PerceptionResult,
@@ -68,6 +50,7 @@ export interface BotMapConfig {
   syndicateExecutes: readonly string[];
   smokeChokes: readonly string[];
   postPlantFallbackNode: string;
+  strategyRoutes?: BotStrategyRoutes;
 }
 
 export type BotDifficulty = 'Recruit' | 'Veteran' | 'Elite' | 'Sovereign';
@@ -218,130 +201,37 @@ const _otherPositionsScratch: Vec3[] = [];
 const MAX_FOV_YAW_RAD = (55 * Math.PI) / 180; // ±55° forward visual cone
 const MAX_FOV_PITCH_RAD = (38 * Math.PI) / 180; // 38° pitch cone
 
-const VANGUARD_TACTICAL_HOLDS: readonly string[] = [
-  'front_hall_mid',
-  'sniper_mezz_center',
-  'front_hall_west',
-  'front_hall_east',
-  'long_hall_north',
-  'side_hall_west',
-  'storage_entry',
-  'a_site_center',
-  'b_site_paper_center',
-  'main_hall_north',
-];
-
-const SYNDICATE_TACTICAL_EXECUTES: readonly string[] = [
-  'a_site_center',
-  'a_site_west_door',
-  'b_site_paper_center',
-  'b_site_paper_south',
-  'main_hall_north',
-  'long_hall_mid_n',
-  'front_main_door',
-  'kitchen_north_door',
-  'side_hall_west',
-];
-
-const CS_OFFICE_SMOKE_CHOKES: readonly string[] = [
-  'front_main_door',
-  'long_hall_north',
-  'a_site_north_door',
-  'b_site_paper_east',
-];
-
-export const CS_OFFICE_BOT_MAP_CONFIG: BotMapConfig = {
-  navGraph: CS_OFFICE_NAV_GRAPH,
-  blocks: CS_OFFICE_BLOCKS,
-  bounds: DEFAULT_MAP_BOUNDS,
-  bombsites: BOMBSITES,
-  spawnPoints: SPAWN_POINTS,
-  vanguardHolds: VANGUARD_TACTICAL_HOLDS,
-  syndicateExecutes: SYNDICATE_TACTICAL_EXECUTES,
-  smokeChokes: CS_OFFICE_SMOKE_CHOKES,
-  postPlantFallbackNode: 'a_site_east',
-};
-
 /**
  * Minimum horizontal separation (meters) strictly enforced between friendly bots'
  * assigned hold anchors at round start and during mid-round rotations.
  */
 export const MIN_FRIENDLY_HOLD_SEPARATION_M = 3.0;
 
-export const DE_DUST2_BOT_MAP_CONFIG: BotMapConfig = {
-  navGraph: DE_DUST2_NAV_GRAPH,
-  blocks: DE_DUST2_BLOCKS,
-  bounds: DE_DUST2_BOUNDS,
-  bombsites: DE_DUST2_BOMBSITES,
-  spawnPoints: DE_DUST2_SPAWN_POINTS,
-  // 5 primary distinct CT defensive zones (A Long, A Site Default, A Short/Catwalk, Goose, A Ramp)
-  // followed by well-spaced secondary rotations (all >= 3.0m apart).
-  vanguardHolds: [
-    'long_corner',
-    'default',
-    'short_plat',
-    'goose',
-    'ramp_top',
-    'car',
-    'site_center',
-    'stairs_bot',
-    'site_sw',
-    'site_e',
-    'elbow',
-    'pit',
-    'ramp_mid',
-  ],
-  syndicateExecutes: [
-    'site_center',
-    'default',
-    'site_nw',
-    'site_n',
-    'short_plat',
-    'stairs_bot',
-    'long_corner',
-    'car',
-    'elbow',
-    'goose',
-  ],
-  smokeChokes: ['long_corner', 'ramp_top', 'short_plat', 'elbow'],
-  postPlantFallbackNode: 'goose',
-};
+/**
+ * Single-source-of-truth derivation of BotMapConfig from @garam/shared MAP_REGISTRY.
+ * Eliminates duplicated per-map nav graphs, blocks, bombsites, and hold tables.
+ */
+export function getBotMapConfigForMap(mapId: MapId): BotMapConfig {
+  const desc = MAP_REGISTRY[mapId];
+  return {
+    navGraph: desc.aiConfig.navGraph,
+    blocks: desc.blocks,
+    bounds: desc.bounds,
+    bombsites: desc.bombsites,
+    spawnPoints: desc.spawnPoints,
+    vanguardHolds: desc.aiConfig.vanguardHolds,
+    syndicateExecutes: desc.aiConfig.syndicateExecutes,
+    smokeChokes: desc.aiConfig.smokeChokes,
+    postPlantFallbackNode: desc.aiConfig.postPlantFallbackNode,
+    strategyRoutes: desc.aiConfig.strategyRoutes,
+  };
+}
 
-export const DE_NUKE_BOT_MAP_CONFIG: BotMapConfig = {
-  navGraph: DE_NUKE_NAV_GRAPH,
-  blocks: DE_NUKE_BLOCKS,
-  bounds: DE_NUKE_BOUNDS,
-  bombsites: DE_NUKE_BOMBSITES,
-  spawnPoints: DE_NUKE_SPAWN_POINTS,
-  vanguardHolds: ['nuke_a_site', 'nuke_ct_main', 'nuke_ct_ramp', 'nuke_yard_east', 'nuke_b_site'],
-  syndicateExecutes: ['nuke_a_site', 'nuke_b_site', 'nuke_hut_door', 'nuke_yard_mid'],
-  smokeChokes: ['nuke_yard_mid', 'nuke_ct_main', 'nuke_ct_ramp'],
-  postPlantFallbackNode: 'nuke_hut_door',
-};
-
-export const DE_INFERNO_BOT_MAP_CONFIG: BotMapConfig = {
-  navGraph: DE_INFERNO_NAV_GRAPH,
-  blocks: DE_INFERNO_BLOCKS,
-  bounds: DE_INFERNO_BOUNDS,
-  bombsites: DE_INFERNO_BOMBSITES,
-  spawnPoints: DE_INFERNO_SPAWN_POINTS,
-  vanguardHolds: ['inf_top_mid', 'inf_a_site', 'inf_pit', 'inf_b_site', 'inf_b_ct_entry'],
-  syndicateExecutes: ['inf_a_site', 'inf_b_site', 'inf_banana_mid', 'inf_top_mid'],
-  smokeChokes: ['inf_mid', 'inf_banana_mid', 'inf_ct_arch'],
-  postPlantFallbackNode: 'inf_pit',
-};
-
-export const FY_SNOW_BOT_MAP_CONFIG: BotMapConfig = {
-  navGraph: FY_SNOW_NAV_GRAPH,
-  blocks: FY_SNOW_BLOCKS,
-  bounds: FY_SNOW_BOUNDS,
-  bombsites: FY_SNOW_BOMBSITES,
-  spawnPoints: FY_SNOW_SPAWN_POINTS,
-  vanguardHolds: ['snow_w_lane', 'snow_mid', 'snow_e_lane'],
-  syndicateExecutes: ['snow_w_lane', 'snow_mid', 'snow_e_lane'],
-  smokeChokes: ['snow_mid'],
-  postPlantFallbackNode: 'snow_mid',
-};
+export const CS_OFFICE_BOT_MAP_CONFIG: BotMapConfig = getBotMapConfigForMap('cs_office');
+export const DE_DUST2_BOT_MAP_CONFIG: BotMapConfig = getBotMapConfigForMap('de_dust2');
+export const DE_NUKE_BOT_MAP_CONFIG: BotMapConfig = getBotMapConfigForMap('de_nuke');
+export const DE_INFERNO_BOT_MAP_CONFIG: BotMapConfig = getBotMapConfigForMap('de_inferno');
+export const FY_SNOW_BOT_MAP_CONFIG: BotMapConfig = getBotMapConfigForMap('fy_snow');
 
 interface BotInternalState {
   botId: string;
@@ -399,6 +289,7 @@ interface BotInternalState {
   hasThrownSmoke: boolean;
   hasThrownFlash: boolean;
   // Orientation & kinematics
+  aimState: AimState;
   targetYaw: number;
   currentYaw: number;
   currentPitch: number;
@@ -407,9 +298,14 @@ interface BotInternalState {
 
 export class BotAISystem {
   public difficulty: BotDifficulty = 'Veteran';
+  public firingPolicy: BotFiringPolicy = 'combat';
   private callbacks: BotAISystemCallbacks;
   private botStates: Map<string, BotInternalState> = new Map();
   public currentStrategies: RoundStrategySelection;
+  private teamBlackboards: Record<'Vanguard' | 'Syndicate', TacticalBlackboard | null> = {
+    Vanguard: null,
+    Syndicate: null,
+  };
   private roundStartTime = performance.now();
   private lastSmokeOccluders: SmokeOccluder[] = [];
   private lastSpatialGrid?: SpatialGrid;
@@ -428,6 +324,14 @@ export class BotAISystem {
     this.difficulty = difficulty;
     this.mapConfig = mapConfig;
     this.currentStrategies = rollRandomStrategies();
+  }
+
+  public setFiringPolicy(policy: BotFiringPolicy): void {
+    this.firingPolicy = policy;
+  }
+
+  public getTeamBlackboard(team: 'Vanguard' | 'Syndicate'): TacticalBlackboard | null {
+    return this.teamBlackboards[team];
   }
 
   public setDifficulty(diff: BotDifficulty): void {
@@ -502,6 +406,7 @@ export class BotAISystem {
       soundInvestigateTimer: 0,
       hasThrownSmoke: false,
       hasThrownFlash: false,
+      aimState: createAimState(bot.mesh.rotation.y, 0),
       targetYaw: bot.mesh.rotation.y,
       currentYaw: bot.mesh.rotation.y,
       currentPitch: 0,
@@ -518,6 +423,23 @@ export class BotAISystem {
     this.playerVelZ = 0;
 
     const synBots = bots.filter((b) => b.team === 'Syndicate');
+    const vgBotsForBb = bots.filter((b) => b.team === 'Vanguard');
+    if (this.mapConfig.strategyRoutes) {
+      this.teamBlackboards.Vanguard = new TacticalBlackboard({
+        teamId: 'Vanguard',
+        roundId: roundNumber,
+        seed: 1009 + roundNumber * 37,
+        memberIds: vgBotsForBb.map((b) => b.id),
+        routes: this.mapConfig.strategyRoutes,
+      });
+      this.teamBlackboards.Syndicate = new TacticalBlackboard({
+        teamId: 'Syndicate',
+        roundId: roundNumber,
+        seed: 2027 + roundNumber * 53,
+        memberIds: synBots.map((b) => b.id),
+        routes: this.mapConfig.strategyRoutes,
+      });
+    }
     const vgBots = bots.filter((b) => b.team === 'Vanguard');
 
     const defaultCash = roundNumber === 1 || roundNumber === 13 ? 800 : 4800;
@@ -1277,15 +1199,19 @@ export class BotAISystem {
           const desiredYaw = Math.atan2(_aimVec.x, _aimVec.z);
           const desiredPitch = Math.asin(Math.max(-0.98, Math.min(0.98, _aimVec.y / aimDist)));
 
-          // Subtle natural human micro-sway scaled inversely with skill
+          // Subtle natural human micro-sway + second-order spring-damper aim
           const swayAmp = ((100 - state.archetype.skill) / 100) * 0.018;
-          const aimRes = BotBrain.stepHumanAim({
-            currentYaw: state.currentYaw,
-            currentPitch: state.currentPitch,
+          state.aimState.currentYaw = state.currentYaw;
+          state.aimState.currentPitch = state.currentPitch;
+          const spring = BotBrain.getDifficultySpringParams(this.difficulty.toUpperCase());
+          const aimRes = BotBrain.stepSpringDamperAim(state.aimState, {
             desiredYaw,
             desiredPitch,
             dt: clampedDt,
-            slewRateDegPerSec: state.archetype.slewRateDegPerSec,
+            omegaN: spring.omegaN,
+            zeta: spring.zeta,
+            maxSpeedRadPerSec: spring.maxSpeedRadPerSec,
+            maxAccelRadPerSec2: spring.maxAccelRadPerSec2,
             swayYawRad: Math.sin(state.swayPhase * 4.3) * swayAmp,
             swayPitchRad: Math.cos(state.swayPhase * 3.7) * swayAmp * 0.65,
           });
@@ -1603,13 +1529,17 @@ export class BotAISystem {
         const desiredYaw = Math.atan2(_aimVec.x, _aimVec.z);
         const desiredPitch = Math.asin(Math.max(-0.98, Math.min(0.98, _aimVec.y / aimDist)));
 
-        const aimRes = BotBrain.stepHumanAim({
-          currentYaw: state.currentYaw,
-          currentPitch: state.currentPitch,
+        state.aimState.currentYaw = state.currentYaw;
+        state.aimState.currentPitch = state.currentPitch;
+        const spring = BotBrain.getDifficultySpringParams(this.difficulty.toUpperCase());
+        const aimRes = BotBrain.stepSpringDamperAim(state.aimState, {
           desiredYaw,
           desiredPitch,
           dt: clampedDt,
-          slewRateDegPerSec: state.archetype.slewRateDegPerSec,
+          omegaN: spring.omegaN,
+          zeta: spring.zeta,
+          maxSpeedRadPerSec: spring.maxSpeedRadPerSec,
+          maxAccelRadPerSec2: spring.maxAccelRadPerSec2,
         });
         state.currentYaw = aimRes.nextYaw;
         state.currentPitch = aimRes.nextPitch;

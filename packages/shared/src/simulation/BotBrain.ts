@@ -9,6 +9,73 @@ export type TacticalState =
   | 'DEFUSE'
   | 'FLEE_BOMB';
 
+export type TacticalFSMState =
+  | 'IDLE'
+  | 'FREEZE_TIME'
+  | 'PATROL'
+  | 'DEFEND'
+  | 'INVESTIGATE'
+  | 'ENGAGE'
+  | 'SEEK_COVER'
+  | 'RETREAT'
+  | 'FLANK'
+  | 'PLANT'
+  | 'DEFUSE'
+  | 'RETAKE'
+  | 'ESCAPE_BOMB'
+  | 'FOLLOW'
+  | 'HOLD_POSITION'
+  | 'DEAD';
+
+export type AimLockState = 'SCANNING' | 'ACQUIRING' | 'LOCKED' | 'RECOVERING';
+
+export interface AimState {
+  currentYaw: number;
+  currentPitch: number;
+  yawVelocity: number;
+  pitchVelocity: number;
+  desiredYaw: number;
+  desiredPitch: number;
+  targetLockState: AimLockState;
+  focusDuration: number;
+}
+
+export interface SpringDamperAimParams {
+  desiredYaw: number;
+  desiredPitch: number;
+  dt: number;
+  /** Natural angular frequency rad/s (calibrated by difficulty, e.g. 9..24) */
+  omegaN: number;
+  /** Damping ratio (1.0 = critically damped, <1 slight human overshoot, >1 overdamped) */
+  zeta: number;
+  /** Maximum angular speed rad/s */
+  maxSpeedRadPerSec: number;
+  /** Maximum angular acceleration rad/s^2 */
+  maxAccelRadPerSec2?: number;
+  swayYawRad?: number;
+  swayPitchRad?: number;
+}
+
+export interface SpringDamperAimResult extends HumanAimResult {
+  yawVelocity: number;
+  pitchVelocity: number;
+  targetLockState: AimLockState;
+  focusDuration: number;
+}
+
+export function createAimState(initialYaw = 0, initialPitch = 0): AimState {
+  return {
+    currentYaw: normalizeAngleRad(initialYaw),
+    currentPitch: Math.max(-1.15, Math.min(1.15, initialPitch)),
+    yawVelocity: 0,
+    pitchVelocity: 0,
+    desiredYaw: normalizeAngleRad(initialYaw),
+    desiredPitch: Math.max(-1.15, Math.min(1.15, initialPitch)),
+    targetLockState: 'SCANNING',
+    focusDuration: 0,
+  };
+}
+
 export type TeamEcoState = 'FULL_BUY' | 'FORCE_BUY' | 'ECO_SAVE';
 
 export interface EcoDecision {
@@ -672,5 +739,109 @@ export class BotBrain {
     }
 
     return { isFakeDefusing: true, shouldBreakAndAim: false };
+  }
+
+  /**
+   * Calibrated second-order spring-damper aim tuning by difficulty tier.
+   * Ensures human-like smooth acceleration, subtle natural overshoot at lower tiers,
+   * and crisp critically damped tracking at Sovereign tier.
+   */
+  public static getDifficultySpringParams(
+    difficulty: 'RECRUIT' | 'VETERAN' | 'ELITE' | 'SOVEREIGN' | string
+  ): { omegaN: number; zeta: number; maxSpeedRadPerSec: number; maxAccelRadPerSec2: number } {
+    switch (difficulty) {
+      case 'RECRUIT':
+        return { omegaN: 9.5, zeta: 0.78, maxSpeedRadPerSec: 3.1, maxAccelRadPerSec2: 26 };
+      case 'VETERAN':
+        return { omegaN: 13.5, zeta: 0.86, maxSpeedRadPerSec: 4.5, maxAccelRadPerSec2: 44 };
+      case 'ELITE':
+        return { omegaN: 17.5, zeta: 0.94, maxSpeedRadPerSec: 6.1, maxAccelRadPerSec2: 68 };
+      case 'SOVEREIGN':
+        return { omegaN: 22.0, zeta: 1.0, maxSpeedRadPerSec: 8.2, maxAccelRadPerSec2: 105 };
+      default:
+        return { omegaN: 13.5, zeta: 0.86, maxSpeedRadPerSec: 4.5, maxAccelRadPerSec2: 44 };
+    }
+  }
+
+  /**
+   * Second-order spring-damper aim controller:
+   * alpha = omegaN^2 * (theta_target - theta) - 2 * zeta * omegaN * omega
+   * Substepped at <= 1/128s for unconditional numerical stability, wrapped yaw [-PI, PI],
+   * clamped pitch [-1.15, 1.15], and bounded angular velocity/acceleration.
+   */
+  public static stepSpringDamperAim(
+    state: AimState,
+    params: SpringDamperAimParams
+  ): SpringDamperAimResult {
+    const dtTotal = Math.max(0, Math.min(0.1, params.dt));
+    const desiredYaw = normalizeAngleRad(params.desiredYaw + (params.swayYawRad ?? 0));
+    const desiredPitch = Math.max(-1.15, Math.min(1.15, params.desiredPitch + (params.swayPitchRad ?? 0)));
+    state.desiredYaw = desiredYaw;
+    state.desiredPitch = desiredPitch;
+
+    const omegaN = Math.max(2, Math.min(36, params.omegaN));
+    const zeta = Math.max(0.55, Math.min(1.5, params.zeta));
+    const maxSpeed = Math.max(0.5, params.maxSpeedRadPerSec);
+    const maxAccel = Math.max(4, params.maxAccelRadPerSec2 ?? omegaN * omegaN * 0.4);
+
+    // Substep for unconditional Euler stability even if caller ticks at 15-30 Hz
+    const substeps = Math.max(1, Math.ceil(dtTotal / (1 / 128)));
+    const h = dtTotal / substeps;
+
+    let yaw = normalizeAngleRad(state.currentYaw);
+    let pitch = Math.max(-1.15, Math.min(1.15, state.currentPitch));
+    let vYaw = state.yawVelocity;
+    let vPitch = state.pitchVelocity;
+
+    for (let s = 0; s < substeps; s++) {
+      const errYaw = normalizeAngleRad(desiredYaw - yaw);
+      const errPitch = desiredPitch - pitch;
+
+      let aYaw = omegaN * omegaN * errYaw - 2 * zeta * omegaN * vYaw;
+      let aPitch = omegaN * omegaN * errPitch - 2 * zeta * omegaN * vPitch;
+
+      aYaw = Math.max(-maxAccel, Math.min(maxAccel, aYaw));
+      aPitch = Math.max(-maxAccel, Math.min(maxAccel, aPitch));
+
+      vYaw = Math.max(-maxSpeed, Math.min(maxSpeed, vYaw + aYaw * h));
+      vPitch = Math.max(-maxSpeed, Math.min(maxSpeed, vPitch + aPitch * h));
+
+      yaw = normalizeAngleRad(yaw + vYaw * h);
+      pitch = Math.max(-1.15, Math.min(1.15, pitch + vPitch * h));
+    }
+
+    const remYaw = normalizeAngleRad(desiredYaw - yaw);
+    const remPitch = desiredPitch - pitch;
+    const yawErrorDeg = (Math.abs(remYaw) * 180) / Math.PI;
+    const pitchErrorDeg = (Math.abs(remPitch) * 180) / Math.PI;
+    const totalErrorDeg = Math.hypot(yawErrorDeg, pitchErrorDeg);
+
+    if (totalErrorDeg <= 2.4 && Math.hypot(vYaw, vPitch) < 1.8) {
+      state.targetLockState = 'LOCKED';
+      state.focusDuration += dtTotal;
+    } else if (totalErrorDeg <= 14.0) {
+      state.targetLockState = 'ACQUIRING';
+      state.focusDuration = Math.max(0, state.focusDuration - dtTotal * 0.5);
+    } else {
+      state.targetLockState = Math.hypot(vYaw, vPitch) > 0.4 ? 'ACQUIRING' : 'SCANNING';
+      state.focusDuration = 0;
+    }
+
+    state.currentYaw = yaw;
+    state.currentPitch = pitch;
+    state.yawVelocity = vYaw;
+    state.pitchVelocity = vPitch;
+
+    return {
+      nextYaw: yaw,
+      nextPitch: pitch,
+      yawVelocity: vYaw,
+      pitchVelocity: vPitch,
+      yawErrorDeg,
+      pitchErrorDeg,
+      totalErrorDeg,
+      targetLockState: state.targetLockState,
+      focusDuration: state.focusDuration,
+    };
   }
 }
