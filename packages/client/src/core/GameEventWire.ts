@@ -282,7 +282,17 @@ function resetMatchStatsAndLoadout(ctx: GameContext): void {
   ctx.syncActiveWeapon();
   ctx.hud.clearTeamChat();
   ctx.hud.updateScores(0, 0);
-  ctx.hud.updateScoreboard(0, 0, ctx.economy.cash, ctx.bots);
+  ctx.hud.updateScoreboard?.(
+    0,
+    0,
+    ctx.economy.cash,
+    ctx.bots,
+    true,
+    12,
+    ctx.inventory.getActiveWeapon?.()?.id,
+    0,
+    0
+  );
 }
 
 function cancelTeamChat(ctx: GameContext): void {
@@ -297,6 +307,9 @@ function bindTeamChatAndMvpModals(ctx: GameContext): void {
   if (teamChatBoundContexts.has(ctx)) return;
   teamChatBoundContexts.add(ctx);
   syncTeamChatTheme(settingsStore.settings.faction);
+  ctx.hud.setScoreboardAudioHandler((muted) => {
+    ctx.audio.setMasterVolume(muted ? 0 : settingsStore.settings.masterVolume);
+  });
 
   const chatForm = document.getElementById('team-chat-form') as HTMLFormElement | null;
   const chatInput = document.getElementById('team-chat-input') as HTMLInputElement | null;
@@ -515,7 +528,7 @@ export function switchActiveMap(ctx: GameContext, mapId: ActiveMapId): void {
 
   const scoreboardTitle = document.querySelector('#scoreboard-modal h2');
   if (scoreboardTitle) {
-    scoreboardTitle.textContent = `TACTICAL OPERATIONS // ${desc.id.toUpperCase()}`;
+    scoreboardTitle.textContent = `${desc.id.toUpperCase()} — 5V5 COMPETITIVE MR12`;
   }
 
   const faction = settingsStore.settings.faction;
@@ -545,6 +558,17 @@ export function switchActiveMap(ctx: GameContext, mapId: ActiveMapId): void {
   ctx.viewmodel.resetMotionState();
   ctx.hud.resetRoundKills();
   ctx.hud.setFactionTheme(faction);
+  ctx.hud.updateScoreboard?.(
+    ctx.playerManager.kills,
+    ctx.playerManager.deaths,
+    ctx.economy.cash,
+    ctx.bots,
+    ctx.playerManager.playerHealth > 0,
+    12,
+    ctx.inventory.getActiveWeapon?.()?.id,
+    ctx.roundManager?.ctScore ?? 0,
+    ctx.roundManager?.tScore ?? 0
+  );
 }
 
 export function ensureCustomizer(ctx: GameContext): Promise<CustomizerUI> {
@@ -987,6 +1011,17 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
         }
       }
       ctx.syncActiveWeapon();
+      ctx.hud.updateScoreboard?.(
+        ctx.playerManager.kills,
+        ctx.playerManager.deaths,
+        ctx.economy.cash,
+        ctx.bots,
+        ctx.playerManager.playerHealth > 0,
+        12,
+        ctx.inventory.getActiveWeapon?.()?.id,
+        ctx.roundManager?.ctScore ?? 0,
+        ctx.roundManager?.tScore ?? 0
+      );
     },
     onMatchComplete: (winner: 'Vanguard' | 'Syndicate', ctScore: number, tScore: number) => {
       presentMatchEndMvp(ctx, winner, ctScore, tScore, gatherOfflineParticipants(ctx));
@@ -1750,6 +1785,19 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   );
   ctx.hud.updateTeamEquipmentBar(teamRosters, isFreezeTime || Boolean(ctx.buyMenuUI?.isOpen));
   ctx.hud.updateCallout(currentZone);
+  if (typeof document !== 'undefined' && document.getElementById('scoreboard-modal')?.style.display === 'block') {
+    ctx.hud.updateScoreboard?.(
+      ctx.playerManager.kills,
+      ctx.playerManager.deaths,
+      ctx.economy.cash,
+      ctx.bots,
+      ctx.playerManager.playerHealth > 0,
+      12,
+      activeWp.id,
+      rm.ctScore,
+      rm.tScore
+    );
+  }
 
   if (ctx.buyMenuUI?.isOpen) {
     ctx.buyMenuUI.refreshLiveState(rm.phase, rm.phaseTimer, playerFeet);

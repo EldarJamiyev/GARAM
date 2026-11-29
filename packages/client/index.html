@@ -911,35 +911,351 @@
       transition: width 0.05s linear;
     }
 
-    /* Scoreboard (TAB) */
+    /* Scoreboard (TAB) — Source 2 Competitive Layout */
     #scoreboard-modal {
-      position: absolute;
-      top: 50%;
+      position: fixed;
+      top: 41.5%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 780px;
-      background: rgba(10, 13, 17, 0.96);
-      border: 1px solid rgba(255, 255, 255, 0.18);
+      width: min(720px, 90vw);
+      background: linear-gradient(180deg, rgba(24, 29, 36, 0.86) 0%, rgba(15, 19, 25, 0.89) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 8px;
-      padding: 24px;
+      padding: 15px 20px 12px;
       display: none;
-      box-shadow: 0 0 35px rgba(0, 0, 0, 0.85);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.09);
       z-index: 90;
+      font-variant-numeric: tabular-nums;
+      pointer-events: auto;
+    }
+    .sb-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 11px;
+    }
+    .sb-header h2 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #f1f5f9;
+      text-transform: uppercase;
+    }
+    .sb-tick-badge {
+      color: #22c55e;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+    }
+    .sb-body {
+      display: grid;
+      grid-template-columns: 108px 1fr;
+      gap: 14px;
+      margin-top: 12px;
+      align-items: stretch;
+    }
+    .sb-sidebar {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 2px 12px;
+    }
+    .sb-team-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .sb-team-badge {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .sb-team-badge.ct {
+      background: radial-gradient(circle at 50% 42%, rgba(44, 72, 108, 0.52), rgba(14, 20, 29, 0.92));
+      border: 2px solid rgba(94, 142, 196, 0.78);
+      box-shadow: 0 0 14px rgba(59, 130, 246, 0.18);
+    }
+    .sb-team-badge.t {
+      background: radial-gradient(circle at 50% 42%, rgba(124, 88, 34, 0.50), rgba(24, 18, 11, 0.92));
+      border: 2px solid rgba(201, 150, 59, 0.80);
+      box-shadow: 0 0 14px rgba(217, 155, 56, 0.16);
+    }
+    .sb-team-emblem {
+      position: absolute;
+      inset: 7px;
+      width: calc(100% - 14px);
+      height: calc(100% - 14px);
+      object-fit: contain;
+      opacity: 0.24;
+      pointer-events: none;
+    }
+    .sb-team-score {
+      position: relative;
+      z-index: 1;
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1;
+      color: #f8fafc;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+    }
+    .sb-team-name {
+      margin-top: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      line-height: 1.15;
+      color: #e2e8f0;
+      text-transform: uppercase;
+    }
+    .sb-team-alive {
+      margin-top: 2px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #94a3b8;
+    }
+    .sb-halves {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: 18px;
+      row-gap: 3px;
+      text-align: center;
+      margin: 8px 0;
+    }
+    .sb-half-val {
+      font-size: 13px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .sb-half-lbl {
+      font-size: 10px;
+      font-weight: 600;
+      color: #94a3b8;
+    }
+    .sb-table-wrap {
+      min-width: 0;
     }
     .score-table {
       width: 100%;
-      border-collapse: collapse;
-      margin-top: 14px;
-      font-size: 14px;
+      border-collapse: separate;
+      border-spacing: 0 2px;
+      font-size: 13px;
     }
-    .score-table th, .score-table td { padding: 9px 14px; text-align: left; }
-    .score-table th {
-      color: #8e959e;
+    .score-table thead th {
+      padding: 4px 8px 8px;
+      color: #cbd5e1;
       font-size: 11px;
-      letter-spacing: 1.5px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      text-align: center;
     }
-    .score-table tr:hover { background: rgba(255, 255, 255, 0.05); }
+    .score-table thead th.sb-th-op {
+      text-align: left;
+      padding-left: 88px;
+    }
+    .score-table thead th.sb-th-faction {
+      text-align: left;
+    }
+    .score-table thead th.sb-th-ping {
+      text-align: right;
+      padding-right: 22px;
+    }
+    .sb-row td {
+      padding: 4px 8px;
+      vertical-align: middle;
+      border-top: 1px solid transparent;
+      border-bottom: 1px solid transparent;
+    }
+    .sb-row td:first-child { border-radius: 3px 0 0 3px; border-left: 1px solid transparent; }
+    .sb-row td:last-child { border-radius: 0 3px 3px 0; border-right: 1px solid transparent; }
+    .sb-row-ct td {
+      background: linear-gradient(90deg, rgba(44, 78, 124, 0.34) 0%, rgba(34, 56, 88, 0.22) 100%);
+    }
+    .sb-row-ct.sb-row-alt td {
+      background: linear-gradient(90deg, rgba(52, 92, 144, 0.42) 0%, rgba(38, 64, 102, 0.28) 100%);
+    }
+    .sb-row-t td {
+      background: linear-gradient(90deg, rgba(128, 92, 34, 0.34) 0%, rgba(96, 68, 25, 0.22) 100%);
+    }
+    .sb-row-t.sb-row-alt td {
+      background: linear-gradient(90deg, rgba(142, 102, 38, 0.42) 0%, rgba(108, 76, 28, 0.28) 100%);
+    }
+    .sb-row-local td {
+      background: linear-gradient(90deg, rgba(188, 136, 36, 0.34) 0%, rgba(132, 94, 24, 0.22) 100%) !important;
+      border-top-color: rgba(234, 179, 8, 0.85) !important;
+      border-bottom-color: rgba(234, 179, 8, 0.85) !important;
+    }
+    .sb-row-local td:first-child { border-left-color: rgba(234, 179, 8, 0.85) !important; }
+    .sb-row-local td:last-child { border-right-color: rgba(234, 179, 8, 0.85) !important; }
+    .sb-row-dead {
+      opacity: 0.54;
+    }
+    .sb-op-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .sb-status-icon {
+      width: 18px;
+      height: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(226, 232, 240, 0.78);
+      flex-shrink: 0;
+    }
+    .sb-status-dead {
+      opacity: 0.7;
+      filter: brightness(0.95);
+    }
+    .sb-level {
+      width: 16px;
+      text-align: right;
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+      flex-shrink: 0;
+    }
+    .sb-medal {
+      width: 16px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .sb-avatar {
+      width: 20px;
+      height: 20px;
+      border-radius: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #141920;
+      flex-shrink: 0;
+    }
+    .sb-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .sb-avatar-local {
+      border-color: rgba(250, 204, 21, 0.85);
+    }
+    .sb-name {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-left: 2px;
+    }
+    .sb-row-ct .sb-name { color: #60a5fa; }
+    .sb-row-t .sb-name { color: #f5b84c; }
+    .sb-row-local .sb-name { color: #fde047; }
+    .sb-td-faction {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+    .sb-td-mvp {
+      text-align: center;
+      width: 34px;
+    }
+    .sb-mvp-badge {
+      display: inline-flex;
+      align-items: flex-start;
+      gap: 1px;
+      font-weight: 700;
+    }
+    .sb-mvp-badge.ct { color: #78a3d8; }
+    .sb-mvp-badge.t { color: #dfb04a; }
+    .sb-mvp-badge sup {
+      font-size: 9px;
+      line-height: 1;
+      margin-top: -1px;
+    }
+    .sb-td-num {
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      width: 30px;
+    }
+    .sb-td-ping {
+      text-align: right;
+      padding-right: 10px !important;
+      width: 74px;
+    }
+    .sb-ping-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .sb-ping-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 1.5px;
+      height: 12px;
+    }
+    .sb-ping-bars i {
+      display: block;
+      width: 2.5px;
+      border-radius: 1px;
+    }
+    .sb-footer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .sb-util-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 4px;
+      color: #94a3b8;
+      width: 28px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+    .sb-util-btn:hover {
+      color: #f8fafc;
+      border-color: rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.09);
+    }
+    .sb-util-btn.active {
+      color: #fde047;
+      border-color: rgba(234, 179, 8, 0.55);
+    }
+    #scoreboard-modal.sb-compact .sb-td-faction,
+    #scoreboard-modal.sb-compact .sb-th-faction {
+      display: none;
+    }
 
     /* End-of-Match MVP Summary Modal */
     #match-mvp-modal {
@@ -2855,25 +3171,79 @@
   </div>
 
   <!-- Scoreboard (TAB) -->
-  <div id="scoreboard-modal">
-    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(255, 255, 255, 0.12); padding-bottom: 12px;">
-      <h2 style="font-size: 20px; letter-spacing: 2px;">DE_DUST2 — 5V5 COMPETITIVE MR12</h2>
-      <span style="color: #00ff88; font-size: 13px;">64-TICK AUTHORITATIVE</span>
+  <div id="scoreboard-modal" role="dialog" aria-label="Competitive Scoreboard">
+    <div class="sb-header">
+      <h2 id="scoreboard-title">DE_DUST2 — 5V5 COMPETITIVE MR12</h2>
+      <span class="sb-tick-badge">64-TICK AUTHORITATIVE</span>
     </div>
-    <table class="score-table">
-      <thead>
-        <tr>
-          <th>OPERATOR</th>
-          <th>FACTION</th>
-          <th>K</th>
-          <th>D</th>
-          <th>PING</th>
-        </tr>
-      </thead>
-      <tbody id="score-tbody">
-        <!-- Injected dynamically by HUDManager -->
-      </tbody>
-    </table>
+    <div class="sb-body">
+      <aside class="sb-sidebar" aria-label="Team Match Summary">
+        <div class="sb-team-block ct">
+          <div class="sb-team-badge ct">
+            <img class="sb-team-emblem" src="/icons/hud/team-ct.svg" alt="" />
+            <span class="sb-team-score" id="sb-ct-score">0</span>
+          </div>
+          <div class="sb-team-name">COUNTER<br>TERRORISTS</div>
+          <div class="sb-team-alive" id="sb-ct-alive">Alive 5/5</div>
+        </div>
+
+        <div class="sb-halves" aria-label="Half Score Breakdown">
+          <span class="sb-half-val" id="sb-ct-half1">0</span>
+          <span class="sb-half-val" id="sb-ct-half2">0</span>
+          <span class="sb-half-lbl">1st</span>
+          <span class="sb-half-lbl">2nd</span>
+          <span class="sb-half-val" id="sb-t-half1">0</span>
+          <span class="sb-half-val" id="sb-t-half2">0</span>
+        </div>
+
+        <div class="sb-team-block t">
+          <div class="sb-team-badge t">
+            <img class="sb-team-emblem" src="/icons/hud/team-t.svg" alt="" />
+            <span class="sb-team-score" id="sb-t-score">0</span>
+          </div>
+          <div class="sb-team-name">TERRORISTS</div>
+          <div class="sb-team-alive" id="sb-t-alive">Alive 5/5</div>
+        </div>
+      </aside>
+
+      <div class="sb-table-wrap">
+        <table class="score-table">
+          <thead>
+            <tr>
+              <th class="sb-th-op">OPERATOR</th>
+              <th class="sb-th-faction">FACTION</th>
+              <th aria-label="MVPs"></th>
+              <th>K</th>
+              <th>A</th>
+              <th>D</th>
+              <th class="sb-th-ping">PING</th>
+            </tr>
+          </thead>
+          <tbody id="score-tbody">
+            <!-- Injected dynamically by HUDManager -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="sb-footer">
+      <button type="button" class="sb-util-btn" id="sb-btn-comms" title="Toggle Radio Comms Feed" aria-label="Toggle Radio Comms Feed">
+        <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="2.5" y="4.5" width="13" height="9" rx="1.5"/>
+          <path d="M5 8.5h8M5 11h5" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <button type="button" class="sb-util-btn" id="sb-btn-audio" title="Mute / Unmute Match Audio" aria-label="Mute or Unmute Match Audio">
+        <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <path d="M3 7v4h3l4 3.5v-11L6 7H3z" fill="currentColor" fill-opacity="0.25"/>
+          <path d="M12.5 6.5a3.5 3.5 0 0 1 0 5M14.5 4.5a6.5 6.5 0 0 1 0 9" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <button type="button" class="sb-util-btn" id="sb-btn-compact" title="Toggle Compact Scoreboard Columns" aria-label="Toggle Compact Scoreboard Columns">
+        <svg viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 5h12M3 9h12M3 13h12"/>
+        </svg>
+      </button>
+    </div>
   </div>
 
   <!-- End-of-Match MVP Summary Modal -->

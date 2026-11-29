@@ -391,7 +391,7 @@ export const WEAPON_SOCKET_CONFIGS: Record<string, WeaponSocketConfig> = {
     targetLength: 0.22,
     rotationEuler: [0, 0, 0],
     localPos: [0.0405, 0.1425, -0.0067],
-    localRotEuler: [2.2364, -0.7336, -0.6379],
+    localRotEuler: [2.23, -0.70, -0.66],
     localScale: 1.24,
     armsScale: 1.0,
     armsOffset: [0.044, -0.928, -0.006],

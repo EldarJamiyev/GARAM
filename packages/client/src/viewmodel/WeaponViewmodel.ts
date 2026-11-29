@@ -13,6 +13,11 @@ import { settingsStore } from '../core/SettingsStore.js';
 import { buildProceduralCS2Weapon } from '../render/ProceduralWeaponBuilder.js';
 import { ArmIKSolver } from './ArmIKSolver.js';
 import {
+  classifyCS2ArmMaterialRole,
+  remasterCS2ArmsMaterials,
+  remasterCrimsonKarambitMesh,
+} from './ArmsTextureRemaster.js';
+import {
   CS2_ARMS_MODEL_PATH,
   WEAPON_SOCKET_CONFIGS,
   WeaponSocketConfig,
@@ -108,11 +113,20 @@ export function applyFactionGloveTint(
       const std = m as THREE.MeshStandardMaterial;
       const matName = (std.name || '').toLowerCase();
       const role = (std.userData?.gloveRole as string | undefined) || '';
+      const explicitArmRole = std.userData?.armMaterialRole as string | undefined;
 
-      if (matName.includes('armst') || matName.includes('skin') || matName.includes('tattoo')) {
+      // Remastered CS2 arms bake both bare tattooed forearm skin and crimson/charcoal gloves cleanly
+      if (explicitArmRole === 'skin' || explicitArmRole === 'glove') {
         std.color.setHex(0xffffff);
         std.needsUpdate = true;
-      } else if (matName.includes('armsv') || matName.includes('glove')) {
+        continue;
+      }
+
+      const armRole = classifyCS2ArmMaterialRole(matName, std.userData);
+      if (armRole === 'skin') {
+        std.color.setHex(0xffffff);
+        std.needsUpdate = true;
+      } else if (armRole === 'glove') {
         std.color.setHex(glbGloveTintHex);
         std.needsUpdate = true;
         tintedCount++;
@@ -149,6 +163,7 @@ export function calibrateWeaponPBRMaterials(model: THREE.Object3D, weaponId: str
   const isAwp = weaponId === 'sovereign-awp';
   const isKarambit = weaponId === 'garam-karambit';
 
+  let karambitHasExplicitHandle = false;
   model.traverse((child) => {
     if (!(child as THREE.Mesh).isMesh) return;
     const mesh = child as THREE.Mesh;
@@ -162,8 +177,10 @@ export function calibrateWeaponPBRMaterials(model: THREE.Object3D, weaponId: str
 
       if (isKarambit) {
         if (/handle|grip|wrap|polymer|scale/i.test(tag)) {
-          std.metalness = 0.12;
-          std.roughness = 0.58;
+          karambitHasExplicitHandle = true;
+          std.color.setHex(0x2a2d33);
+          std.metalness = 0.14;
+          std.roughness = 0.56;
           std.envMapIntensity = 0.72;
         } else {
           std.color.setHex(0xd61e32);
@@ -226,6 +243,10 @@ export function calibrateWeaponPBRMaterials(model: THREE.Object3D, weaponId: str
       calibrated++;
     }
   });
+
+  if (isKarambit && !karambitHasExplicitHandle) {
+    remasterCrimsonKarambitMesh(model);
+  }
 
   return calibrated;
 }
@@ -733,14 +754,19 @@ export function applyCS2WeaponHandPosture(params: {
       _euler.set(-0.06 * inspectEnv, 0.10 * inspectEnv, 0.06 * inspectEnv, 'XYZ');
       _qDelta.setFromEuler(_euler);
       _ikQ1.premultiply(_qDelta);
+    } else {
+      // Present the curved crimson blade broadside outward-right clearly beside/below scoreboard
+      _euler.set(0.08, -0.18, -0.18, 'YXZ');
+      _qDelta.setFromEuler(_euler);
+      _ikQ1.premultiply(_qDelta);
     }
     _ikB.set(
-      0.118 + narrowOffsetX - 0.030 * inspectEnv,
-      -0.098 + 0.034 * inspectEnv,
-      -0.278 - 0.036 * inspectEnv
+      0.145 + narrowOffsetX - 0.028 * inspectEnv,
+      -0.095 + 0.032 * inspectEnv,
+      -0.238 - 0.032 * inspectEnv
     );
     meshRoot.localToWorld(_ikB);
-    _ikC.set(0.28 + narrowOffsetX, -0.52, -0.02);
+    _ikC.set(0.32 + narrowOffsetX, -0.46, -0.02);
     meshRoot.localToWorld(_ikC);
     armIKSolver.solveCS2RightHandToTarget(_ikB, _ikC);
     if (handRSocket.parent) {
@@ -761,16 +787,16 @@ export function applyCS2WeaponHandPosture(params: {
       weaponSocket.updateMatrixWorld(true);
     }
 
-    // Relaxed CS2 Karambit off-hand: lower-left guard (ndcX in [-0.62..-0.24], ndcY in [-0.88..-0.58]), palm angled down-inward
-    _ikF.set(-0.106 + narrowOffsetX * 0.5, -0.122, -0.258);
+    // Relaxed CS2 Karambit off-hand: foreground lower-left guard (ndcX in [-0.62..-0.24], ndcY in [-0.88..-0.58])
+    _ikF.set(-0.106 + narrowOffsetX * 0.5, -0.098, -0.228);
     meshRoot.localToWorld(_ikF);
-    _ikG.set(-0.26 + narrowOffsetX * 0.5, -0.50, -0.10);
+    _ikG.set(-0.34 + narrowOffsetX * 0.5, -0.42, -0.06);
     meshRoot.localToWorld(_ikG);
     armIKSolver.solveCS2LeftHandToTarget(_ikF, _ikG);
 
     if (handLSocket.parent) {
       // Exact anatomical basis for relaxed palm-down/inward off-hand (+X palm down-inward, +Y fingers forward-inward-down)
-      // Distribute half the pronation roll across DEF-forearmL001_234 so the glove cuff meets the wrist seamlessly with zero gap
+      // Gentle 0.16 pronation distribution prevents glove cuff separation at the wrist crease
       _vA.set(0.42, -0.26, -0.87).normalize(); // +Y fingers forward-inward-down
       _vB.set(0.52, -0.80, 0.28).normalize();  // +X palm hint down & inward (back of glove faces camera-up-left)
       _vD.crossVectors(_vB, _vA).normalize();  // +Z thumb axis
@@ -783,7 +809,7 @@ export function applyCS2WeaponHandPosture(params: {
         forearmUpperL.getWorldQuaternion(_ikQ2);
         const relToForearm = _ikQ2.clone().invert().multiply(_ikQ1);
         const yTwist = new THREE.Quaternion(0, relToForearm.y, 0, relToForearm.w).normalize();
-        handLSocket.parent.quaternion.set(0, 0, 0, 1).slerp(yTwist, 0.55);
+        handLSocket.parent.quaternion.set(0, 0, 0, 1).slerp(yTwist, 0.16);
         handLSocket.parent.updateWorldMatrix(false, false);
       }
       handLSocket.parent.updateWorldMatrix(true, false);
@@ -850,6 +876,7 @@ export class WeaponViewmodel {
   private activeOneShotTimer = 0;
   private wasReloading = false;
   private forearmTwists: ForearmTwistBinding[] = [];
+  private remasteredArmTextures: THREE.Texture[] = [];
   private vmCamera: THREE.PerspectiveCamera | null = null;
 
   // Animation triggers & timers
@@ -1375,6 +1402,9 @@ export class WeaponViewmodel {
           }
         });
 
+        if (this.isCS2ArmsRig) {
+          this.remasteredArmTextures.push(...remasterCS2ArmsMaterials(armsModel, 8));
+        }
         applyFactionGloveTint(armsModel, this.currentFaction);
         this.armsContainer.add(armsModel);
         this.armsLoaded = true;
@@ -2597,7 +2627,9 @@ export class WeaponViewmodel {
           narrowOffsetX: computeNarrowAspectOffsetX(this.viewportAspect),
           bindPoseSnapshot: this.bindPoseSnapshot,
         });
-        updateForearmTwists(this.forearmTwists);
+        if (cfg.leftArmPoseMode !== 'karambit') {
+          updateForearmTwists(this.forearmTwists);
+        }
       } else {
         if (this.currentWeaponId === 'garam-karambit') {
           const armL = this.armsRoot?.getObjectByName('Arm_L');
@@ -2980,6 +3012,10 @@ export class WeaponViewmodel {
     AssetManager.disposeObject3D(this.muzzleFlashMesh);
     AssetManager.disposeObject3D(this.gunsmokeMesh);
     AssetManager.disposeObject3D(this.armsContainer);
+    for (const tex of this.remasteredArmTextures) {
+      tex.dispose();
+    }
+    this.remasteredArmTextures = [];
     this.weaponMeshes.clear();
     this.glbWeaponRoots.clear();
     this.muzzleHelpers.clear();

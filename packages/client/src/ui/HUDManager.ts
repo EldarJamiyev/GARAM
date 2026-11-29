@@ -4,18 +4,13 @@ import { settingsStore } from '../core/SettingsStore.js';
 import { TeamChatBuffer, TeamChatEntry, ChatTeam } from './TeamChatManager.js';
 import type { TeamHeaderPlayer, TeamHeaderRosters } from './TeamLoadoutTracker.js';
 
-export interface ScoreboardPlayer {
-  id: string;
-  name: string;
-  team: 'Vanguard' | 'Syndicate';
-  kills: number;
-  deaths: number;
-  assists: number;
-  adr: number;
-  cash: number;
-  isAlive: boolean;
-  ping: number;
-}
+import {
+  ScoreboardPlayerData,
+  computeScoreboardHalves,
+  buildScoreboardRowsHtml,
+} from './ScoreboardRenderer.js';
+
+export type ScoreboardPlayer = ScoreboardPlayerData;
 
 export interface KillFeedEntryData {
   killer: string;
@@ -216,11 +211,86 @@ export class HUDManager {
   private lastInteractionLabel = '';
   public roundKillCount = 0;
   private lastTeamBarSig = '';
+  private lastScoreboardSig = '';
+  private sbCtScoreEl: HTMLElement | null = null;
+  private sbTScoreEl: HTMLElement | null = null;
+  private sbCtAliveEl: HTMLElement | null = null;
+  private sbTAliveEl: HTMLElement | null = null;
+  private sbCtHalf1El: HTMLElement | null = null;
+  private sbCtHalf2El: HTMLElement | null = null;
+  private sbTHalf1El: HTMLElement | null = null;
+  private sbTHalf2El: HTMLElement | null = null;
+  private sbFooterBound = false;
+  private sbCommsMuted = false;
+  private sbAudioMuted = false;
+  private scoreboardAudioHandler: ((muted: boolean) => void) | null = null;
   private toastTimeout: number | null = null;
   private flareTimeout: number | null = null;
   private damageArcTimeout: number | null = null;
 
   constructor() {}
+
+  public setScoreboardAudioHandler(handler: (muted: boolean) => void): void {
+    this.scoreboardAudioHandler = handler;
+  }
+
+  private refreshScoreboardSidebarElements(): void {
+    if (typeof document === 'undefined') return;
+    if (!this.sbCtScoreEl) this.sbCtScoreEl = document.getElementById('sb-ct-score');
+    if (!this.sbTScoreEl) this.sbTScoreEl = document.getElementById('sb-t-score');
+    if (!this.sbCtAliveEl) this.sbCtAliveEl = document.getElementById('sb-ct-alive');
+    if (!this.sbTAliveEl) this.sbTAliveEl = document.getElementById('sb-t-alive');
+    if (!this.sbCtHalf1El) this.sbCtHalf1El = document.getElementById('sb-ct-half1');
+    if (!this.sbCtHalf2El) this.sbCtHalf2El = document.getElementById('sb-ct-half2');
+    if (!this.sbTHalf1El) this.sbTHalf1El = document.getElementById('sb-t-half1');
+    if (!this.sbTHalf2El) this.sbTHalf2El = document.getElementById('sb-t-half2');
+  }
+
+  private updateScoreboardHalfNodes(ctScore: number, tScore: number): void {
+    this.refreshScoreboardSidebarElements();
+    const halves = computeScoreboardHalves(this.roundHistory, ctScore, tScore);
+    if (this.sbCtScoreEl) this.sbCtScoreEl.textContent = ctScore.toString();
+    if (this.sbTScoreEl) this.sbTScoreEl.textContent = tScore.toString();
+    if (this.sbCtHalf1El) this.sbCtHalf1El.textContent = halves.ctFirst.toString();
+    if (this.sbCtHalf2El) this.sbCtHalf2El.textContent = halves.ctSecond.toString();
+    if (this.sbTHalf1El) this.sbTHalf1El.textContent = halves.tFirst.toString();
+    if (this.sbTHalf2El) this.sbTHalf2El.textContent = halves.tSecond.toString();
+  }
+
+  private bindScoreboardFooterButtons(): void {
+    if (this.sbFooterBound || typeof document === 'undefined') return;
+    const commsBtn = document.getElementById('sb-btn-comms');
+    const audioBtn = document.getElementById('sb-btn-audio');
+    const compactBtn = document.getElementById('sb-btn-compact');
+    if (!commsBtn && !audioBtn && !compactBtn) return;
+    this.sbFooterBound = true;
+
+    commsBtn?.addEventListener('click', () => {
+      this.sbCommsMuted = !this.sbCommsMuted;
+      commsBtn.classList.toggle('active', this.sbCommsMuted);
+      if (!this.radioFeedEl) this.radioFeedEl = document.getElementById('cs2-radio-feed');
+      if (this.radioFeedEl) {
+        this.radioFeedEl.style.display = this.sbCommsMuted ? 'none' : '';
+      }
+      if (!this.teamChatLogEl) this.teamChatLogEl = document.getElementById('team-chat-log');
+      if (this.teamChatLogEl) {
+        this.teamChatLogEl.style.display = this.sbCommsMuted ? 'none' : '';
+      }
+    });
+
+    audioBtn?.addEventListener('click', () => {
+      this.sbAudioMuted = !this.sbAudioMuted;
+      audioBtn.classList.toggle('active', this.sbAudioMuted);
+      this.scoreboardAudioHandler?.(this.sbAudioMuted);
+    });
+
+    compactBtn?.addEventListener('click', () => {
+      const modal = document.getElementById('scoreboard-modal');
+      if (!modal) return;
+      const isCompact = modal.classList.toggle('sb-compact');
+      compactBtn.classList.toggle('active', isCompact);
+    });
+  }
 
   public updateCallout(zoneName: string): void {
     const upper = zoneName.toUpperCase();
@@ -434,6 +504,10 @@ export class HUDManager {
       this.lastTScore = tScore;
       if (this.scoreTEl) this.scoreTEl.textContent = tScore.toString();
     }
+    this.updateScoreboardHalfNodes(
+      Math.max(0, ctScore),
+      Math.max(0, tScore)
+    );
   }
 
   public updateAliveCounts(ctAlive: number, tAlive: number): void {
@@ -741,17 +815,10 @@ export class HUDManager {
 
   public renderScoreboardRoundHistory(maxRounds = 24): void {
     if (typeof document === 'undefined') return;
-    const modal = document.getElementById('scoreboard-modal');
-    if (!modal) return;
-    let strip = document.getElementById('scoreboard-round-history');
-    if (!strip) {
-      strip = document.createElement('div');
-      strip.id = 'scoreboard-round-history';
-      strip.className = 'scoreboard-round-history';
-      const table = modal.querySelector('.score-table');
-      if (table) modal.insertBefore(strip, table);
-      else modal.appendChild(strip);
-    }
+    this.updateScoreboardHalfNodes(Math.max(0, this.lastCtScore), Math.max(0, this.lastTScore));
+    const strip = document.getElementById('scoreboard-round-history');
+    if (!strip) return;
+
     const halfIdx = maxRounds === 24 ? 12 : 8;
     let html = '';
     for (let i = 0; i < maxRounds; i++) {
@@ -932,7 +999,10 @@ export class HUDManager {
     playerCash: number,
     bots: BotEntity[],
     playerAlive = true,
-    playerPing = 12
+    playerPing = 12,
+    playerWeaponId?: string,
+    ctScore?: number,
+    tScore?: number
   ): void {
     const localTeam = settingsStore.settings.faction;
     const localCallsign = settingsStore.settings.callsign || 'Operator';
@@ -947,6 +1017,8 @@ export class HUDManager {
       cash: playerCash,
       isAlive: playerAlive,
       ping: Math.max(0, Math.round(playerPing)),
+      weaponId: playerWeaponId,
+      isLocal: true,
     };
 
     const vgBots: ScoreboardPlayer[] = bots
@@ -962,6 +1034,7 @@ export class HUDManager {
         cash: 3200,
         isAlive: !b.isDead,
         ping: 16,
+        weaponId: b.weaponId,
       }));
 
     const synBots: ScoreboardPlayer[] = bots
@@ -977,46 +1050,52 @@ export class HUDManager {
         cash: 2800,
         isAlive: !b.isDead,
         ping: 22,
+        weaponId: b.weaponId,
       }));
 
     const vg = localTeam === 'Vanguard' ? [localPlayerRow, ...vgBots] : vgBots;
     const syn = localTeam === 'Syndicate' ? [localPlayerRow, ...synBots] : synBots;
 
-    this.renderDynamicScoreboard(vg, syn);
+    this.renderDynamicScoreboard(vg, syn, ctScore, tScore);
   }
 
   public renderDynamicScoreboard(
     vanguardTeam: ScoreboardPlayer[],
-    syndicateTeam: ScoreboardPlayer[]
+    syndicateTeam: ScoreboardPlayer[],
+    ctScore?: number,
+    tScore?: number
   ): void {
+    if (typeof document === 'undefined') return;
+    this.bindScoreboardFooterButtons();
+
+    const resolvedCtScore = typeof ctScore === 'number' ? Math.max(0, ctScore) : Math.max(0, this.lastCtScore);
+    const resolvedTScore = typeof tScore === 'number' ? Math.max(0, tScore) : Math.max(0, this.lastTScore);
+    const ctAlive = vanguardTeam.filter((p) => p.isAlive).length;
+    const tAlive = syndicateTeam.filter((p) => p.isAlive).length;
+
+    const serialize = (list: readonly ScoreboardPlayer[]) =>
+      list
+        .map(
+          (p) =>
+            `${p.id}:${p.name}:${p.kills}:${p.assists}:${p.deaths}:${p.isAlive ? 1 : 0}:${p.ping}:${p.weaponId ?? ''}:${p.isLocal ? 1 : 0}`
+        )
+        .join('|');
+    const sig = `${resolvedCtScore}:${resolvedTScore}:${ctAlive}/${vanguardTeam.length}:${tAlive}/${syndicateTeam.length}:${this.roundHistory.length}|${serialize(vanguardTeam)}||${serialize(syndicateTeam)}`;
+    if (sig === this.lastScoreboardSig) return;
+    this.lastScoreboardSig = sig;
+
+    this.updateScoreboardHalfNodes(resolvedCtScore, resolvedTScore);
+    if (this.sbCtAliveEl) {
+      this.sbCtAliveEl.textContent = `Alive ${ctAlive}/${Math.max(1, vanguardTeam.length)}`;
+    }
+    if (this.sbTAliveEl) {
+      this.sbTAliveEl.textContent = `Alive ${tAlive}/${Math.max(1, syndicateTeam.length)}`;
+    }
+
     const tbody = this.scoreboardTbody ?? document.getElementById('score-tbody');
     if (!tbody) return;
     this.scoreboardTbody = tbody;
-
-    let html = '';
-    for (const p of vanguardTeam) {
-      html += `
-        <tr style="color: ${p.isAlive ? '#fff' : '#6b7280'};">
-          <td style="color: #3b9eff; font-weight: 700;">${escapeHtml(p.name)}</td>
-          <td>Garam Vanguard</td>
-          <td>${p.kills}</td>
-          <td>${p.deaths}</td>
-          <td style="color: #00ff88;">${p.ping}ms</td>
-        </tr>
-      `;
-    }
-    for (const p of syndicateTeam) {
-      html += `
-        <tr style="color: ${p.isAlive ? '#fff' : '#6b7280'};">
-          <td style="color: #ffaa00; font-weight: 700;">${escapeHtml(p.name)}</td>
-          <td>Obsidian Syndicate</td>
-          <td>${p.kills}</td>
-          <td>${p.deaths}</td>
-          <td style="color: #00ff88;">${p.ping}ms</td>
-        </tr>
-      `;
-    }
-    tbody.innerHTML = html;
+    tbody.innerHTML = buildScoreboardRowsHtml(vanguardTeam, syndicateTeam);
   }
 
   public triggerHitmarker(isHeadshot: boolean): void {

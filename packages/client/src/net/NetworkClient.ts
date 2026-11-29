@@ -698,6 +698,8 @@ export class NetworkClient {
           cash: 0,
           isAlive: !p.isDead,
           ping: p.ping,
+          weaponId: p.activeWeapon,
+          isLocal: isLocalPlayer,
         };
         if (resolvedTeam === 'Vanguard') scoreboardVg.push(sbRow);
         else scoreboardSyn.push(sbRow);
@@ -776,7 +778,7 @@ export class NetworkClient {
       }
 
       if (scoreboardVg.length > 0 || scoreboardSyn.length > 0) {
-        this.hud.renderDynamicScoreboard(scoreboardVg, scoreboardSyn);
+        this.hud.renderDynamicScoreboard(scoreboardVg, scoreboardSyn, packet.ctScore, packet.tScore);
       }
 
       // Pool PVS-occluded rigs by hiding instead of destroying GPU buffers on every peek
