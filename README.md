@@ -226,9 +226,9 @@ The committed manifests provide the authoritative counts and locations.
 | 3D models | [Kutuza model manifest](packages/client/public/models/kutuza-manifest.json) | 163 optimized GLB files converted from 86 Blender archives; 566.02 MB hosted on the `assets-glb` branch |
 | Audio | [Audio manifest](packages/client/public/audio/audio-manifest.json) | 1,106 local audio files: 561 weapon WAVs, 533 player WAVs, and 12 studio MP3s; 141.06 MB |
 | Weapon finishes | [Skin catalog](packages/client/public/skins/catalog.json) | 2,005 catalog entries |
-| Runtime integrity | `npm run assets:check` | Checks required client runtime assets and entries indexed by the runtime asset manifest |
+| Runtime integrity | `bun run assets:check` | Checks required client runtime assets and entries indexed by the runtime asset manifest |
 
-The 3D model manifest is committed on `main`; the large converted GLBs are hosted separately on `assets-glb` to avoid putting the full 566 MB model pack in the main working tree. Use `npm run assets:sync` to fetch models for local use. The audio files and audio manifest are stored under `packages/client/public/audio/`.
+The 3D model manifest is committed on `main`; the large converted GLBs are hosted separately on `assets-glb` to avoid putting the full 566 MB model pack in the main working tree. Use `bun run assets:sync` to fetch models for local use. The audio files and audio manifest are stored under `packages/client/public/audio/`.
 
 ## Default controls
 
@@ -252,16 +252,16 @@ Key bindings can be changed in the client settings. The crouch default is `Contr
 
 ### Requirements
 
-- Node.js 20 or later (Node 20 is used by the repository CI workflow).
-- npm 9 or later.
+- Node.js **22.12 or later** (or Node.js 20.19 or later, as required by Vite 8).
+- **Bun** (current stable release) for reproducible workspace installation and script execution.
 
 ### Install and launch
 
 ```bash
 git clone https://github.com/EldarJamiyev/GARAM.git
 cd GARAM
-npm ci
-npm run dev
+bun install --frozen-lockfile
+bun run dev
 ```
 
 The development command builds the shared workspace, starts the Node.js server, and starts the Vite client. Open:
@@ -271,34 +271,34 @@ The development command builds the shared workspace, starts the Node.js server, 
 - **Server health:** `http://localhost:2567/health`
 - **Public lobby listing:** `http://localhost:2567/lobbies`
 
-On Windows, `PLAY_GARAM.bat` installs dependencies when needed, launches the client and server in separate windows, and opens the local client in the browser.
+On Windows, install Node.js and Bun first; `PLAY_GARAM.bat` verifies Bun, installs exactly from `bun.lock`, launches the client and server in separate windows, and opens the local client in the browser.
 
 ### Verification commands
 
 Run from the repository root:
 
 ```bash
-npm run typecheck
-npm run test
-npm run build
-npm run assets:check
+bun run typecheck
+bun run test
+bun run build
+bun run assets:check
 ```
 
-The current GitHub Actions workflow runs TypeScript static analysis, the Vitest suite, and production workspace builds. `npm run assets:check` is an additional local asset-integrity command and is not a step in the current CI workflow.
+The current GitHub Actions workflow runs TypeScript static analysis, the Vitest suite, and production workspace builds. `bun run assets:check` is an additional local asset-integrity command and is not a step in the current CI workflow.
 
 ### Optional model sync
 
 ```bash
-npm run assets:sync -- --list
-npm run assets:sync -- --only ak47,m4a4,awp
-npm run assets:sync
+bun run assets:sync -- --list
+bun run assets:sync -- --only ak47,m4a4,awp
+bun run assets:sync
 ```
 
 See the [Kutuza integration guide](docs/KUTUZA_ASSET_INTEGRATION.md) and [Multi-Branch & Release Asset Architecture](docs/ASSETS_ARCHITECTURE.md) for how `main`, `assets-glb`, `assets-kutuza-cs2-pack`, and `cs2go-assets-v1` interconnect.
 
 ```bash
-npm run assets:fetch-releases   # Unpacks CS2GO release volumes into packages/assets/public/
-npm run assets:pack-releases    # Bundles < 1.65 GB split release zip volumes in .tmp_release_packs/
+bun run assets:fetch-releases   # Unpacks CS2GO release volumes into packages/assets/public/
+bun run assets:pack-releases    # Bundles < 1.65 GB split release zip volumes in .tmp_release_packs/
 ```
 
 ## Verification snapshot
