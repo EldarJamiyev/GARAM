@@ -14,10 +14,10 @@
     "@garam/shared": "*",
     "n8ao": "^2.1.0",
     "postprocessing": "^6.39.6",
-    "three": "^0.174.0"
+    "three": "^0.187.0"
   },
   "devDependencies": {
-    "@types/three": "^0.174.0",
+    "@types/three": "^0.187.0",
     "typescript": "^5.7.3",
     "vite": "^6.2.0"
   }
