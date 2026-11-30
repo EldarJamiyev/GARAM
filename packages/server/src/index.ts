@@ -2,6 +2,7 @@ import http from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { validateClientPacket } from '@garam/shared';
 import { RoomRegistry } from './RoomRegistry.js';
+import { handleExportRequest } from './exportRoute.js';
 
 const rawPort = process.env.GARAM_SERVER_PORT || process.env.WS_PORT || process.env.PORT;
 const parsedPort = Number(rawPort);
@@ -89,14 +90,14 @@ function decrementIpCount(clientIp: string): void {
 const roomRegistry = new RoomRegistry();
 const gameRoom = roomRegistry.getOrCreate('GRM-CITADEL').room;
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
   const corsOrigin = origin && isOriginAllowed(origin) ? origin : '*';
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': corsOrigin,
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Range',
     });
     res.end();
     return;
@@ -131,9 +132,13 @@ const server = http.createServer((req, res) => {
     );
     return;
   }
+  if (await handleExportRequest(req, res, corsOrigin)) {
+    return;
+  }
   res.writeHead(404);
   res.end();
 });
+server.requestTimeout = 0;
 
 const wss = new WebSocketServer({
   noServer: true,

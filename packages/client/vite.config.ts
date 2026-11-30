@@ -153,6 +153,29 @@ function attachCs2goMiddleware(server: ViteDevServer | PreviewServer): void {
       return;
     }
 
+    if (
+      normalized === '/GARAM-ZERO-HOUR-FULL-EXPORT.tar.gz' ||
+      normalized === '/GARAM-ZERO-HOUR-FULL-EXPORT.inventory.json'
+    ) {
+      const exportFileName = normalized.slice(1);
+      const exportAbs = path.resolve(__dirname, '../..', exportFileName);
+      if (fs.existsSync(exportAbs) && fs.statSync(exportAbs).isFile()) {
+        const stat = fs.statSync(exportAbs);
+        const isTarGz = exportFileName.endsWith('.tar.gz');
+        res.statusCode = 200;
+        res.setHeader('Content-Type', isTarGz ? 'application/gzip' : 'application/json; charset=utf-8');
+        res.setHeader('Content-Length', String(stat.size));
+        res.setHeader('Content-Disposition', `attachment; filename="${exportFileName}"`);
+        res.setHeader('Cache-Control', 'no-store');
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
+        fs.createReadStream(exportAbs).pipe(res);
+        return;
+      }
+    }
+
     const isExplicitCs2go = normalized.startsWith('/cs2go-assets/');
     let rel: string | null = null;
     let candidate: string | null = null;
@@ -250,6 +273,57 @@ function serveCs2goAssetsPlugin(): Plugin {
   };
 }
 
+const API_TARGET = `http://127.0.0.1:${process.env.GARAM_SERVER_PORT || process.env.WS_PORT || 2567}`;
+const EXPORT_ARCHIVE_ABS = path.resolve(__dirname, '../../GARAM-ZERO-HOUR-FULL-EXPORT.tar.gz');
+const API_PROXY = {
+  '/api': {
+    target: API_TARGET,
+    changeOrigin: false,
+    timeout: 0,
+    proxyTimeout: 0,
+    configure(proxy: { on: (event: string, cb: (...args: unknown[]) => void) => void }) {
+      proxy.on('error', (_err: unknown, reqArg: unknown, resArg: unknown) => {
+        const req = reqArg as IncomingMessage;
+        const res = resArg as ServerResponse;
+        if (!res || res.headersSent || res.writableEnded) return;
+        const reqPath = (req.url || '/').split('?')[0];
+        if (
+          reqPath === '/api/export/full' &&
+          (req.method === 'GET' || req.method === 'HEAD') &&
+          fs.existsSync(EXPORT_ARCHIVE_ABS) &&
+          fs.statSync(EXPORT_ARCHIVE_ABS).isFile()
+        ) {
+          const stat = fs.statSync(EXPORT_ARCHIVE_ABS);
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/gzip');
+          res.setHeader(
+            'Content-Disposition',
+            'attachment; filename="GARAM-ZERO-HOUR-FULL-EXPORT.tar.gz"'
+          );
+          res.setHeader('Content-Length', String(stat.size));
+          res.setHeader('Accept-Ranges', 'bytes');
+          res.setHeader('Cache-Control', 'no-store');
+          res.setHeader('X-Accel-Buffering', 'no');
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          const rs = fs.createReadStream(EXPORT_ARCHIVE_ABS, { highWaterMark: 256 * 1024 });
+          rs.on('error', () => {
+            if (!res.destroyed) res.destroy();
+          });
+          res.on('close', () => rs.destroy());
+          rs.pipe(res);
+          return;
+        }
+        res.statusCode = 502;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ error: 'Upstream API server temporarily unavailable' }));
+      });
+    },
+  },
+};
+
 export default defineConfig({
   root: '.',
   publicDir: 'public',
@@ -258,9 +332,15 @@ export default defineConfig({
   server: {
     port: 3000,
     host: true,
+    proxy: API_PROXY,
     fs: {
       allow: [path.resolve(__dirname, '../..')],
     },
+  },
+  preview: {
+    port: 3000,
+    host: true,
+    proxy: API_PROXY,
   },
   resolve: {
     dedupe: ['three'],
