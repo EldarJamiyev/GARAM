@@ -7,6 +7,8 @@ import { ViewmodelLighting } from './ViewmodelLighting.js';
 import { computeViewmodelFov, VIEWMODEL_NEAR_PLANE } from '../viewmodel/ViewmodelRig.js';
 import { BuyOperatorPreview } from '../ui/BuyOperatorPreview.js';
 import { MapVisibilityCuller } from './MapVisibilityCuller.js';
+import { getCs2goMapSkyHdrUrl } from './CS2GoAssetCatalog.js';
+import type { Cs2goMapConfig } from '../maps/Cs2goMapMaterialHydrator.js';
 
 import { QualityTier, FpsLimit, settingsStore } from '../core/SettingsStore.js';
 
@@ -75,6 +77,15 @@ export class SceneManager {
   private pacingTimerId: number | null = null;
   private lastPacedFrameMs = 0;
   private playerFeetShadow: THREE.Mesh;
+  private activeLobbyCamera: {
+    fov: number;
+    position: { x: number; y: number; z: number };
+    target: { x: number; y: number; z: number };
+  } = {
+    fov: DUST2_LOBBY_CAMERA.fov,
+    position: { ...DUST2_LOBBY_CAMERA.position },
+    target: { ...DUST2_LOBBY_CAMERA.target },
+  };
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
@@ -106,7 +117,7 @@ export class SceneManager {
     // 1. World Scene & Camera with crisp CS_OFFICE winter daylight atmospheric perspective
     this.worldScene = new THREE.Scene();
     this.worldScene.fog = new THREE.FogExp2(0xd6e1ec, 0.0032);
-    this.worldCamera = new THREE.PerspectiveCamera(90, window.innerWidth / window.innerHeight, 0.05, 600);
+    this.worldCamera = new THREE.PerspectiveCamera(90, window.innerWidth / window.innerHeight, 0.05, 2400);
 
     // 2. Viewmodel Scene & Camera (Dual-pass at CS2 Default 60 deg FOV, max 66 deg narrow, near 0.05m)
     this.viewmodelScene = new THREE.Scene();
@@ -264,10 +275,18 @@ export class SceneManager {
     return vmEnvTarget;
   }
 
-  private loadHdrEnvironment(renderer: THREE.WebGLRenderer): void {
+  private activeHdrUrl = '';
+
+  private loadHdrEnvironment(renderer: THREE.WebGLRenderer, url = getCs2goMapSkyHdrUrl('de_dust2')): void {
+    if (this.activeHdrUrl === url) return;
+    this.activeHdrUrl = url;
     new RGBELoader().load(
-      '/textures/skybox/kloofendal_1k.hdr',
+      url,
       (texture) => {
+        if (this.activeHdrUrl !== url) {
+          texture.dispose();
+          return;
+        }
         const pmremGen = new THREE.PMREMGenerator(renderer);
         pmremGen.compileEquirectangularShader();
         const envTarget = pmremGen.fromEquirectangular(texture);
@@ -290,8 +309,13 @@ export class SceneManager {
     );
   }
 
+  public loadMapHdrEnvironment(mapId: string): void {
+    if (this.isSoftwareGl) return;
+    this.loadHdrEnvironment(this.renderer, getCs2goMapSkyHdrUrl(mapId));
+  }
+
   private buildAtmosphericSky(): THREE.Mesh {
-    const skyGeo = new THREE.SphereGeometry(450, 32, 24);
+    const skyGeo = new THREE.SphereGeometry(1800, 32, 24);
 
     const vShader = `
       varying vec3 vWorldPosition;
@@ -533,13 +557,13 @@ export class SceneManager {
   }
 
   public configureNukeAtmosphere(): void {
-    this.horizonMesh.visible = true;
-    this.worldScene.fog = new THREE.FogExp2(0xd8cfc2, 0.0032);
-    this.hemiLight.color.setHex(0x9bc4e8);
-    this.hemiLight.groundColor.setHex(0x6b6f75);
-    this.hemiLight.intensity = 0.85;
+    this.horizonMesh.visible = false;
+    this.worldScene.fog = new THREE.FogExp2(0xcbd6e2, 0.0014);
+    this.hemiLight.color.setHex(0x8fc0e8);
+    this.hemiLight.groundColor.setHex(0x5a6169);
+    this.hemiLight.intensity = 0.88;
 
-    this.sunLight.color.setHex(0xfff1d6);
+    this.sunLight.color.setHex(0xfff4df);
     this.sunLight.intensity = 2.65;
     this.sunLight.position.set(52, 60, -28);
     this.sunLight.target.position.set(4, 2.0, -4);
@@ -557,14 +581,14 @@ export class SceneManager {
   }
 
   public configureInfernoAtmosphere(): void {
-    this.horizonMesh.visible = true;
-    this.worldScene.fog = new THREE.FogExp2(0xdad4c4, 0.0034);
-    this.hemiLight.color.setHex(0x8bbde8);
-    this.hemiLight.groundColor.setHex(0x8c7258);
-    this.hemiLight.intensity = 0.72;
+    this.horizonMesh.visible = false;
+    this.worldScene.fog = new THREE.FogExp2(0xdad2c4, 0.0014);
+    this.hemiLight.color.setHex(0x89bbe8);
+    this.hemiLight.groundColor.setHex(0x886e54);
+    this.hemiLight.intensity = 0.82;
 
-    this.sunLight.color.setHex(0xffe8c2);
-    this.sunLight.intensity = 2.95;
+    this.sunLight.color.setHex(0xffe9c8);
+    this.sunLight.intensity = 2.9;
     this.sunLight.position.set(58, 48, 34);
     this.sunLight.target.position.set(0, 1.5, 0);
     this.sunLight.target.updateMatrixWorld(true);
@@ -606,15 +630,102 @@ export class SceneManager {
 
   public configureMapAtmosphere(mapId: string): void {
     if (mapId === 'cs_office') this.configureOfficeAtmosphere();
-    else if (mapId === 'de_nuke') this.configureNukeAtmosphere();
-    else if (mapId === 'de_inferno') this.configureInfernoAtmosphere();
+    else if (mapId === 'de_nuke' || mapId === 'cs2_nuke') this.configureNukeAtmosphere();
+    else if (mapId === 'de_inferno' || mapId === 'cs2_inferno') this.configureInfernoAtmosphere();
     else if (mapId === 'fy_snow') this.configureSnowAtmosphere();
     else this.configureDust2Atmosphere();
   }
 
+  /**
+   * Applies authentic per-map sun direction, color, ambient hemisphere bounce, and light-centered
+   * shadow frustum from a CS2GO `*-config.json` (preserving natural visibility on high-elevation
+   * maps like Vertigo at Y=+299m and Cache at Y=+41m).
+   */
+  public applyCs2goConfigAtmosphere(
+    cfg: Cs2goMapConfig | null | undefined,
+    mapCenter: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 }
+  ): void {
+    this.horizonMesh.visible = false;
+    if (!cfg) return;
+
+    if (cfg.ambient) {
+      this.hemiLight.color.setHex(cfg.ambient.skyColor || 0x9ec5e8);
+      this.hemiLight.groundColor.setHex(cfg.ambient.groundColor || 0x6b6054);
+      this.hemiLight.intensity = Math.max(0.74, Math.min(1.12, (cfg.ambient.intensity || 1.2) * 0.62));
+      this.hemiLight.updateMatrixWorld(true);
+    }
+
+    if (cfg.sun) {
+      const pitchRad = THREE.MathUtils.degToRad(Math.max(15, Math.min(82, cfg.sun.pitch || 55)));
+      const yawRad = THREE.MathUtils.degToRad(cfg.sun.yaw || 45);
+      const dist = 85;
+      const horiz = Math.cos(pitchRad) * dist;
+      const sx = mapCenter.x + Math.cos(yawRad) * horiz;
+      const sy = mapCenter.y + Math.sin(pitchRad) * dist;
+      const sz = mapCenter.z + Math.sin(yawRad) * horiz;
+
+      this.sunLight.color.setHex(cfg.sun.color || 0xfff2dc);
+      this.sunLight.intensity = Math.max(2.1, Math.min(3.15, (cfg.sun.intensity || 7.5) * 0.34));
+      this.sunLight.position.set(sx, sy, sz);
+      this.sunLight.target.position.set(mapCenter.x, mapCenter.y, mapCenter.z);
+      this.sunLight.target.updateMatrixWorld(true);
+      this.sunLight.updateMatrixWorld(true);
+
+      const d = 68;
+      this.sunLight.shadow.camera.left = -d;
+      this.sunLight.shadow.camera.right = d;
+      this.sunLight.shadow.camera.top = d;
+      this.sunLight.shadow.camera.bottom = -d;
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+    }
+
+    // Subtle distance haze that never washes out 3D skyboxes
+    const fogTint = cfg.ambient?.skyColor
+      ? new THREE.Color(cfg.ambient.skyColor).lerp(new THREE.Color(0xdad4c8), 0.55)
+      : new THREE.Color(0xd8d2c6);
+    this.worldScene.fog = new THREE.FogExp2(fogTint.getHex(), 0.0012);
+    this.invalidateShadows();
+  }
+
+  public setLobbyCameraForMap(
+    mapId: string,
+    desc: {
+      spawnPoints: {
+        VANGUARD_CT: { x: number; y: number; z: number };
+        OBSIDIAN_T: { x: number; y: number; z: number };
+      };
+      bombsites: {
+        A: { center: { x: number; y: number; z: number } };
+        B: { center: { x: number; y: number; z: number } };
+      };
+    }
+  ): void {
+    if (mapId === 'de_dust2') {
+      this.activeLobbyCamera = {
+        fov: DUST2_LOBBY_CAMERA.fov,
+        position: { ...DUST2_LOBBY_CAMERA.position },
+        target: { ...DUST2_LOBBY_CAMERA.target },
+      };
+      return;
+    }
+
+    const ct = desc.spawnPoints.VANGUARD_CT;
+    const siteA = desc.bombsites.A.center;
+    const siteB = desc.bombsites.B.center;
+    const midX = (siteA.x + siteB.x) * 0.5;
+    const midY = (siteA.y + siteB.y) * 0.5;
+    const midZ = (siteA.z + siteB.z) * 0.5;
+
+    this.activeLobbyCamera = {
+      fov: 66,
+      position: { x: ct.x, y: ct.y + 2.35, z: ct.z },
+      target: { x: midX, y: Math.max(ct.y + 1.4, midY + 1.2), z: midZ },
+    };
+  }
+
   public update(dt: number, cameraPos: THREE.Vector3, currentZone?: string): void {
     this.skyMesh.position.copy(cameraPos);
-    this.playerFeetShadow.position.set(cameraPos.x, Math.max(0.02, cameraPos.y - 1.66), cameraPos.z);
+    this.playerFeetShadow.position.set(cameraPos.x, cameraPos.y - 1.66, cameraPos.z);
     if (this.horizonMesh.visible) {
       this.horizonMesh.position.set(cameraPos.x, 0, cameraPos.z);
     }
@@ -767,20 +878,21 @@ export class SceneManager {
   }
 
   public prepareLobbyWorldFrame(nowMs: number, bots: ReadonlyArray<{ mesh: THREE.Object3D }>): void {
-    if (Math.abs(this.worldCamera.fov - DUST2_LOBBY_CAMERA.fov) > 0.01) {
-      this.worldCamera.fov = DUST2_LOBBY_CAMERA.fov;
+    const cam = this.activeLobbyCamera;
+    if (Math.abs(this.worldCamera.fov - cam.fov) > 0.01) {
+      this.worldCamera.fov = cam.fov;
       this.worldCamera.updateProjectionMatrix();
     }
     const t = nowMs * 0.00018;
     this.worldCamera.position.set(
-      DUST2_LOBBY_CAMERA.position.x + Math.sin(t) * 0.22,
-      DUST2_LOBBY_CAMERA.position.y + Math.sin(t * 0.7) * 0.03,
-      DUST2_LOBBY_CAMERA.position.z + Math.cos(t * 0.85) * 0.18
+      cam.position.x + Math.sin(t) * 0.22,
+      cam.position.y + Math.sin(t * 0.7) * 0.03,
+      cam.position.z + Math.cos(t * 0.85) * 0.18
     );
     this.worldCamera.lookAt(
-      DUST2_LOBBY_CAMERA.target.x,
-      DUST2_LOBBY_CAMERA.target.y,
-      DUST2_LOBBY_CAMERA.target.z
+      cam.target.x,
+      cam.target.y,
+      cam.target.z
     );
     this.worldCamera.updateMatrixWorld(true);
 

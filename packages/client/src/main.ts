@@ -113,10 +113,11 @@ export class GaramGame {
     const spawnPos = { x: baseSpawn.x, y: baseSpawn.y, z: baseSpawn.z };
     const player = new KinematicPlayerController(spawnPos.x, spawnPos.y, spawnPos.z);
 
-    const mapData = buildArenaMap(mapDesc.id, this.sceneManager.worldScene, droppedWeapons, () => {
+    const mapData = buildArenaMap(mapDesc.id, this.sceneManager.worldScene, droppedWeapons, (culler) => {
+      this.sceneManager.setMapVisibility(culler ?? null);
       radar.bakeFromScene(this.renderer, this.sceneManager.worldScene);
       this.sceneManager.invalidateShadows();
-    });
+    }, this.sceneManager);
     if (mapDesc.id !== 'de_dust2') radar.bakeFromScene(this.renderer, this.sceneManager.worldScene);
     const spatialGrid = new SpatialGrid(mapData.blocks, 6);
 

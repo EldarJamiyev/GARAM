@@ -10,6 +10,8 @@ import {
 } from './KutuzaAssetCatalog.js';
 import {
   getCs2goWeaponUrls,
+  getCs2goKnifeWorldUrl,
+  getCs2goGrenadeModelUrl,
   CS2GO_VIEWMODEL_ROTATION_3P,
   resolveCs2goWeaponMapping,
 } from './CS2GoAssetCatalog.js';
@@ -506,53 +508,69 @@ export class OperatorArmIK {
     this.applyWeaponSpec(spec);
 
     let model: THREE.Object3D | null = null;
-    let shouldTryGlb = true;
-    if (spec.manifestKey) {
-      const manifest = await getAssetManifest();
-      shouldTryGlb = !!manifest[spec.manifestKey];
-    }
+    const assets = AssetManager.getInstance();
 
-    if (shouldTryGlb) {
-      model = await AssetManager.getInstance().loadModel(spec.modelPath, {
-        targetLength: spec.targetLength,
-        anchorBoneName: spec.stance === 'melee' ? undefined : 'weapon_hand_r',
-        centerPivot: spec.stance === 'melee',
+    // 1. Primary: cs2go-assets-v1 (all 34 firearms, 22 knives, 6 grenades, C4)
+    if (resolveCs2goWeaponMapping(spec.id)) {
+      model = await assets.loadModelWithFallback(getCs2goWeaponUrls(spec.id, false), {
+        targetLength: KUTUZA_WORLD_TARGET_LENGTH[spec.id] ?? spec.targetLength,
+        anchorBoneName: 'ag1_hand_r',
+        centerPivot: true,
+        rotationEuler: CS2GO_VIEWMODEL_ROTATION_3P,
         envMapIntensity: 1.5,
+        castShadow: true,
+        receiveShadow: true,
+      });
+    } else if (getCs2goGrenadeModelUrl(spec.id)) {
+      model = await assets.loadModelWithFallback([getCs2goGrenadeModelUrl(spec.id)!], {
+        targetLength: KUTUZA_WORLD_TARGET_LENGTH[spec.id] ?? spec.targetLength,
+        centerPivot: true,
+        envMapIntensity: 1.5,
+        castShadow: true,
+        receiveShadow: true,
+      });
+    } else if (spec.stance === 'melee') {
+      model = await assets.loadModelWithFallback([getCs2goKnifeWorldUrl(spec.id)], {
+        targetLength: KUTUZA_WORLD_TARGET_LENGTH[spec.id] ?? spec.targetLength,
+        centerPivot: true,
+        envMapIntensity: 1.65,
         castShadow: true,
         receiveShadow: true,
       });
     }
 
-    if (!model && resolveCs2goWeaponMapping(spec.id)) {
-      model = await AssetManager.getInstance().loadModelWithFallback(
-        getCs2goWeaponUrls(spec.id, false),
-        {
-          targetLength: KUTUZA_WORLD_TARGET_LENGTH[spec.id] ?? spec.targetLength,
+    // 2. Fallback: local bundled GLBs if cs2go asset unavailable
+    if (!model) {
+      let shouldTryGlb = true;
+      if (spec.manifestKey) {
+        const manifest = await getAssetManifest();
+        shouldTryGlb = !!manifest[spec.manifestKey];
+      }
+      if (shouldTryGlb) {
+        model = await assets.loadModel(spec.modelPath, {
+          targetLength: spec.targetLength,
           anchorBoneName: spec.stance === 'melee' ? undefined : 'weapon_hand_r',
           centerPivot: spec.stance === 'melee',
-          rotationEuler: CS2GO_VIEWMODEL_ROTATION_3P,
           envMapIntensity: 1.5,
           castShadow: true,
           receiveShadow: true,
-        }
-      );
+        });
+      }
     }
 
+    // 3. Secondary fallback: Kutuza catalog
     if (!model) {
       const kutuzaEntry = await kutuzaCatalog.getWeaponEntry(spec.id);
       if (kutuzaEntry) {
-        model = await AssetManager.getInstance().loadModelWithFallback(
-          getKutuzaUrls(kutuzaEntry),
-          {
-            targetLength: KUTUZA_WORLD_TARGET_LENGTH[spec.id] ?? spec.targetLength,
-            anchorBoneName: spec.stance === 'melee' ? undefined : 'weapon_hand_r',
-            centerPivot: spec.stance === 'melee',
-            rotationEuler: KUTUZA_WEAPON_3P_ROTATION,
-            envMapIntensity: 1.5,
-            castShadow: true,
-            receiveShadow: true,
-          }
-        );
+        model = await assets.loadModelWithFallback(getKutuzaUrls(kutuzaEntry), {
+          targetLength: KUTUZA_WORLD_TARGET_LENGTH[spec.id] ?? spec.targetLength,
+          anchorBoneName: spec.stance === 'melee' ? undefined : 'weapon_hand_r',
+          centerPivot: spec.stance === 'melee',
+          rotationEuler: KUTUZA_WEAPON_3P_ROTATION,
+          envMapIntensity: 1.5,
+          castShadow: true,
+          receiveShadow: true,
+        });
       }
     }
 

@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'packages/assets/public');
@@ -131,9 +133,8 @@ async function runFetch() {
     const dst = path.join(OUT_DIR, part.name);
     console.log(`[pack-cs2go-release] Downloading ${url}...`);
     const resp = await fetch(url);
-    if (!resp.ok) throw new Error(`Failed ${url}: HTTP ${resp.status}`);
-    const buf = Buffer.from(await resp.arrayBuffer());
-    fs.writeFileSync(dst, buf);
+    if (!resp.ok || !resp.body) throw new Error(`Failed ${url}: HTTP ${resp.status}`);
+    await pipeline(Readable.fromWeb(resp.body), fs.createWriteStream(dst));
     if (process.platform === 'win32') {
       execFileSync(
         'powershell',

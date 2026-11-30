@@ -15,6 +15,7 @@ import {
 } from './KutuzaAssetCatalog.js';
 import {
   loadCs2goAgentCatalog,
+  pickCs2goAgentForOperator,
   resolveCs2goUrl,
 } from './CS2GoAssetCatalog.js';
 import { OperatorArmIK, WORLD_WEAPON_CATALOG, resolveWorldWeaponSpec } from './OperatorArmIK.js';
@@ -563,14 +564,12 @@ export class OperatorRig {
     const initialWeaponId = team === 'Vanguard' ? 'vanguard-m4' : 'garam-47';
 
     let agentModel: THREE.Object3D | null = null;
-    // 1. Prefer native CS2GO agent roster GLBs (80 agents, meters/Y-up)
+    // 1. Prefer native cs2go-assets-v1 agent roster GLBs (141 roster entries; 35 CT / 44 T unique models)
     const targetTeam = team === 'Vanguard' ? 'ct' : 't';
     const roster = await loadCs2goAgentCatalog();
-    const idNorm = (preferredKutuzaId ?? operatorName ?? '').toLowerCase();
-    const matchedAgent =
-      roster.find((a) => a.team === targetTeam && (a.id === preferredKutuzaId || (idNorm && a.name.toLowerCase().includes(idNorm)))) ??
-      roster.find((a) => a.team === targetTeam);
+    const matchedAgent = pickCs2goAgentForOperator(roster, targetTeam, operatorName, preferredKutuzaId);
     if (matchedAgent) {
+      const priority = this.showcaseMode || operatorName.includes('Preview') ? 2 : 0;
       agentModel = await assetManager.loadModel(resolveCs2goUrl(matchedAgent.model), {
         targetHeight: 1.82,
         centerAtFeet: true,
@@ -578,6 +577,7 @@ export class OperatorRig {
         envMapIntensity: 1.35,
         castShadow: true,
         receiveShadow: true,
+        priority,
       });
     }
 
@@ -646,28 +646,28 @@ export class OperatorRig {
     }
     if (!this.c4GlbLoaded) {
       this.c4GlbLoaded = true;
-      void kutuzaCatalog
-        .getModelEntry(KUTUZA_MISC_MODELS.c4)
-        .then((entry) => {
-          const urls = [
-            resolveCs2goUrl('/models/c4.glb'),
-            ...(entry ? getKutuzaUrls(entry) : []),
-            '/models/c4.glb',
-          ];
-          return AssetManager.getInstance().loadModelWithFallback(urls, {
+      void (async () => {
+        const am = AssetManager.getInstance();
+        let glb = await am.loadModelWithFallback([resolveCs2goUrl('/models/c4.glb')], {
+          targetLength: 0.28,
+          centerAtFeet: false,
+          envMapIntensity: 1.5,
+        });
+        if (!glb) {
+          const entry = await kutuzaCatalog.getModelEntry(KUTUZA_MISC_MODELS.c4);
+          const fallbackUrls = [...(entry ? getKutuzaUrls(entry) : []), '/models/c4.glb'];
+          glb = await am.loadModelWithFallback(fallbackUrls, {
             targetLength: 0.28,
             centerAtFeet: false,
             envMapIntensity: 1.5,
           });
-        })
-        .then((glb) => {
-          if (this.isDisposed || !glb || !this.c4BackPack) return;
-          for (const child of [...this.c4BackPack.children]) {
-            this.c4BackPack.remove(child);
-          }
-          this.c4BackPack.add(glb);
-        })
-        .catch(() => {});
+        }
+        if (this.isDisposed || !glb || !this.c4BackPack) return;
+        for (const child of [...this.c4BackPack.children]) {
+          this.c4BackPack.remove(child);
+        }
+        this.c4BackPack.add(glb);
+      })().catch(() => {});
     }
     return this.c4BackPack;
   }

@@ -37,22 +37,20 @@ import {
   getBotMapConfigForMap as getSharedBotMapConfig,
   DE_DUST2_BOT_MAP_CONFIG,
   CS_OFFICE_BOT_MAP_CONFIG,
-  DE_NUKE_BOT_MAP_CONFIG,
-  DE_INFERNO_BOT_MAP_CONFIG,
   FY_SNOW_BOT_MAP_CONFIG,
 } from '../match/BotAISystem.js';
 import { buildDeDust2Map } from '../maps/DeDust2Map.js';
 import { buildCsOfficeMap } from '../maps/CsOfficeMap.js';
-import { buildDeNukeMap } from '../maps/DeNukeMap.js';
-import { buildDeInfernoMap } from '../maps/DeInfernoMap.js';
 import { buildFySnowMap } from '../maps/FySnowMap.js';
 import { buildCs2goArenaMap } from '../maps/CS2GoMapBuilder.js';
+import type { Cs2goMapConfig } from '../maps/Cs2goMapMaterialHydrator.js';
 import { ChickenAmbientManager } from '../maps/ChickenAmbientManager.js';
 import { BreakablePropManager } from '../maps/BreakablePropManager.js';
 import { SprayManager, SprayEmblemId } from '../combat/SprayManager.js';
 import { RadioCommsManager } from '../match/RadioCommsManager.js';
 import { HostageManager } from '../match/HostageManager.js';
 import { SceneManager } from '../render/SceneManager.js';
+import type { MapVisibilityCuller } from '../render/MapVisibilityCuller.js';
 import { AssetManager } from '../render/AssetManager.js';
 import { WeaponController, WeaponCombatCallbacks } from '../combat/WeaponController.js';
 import { RoundManager, RoundCallbacks, RoundPhase } from '../match/RoundManager.js';
@@ -138,10 +136,6 @@ export function getBotMapConfigForMap(mapId: ActiveMapId): BotMapConfig {
   switch (mapId) {
     case 'cs_office':
       return CS_OFFICE_BOT_MAP_CONFIG;
-    case 'de_nuke':
-      return DE_NUKE_BOT_MAP_CONFIG;
-    case 'de_inferno':
-      return DE_INFERNO_BOT_MAP_CONFIG;
     case 'fy_snow':
       return FY_SNOW_BOT_MAP_CONFIG;
     case 'de_dust2':
@@ -155,28 +149,35 @@ export function buildArenaMap(
   mapId: ActiveMapId,
   worldScene: THREE.Scene,
   droppedWeapons: DroppedWeaponManager,
-  onDust2Ready?: () => void
+  onDust2Ready?: (culler?: MapVisibilityCuller | null, config?: Cs2goMapConfig | null) => void,
+  sceneManager?: SceneManager
 ): { blocks: MapBlockCollider[]; colliders: AABBCollider[]; bots: BotEntity[] } {
   switch (mapId) {
-    case 'cs_office':
-      return buildCsOfficeMap(worldScene);
-    case 'de_nuke':
-      return buildDeNukeMap(worldScene);
-    case 'de_inferno':
-      return buildDeInfernoMap(worldScene);
-    case 'fy_snow':
-      return buildFySnowMap(worldScene, droppedWeapons);
     case 'de_mirage':
-    case 'de_vertigo':
-    case 'de_cache':
-    case 'cs2_dust2':
-    case 'cs2_inferno':
-    case 'cs2_nuke':
-      return buildCs2goArenaMap(mapId, worldScene, droppedWeapons, () => {
-        onDust2Ready?.();
+      return buildCs2goArenaMap(mapId, worldScene, droppedWeapons, {
+        capabilities: sceneManager
+          ? {
+              supportsBptc: sceneManager.supportsBptc,
+              supportsS3tc: sceneManager.supportsS3tc,
+              isSoftwareGl: sceneManager.isSoftwareGl,
+            }
+          : undefined,
+        onGlbReady: ({ culler, config }) => {
+          const desc = getMapDescriptor(mapId);
+          const mapCenter = {
+            x: (desc.bounds.minX + desc.bounds.maxX) * 0.5,
+            y: (desc.spawnPoints.VANGUARD_CT.y + desc.spawnPoints.OBSIDIAN_T.y) * 0.5,
+            z: (desc.bounds.minZ + desc.bounds.maxZ) * 0.5,
+          };
+          sceneManager?.applyCs2goConfigAtmosphere(config, mapCenter);
+          onDust2Ready?.(culler ?? null, config ?? null);
+        },
+        onTexturesHydrated: () => {
+          sceneManager?.invalidateShadows();
+        },
       });
     default:
-      return buildDeDust2Map(worldScene, onDust2Ready);
+      return buildDeDust2Map(worldScene, () => onDust2Ready?.(null, null));
   }
 }
 
@@ -444,6 +445,7 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
 
   ctx.hostageManager.configure(false, mapDesc.hostageSpawns, mapDesc.rescueZones);
   ctx.roundManager?.setObjectiveType('bomb');
+  ctx.sceneManager?.setLobbyCameraForMap(mapDesc.id, mapDesc);
 
   if (typeof window !== 'undefined') {
     (window as unknown as Record<string, unknown>).__garamMatchTest = {
@@ -470,6 +472,36 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
         playerDeaths: ctx.playerManager.deaths,
         uiState: ctx.inputManager?.uiState ?? 'PAUSED',
       }),
+      getMapStatus: () => {
+        const root = ctx.worldScene.children.find((c) => c.userData?.isMapRoot);
+        let meshCount = 0;
+        let texturedMats = 0;
+        let untexturedMats = 0;
+        const seen = new Set<THREE.Material>();
+        if (root) {
+          root.traverse((o) => {
+            if (!(o instanceof THREE.Mesh)) return;
+            meshCount++;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) {
+              if (seen.has(m)) continue;
+              seen.add(m);
+              const std = m as THREE.MeshStandardMaterial;
+              if (std.map) texturedMats++;
+              else untexturedMats++;
+            }
+          });
+        }
+        return {
+          mapId: settingsStore.settings.mapId,
+          rootName: root?.name ?? null,
+          hydrationDone: Boolean(root?.userData?.hydrationDone),
+          meshCount,
+          texturedMats,
+          untexturedMats,
+          childNames: root ? root.children.map((c) => c.name) : [],
+        };
+      },
     };
   }
 }
@@ -498,18 +530,35 @@ export function switchActiveMap(ctx: GameContext, mapId: ActiveMapId): void {
     }
   }
   for (const root of toRemove) {
+    const ac = root.userData?.abortController as AbortController | undefined;
+    if (ac && typeof ac.abort === 'function') ac.abort();
+    const hydrated = root.userData?.hydratedTextures as THREE.Texture[] | undefined;
+    if (Array.isArray(hydrated)) {
+      for (const tex of hydrated) tex.dispose();
+      hydrated.length = 0;
+    }
     ctx.worldScene.remove(root);
     AssetManager.disposeObject3D(root, true);
   }
 
+  ctx.sceneManager?.setMapVisibility(null);
   ctx.sceneManager?.configureMapAtmosphere(mapId);
+  ctx.sceneManager?.setLobbyCameraForMap(mapId, desc);
+  void ctx.sceneManager?.loadMapHdrEnvironment(mapId);
 
-  const mapData = buildArenaMap(mapId, ctx.worldScene, ctx.droppedWeapons, () => {
-    if (ctx.renderer) {
-      ctx.radar.bakeFromScene(ctx.renderer, ctx.worldScene);
-    }
-    ctx.sceneManager?.invalidateShadows();
-  });
+  const mapData = buildArenaMap(
+    mapId,
+    ctx.worldScene,
+    ctx.droppedWeapons,
+    (culler) => {
+      ctx.sceneManager?.setMapVisibility(culler ?? null);
+      if (ctx.renderer) {
+        ctx.radar.bakeFromScene(ctx.renderer, ctx.worldScene);
+      }
+      ctx.sceneManager?.invalidateShadows();
+    },
+    ctx.sceneManager
+  );
 
   const mutableColliders = [...mapData.colliders];
   ctx.breakableProps?.initForMap(desc.breakables, mutableColliders);
@@ -521,7 +570,7 @@ export function switchActiveMap(ctx: GameContext, mapId: ActiveMapId): void {
   ctx.economy.setSpawnZones(desc.spawnZones);
   ctx.utilityManager.setMapBounds(desc.bounds);
   ctx.audio.setMapAcoustics(ctx.blocks, ctx.spatialGrid);
-  if (desc.id === 'de_dust2') {
+  if (desc.id === 'de_dust2' || desc.id === 'cs2_dust2') {
     void ctx.audio.loadMapAcousticsBinary();
   }
   ctx.roundManager?.setBombsites(desc.bombsites);
@@ -1565,6 +1614,8 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
       ctx.worldCamera.updateProjectionMatrix();
     },
     onVolumeChanged: (vol: number) => ctx.audio.setMasterVolume(vol),
+    onSfxVolumeChanged: (vol: number) => ctx.audio.setEffectsVolume?.(vol),
+    onMusicVolumeChanged: (vol: number) => ctx.audio.setMusicVolume?.(vol),
     onDifficultyChanged: (diff: BotDifficulty) => {
       ctx.botAI?.setDifficulty(diff);
       ctx.hud.addRadioMessage(`Bot Difficulty: ${diff.toUpperCase()}`);
@@ -1627,6 +1678,21 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
       ctx.sceneManager?.buyPreview.setLobbyWeapon(knifeId);
       ctx.hud.addRadioMessage(`Armory: Equipped ${knifeId.replace(/_/g, ' ').toUpperCase()}`);
     },
+    onGloveEquipped: (gloveId: string) => {
+      ctx.viewmodel.setGloveStyle(gloveId);
+      ctx.hud.addRadioMessage(`Armory: Equipped Gloves ${gloveId.toUpperCase()}`);
+    },
+    onSkinEquipped: (weaponId: string, skinId: string) => {
+      void ctx.viewmodel.setWeaponSkin(
+        weaponId,
+        skinId && skinId !== 'standard' ? { id: skinId, wear: 0.05, seed: 1 } : null
+      );
+      ctx.hud.addRadioMessage(`Armory: Applied ${skinId.toUpperCase()} to ${weaponId.toUpperCase()}`);
+    },
+    onMusicKitEquipped: (kitId: string) => {
+      ctx.audio.setMusicKit?.(kitId);
+      ctx.hud.addRadioMessage(`Music Kit Equipped: ${kitId.toUpperCase()}`);
+    },
     onOperatorChanged: (faction: PlayerFaction, operatorId: string) => {
       ctx.sceneManager?.buyPreview.setAgentModel(faction, operatorId);
     },
@@ -1636,6 +1702,7 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
     onUiClick: () => {
       ctx.audio.playFireModeSwitch();
     },
+    musicPlayer: ctx.audio.musicPlayer,
   };
 }
 

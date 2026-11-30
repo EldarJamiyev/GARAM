@@ -2000,9 +2000,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "team": "Vanguard",
     "waypoints": [
       {
-        "x": 2.96,
+        "x": 6.5,
         "y": 1.625,
-        "z": -56.24
+        "z": -58.5
       },
       {
         "x": 28.12,

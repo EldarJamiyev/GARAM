@@ -158,16 +158,7 @@ const VALID_FPS_LIMITS: ReadonlySet<FpsLimit> = new Set([
 ]);
 const VALID_MAP_IDS: ReadonlySet<ActiveMapId> = new Set([
   'de_dust2',
-  'cs_office',
-  'de_nuke',
-  'de_inferno',
-  'fy_snow',
   'de_mirage',
-  'de_vertigo',
-  'de_cache',
-  'cs2_dust2',
-  'cs2_inferno',
-  'cs2_nuke',
 ]);
 
 export class SettingsStore {

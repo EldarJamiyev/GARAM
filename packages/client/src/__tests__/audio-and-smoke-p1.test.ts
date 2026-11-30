@@ -77,7 +77,7 @@ describe('P1: Volumetric SmokeRenderer, FireBillboardVisual, Diffraction Audio &
     player.setVolume(0.8, 0.5);
     player.play('menu');
     expect(player.currentCue).toBe('menu');
-    expect(fakeAudio.src).toContain('/audio/cs2go/music-menu.ogg');
+    expect(fakeAudio.src).toContain('/cs2go-assets/audio/source/music-menu.ogg');
     expect(fakeAudio.volume).toBeCloseTo(0.8 * 0.5 * 0.85, 3);
 
     player.suspend();

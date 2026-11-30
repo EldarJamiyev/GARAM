@@ -11,6 +11,7 @@ import {
 } from '@garam/shared';
 import { BotEntity } from '../maps/CsOfficeMap.js';
 import { settingsStore } from '../core/SettingsStore.js';
+import { getCs2goMapRadarUrl } from '../render/CS2GoAssetCatalog.js';
 
 interface SpottedRecord {
   x: number;
@@ -43,8 +44,7 @@ export class RadarRenderer {
   public overviewMode = false;
   private contacts = new RadarContacts({ enemySeconds: 3, deathSeconds: 5, fadeSeconds: 1, altitudeMeters: 2 });
   private lastContactSampleMs = -Infinity;
-  private nukeUpperImg: HTMLImageElement | null = null;
-  private nukeLowerImg: HTMLImageElement | null = null;
+  private cs2goRadarImages = new Map<string, HTMLImageElement>();
 
   public toggleOverview(): boolean {
     this.overviewMode = !this.overviewMode;
@@ -64,14 +64,17 @@ export class RadarRenderer {
     return next;
   }
 
-  private ensureNukeRadarImages(): void {
-    if (typeof Image === 'undefined' || this.nukeUpperImg) return;
-    const upper = new Image();
-    upper.src = '/cs2go-assets/models/maps/nuke-radar.png';
-    const lower = new Image();
-    lower.src = '/cs2go-assets/models/maps/nuke-lower-radar.png';
-    this.nukeUpperImg = upper;
-    this.nukeLowerImg = lower;
+  private getCs2goRadarImage(mapId: string, lower = false): HTMLImageElement | null {
+    if (typeof Image === 'undefined') return null;
+    const url = getCs2goMapRadarUrl(mapId, lower);
+    if (!url) return null;
+    let img = this.cs2goRadarImages.get(url);
+    if (!img) {
+      img = new Image();
+      img.src = url;
+      this.cs2goRadarImages.set(url, img);
+    }
+    return img;
   }
   private bakeBounds = {
     minX: CS_OFFICE_BOUNDS.minX - 2,
@@ -292,27 +295,30 @@ export class RadarRenderer {
     const focusX = this.overviewMode ? (this.bakeBounds.minX + this.bakeBounds.maxX) * 0.5 : playerX;
     const focusZ = this.overviewMode ? (this.bakeBounds.minZ + this.bakeBounds.maxZ) * 0.5 : playerZ;
 
-    // Elevation-aware Nuke multi-floor overlay or baked top-down floorplan
-    if (settingsStore.settings.mapId === 'de_nuke') {
-      this.ensureNukeRadarImages();
-      const activeNukeImg = playerPos.y < -1.5 ? this.nukeLowerImg : this.nukeUpperImg;
-      if (activeNukeImg && activeNukeImg.complete && activeNukeImg.naturalWidth > 0) {
-        const { minX, maxX, minZ, maxZ } = this.bakeBounds;
-        ctx.save();
-        ctx.globalAlpha = 0.88;
-        ctx.drawImage(
-          activeNukeImg,
-          (minX - focusX) * s,
-          (minZ - focusZ) * s,
-          (maxX - minX) * s,
-          (maxZ - minZ) * s
-        );
-        ctx.restore();
-      }
+    // CS2GO radar map overlay (including lower-deck elevation switch on Nuke & Vertigo)
+    const activeMapId = settingsStore.settings.mapId;
+    const isMultiDeckLower =
+      ((activeMapId === 'de_nuke' || activeMapId === 'cs2_nuke') && playerPos.y < -1.5) ||
+      (activeMapId === 'de_vertigo' && playerPos.y < -3.0);
+    const cs2goRadarImg = this.getCs2goRadarImage(activeMapId, isMultiDeckLower);
+    let drewCs2goRadar = false;
+    if (cs2goRadarImg && cs2goRadarImg.complete && cs2goRadarImg.naturalWidth > 0) {
+      const { minX, maxX, minZ, maxZ } = this.bakeBounds;
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(
+        cs2goRadarImg,
+        (minX - focusX) * s,
+        (minZ - focusZ) * s,
+        (maxX - minX) * s,
+        (maxZ - minZ) * s
+      );
+      ctx.restore();
+      drewCs2goRadar = true;
     }
 
-    // 0. Composite Baked Top-Down Floorplan (if available)
-    if (this.bakedFloorCanvas) {
+    // 0. Composite Baked Top-Down Floorplan (if available and no CS2GO radar image drawn)
+    if (!drewCs2goRadar && this.bakedFloorCanvas) {
       const { minX, maxX, minZ, maxZ } = this.bakeBounds;
       const dx = (minX - focusX) * s;
       const dy = (minZ - focusZ) * s;

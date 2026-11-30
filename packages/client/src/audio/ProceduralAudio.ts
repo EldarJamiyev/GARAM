@@ -16,6 +16,18 @@ import { settingsStore } from '../core/SettingsStore.js';
 import { NativeAcoustics, SpatialAcousticsEngine, SoundRange } from './SpatialAcoustics.js';
 import { KitMusicPlayer, MusicCueName } from './KitMusicPlayer.js';
 import { fetchGzipped } from '../render/AssetManager.js';
+import {
+  CS2GO_WEAPON_AUDIO,
+  CS2GO_SOURCE_AUDIO,
+  getCs2goUtilityAudioUrl,
+  resolveCs2goUrl,
+} from '../render/CS2GoAssetCatalog.js';
+
+function cs2goPool(paths: string | readonly string[] | undefined): string[] | undefined {
+  if (!paths) return undefined;
+  if (typeof paths === 'string') return [resolveCs2goUrl(paths)];
+  return paths.map((p) => resolveCs2goUrl(p));
+}
 
 export type SurfaceMaterialType =
   | 'CONCRETE'
@@ -80,7 +92,21 @@ export class ProceduralAudio {
   private activeReloadBuffers: Array<{ src: AudioBufferSourceNode; gain: GainNode }> = [];
 
   constructor() {
-    // Pre-fetch lightweight core tactical .wavs & starter weapon pools without creating an AudioContext before user gesture
+    // Pre-fetch core cs2go-assets-v1 .ogg tactical & starter weapon pools without creating an AudioContext before user gesture
+    const coreCs2go = [
+      CS2GO_SOURCE_AUDIO.hit,
+      CS2GO_SOURCE_AUDIO.headshot,
+      CS2GO_SOURCE_AUDIO.knifeDeploy,
+      CS2GO_SOURCE_AUDIO.bombBeep,
+      CS2GO_SOURCE_AUDIO.bombPlant,
+      CS2GO_SOURCE_AUDIO.uiClick,
+      CS2GO_SOURCE_AUDIO.buy,
+      ...CS2GO_SOURCE_AUDIO.stepConcrete,
+      ...CS2GO_SOURCE_AUDIO.stepSand,
+    ];
+    for (const rel of coreCs2go) {
+      void this.prefetchRawAudio(resolveCs2goUrl(rel));
+    }
     for (const url of CORE_PREFETCH_AUDIO_PATHS) {
       void this.prefetchRawAudio(url);
     }
@@ -93,6 +119,20 @@ export class ProceduralAudio {
   public preloadWeaponAudio(weaponId: string): void {
     if (this.preloadedWeapons.has(weaponId)) return;
     this.preloadedWeapons.add(weaponId);
+    const cs2goSpec = CS2GO_WEAPON_AUDIO[weaponId];
+    if (cs2goSpec) {
+      for (const rel of [
+        cs2goSpec.fire,
+        cs2goSpec.distant,
+        cs2goSpec.draw,
+        cs2goSpec.clipout,
+        cs2goSpec.clipin,
+        cs2goSpec.bolt,
+        cs2goSpec.zoom,
+      ]) {
+        if (rel) void this.prefetchRawAudio(resolveCs2goUrl(rel));
+      }
+    }
     const urls = getWeaponPreloadPaths(weaponId);
     for (let i = 0; i < urls.length; i++) {
       void this.prefetchRawAudio(urls[i]);
@@ -597,6 +637,25 @@ export class ProceduralAudio {
 
     const dist = worldPos && listenerPos ? worldPos.distanceTo(listenerPos) : 0;
 
+    // 0. Prioritize cs2go-assets-v1 native .ogg weapon audio FIRST
+    const cs2goSpec = CS2GO_WEAPON_AUDIO[weaponType];
+    if (cs2goSpec) {
+      const useDistant = dist > 28 && !!cs2goSpec.distant;
+      const unsilencedOverride =
+        !isSilenced && weaponType === 'vanguard-m4'
+          ? '/audio/m4a1-1.ogg'
+          : !isSilenced && weaponType === 'usp-s'
+            ? '/audio/hkp2000-1.ogg'
+            : undefined;
+      const rel = useDistant
+        ? cs2goSpec.distant!
+        : unsilencedOverride ?? cs2goSpec.fire;
+      const vol = useDistant ? 0.72 : isSilenced && (weaponType === 'vanguard-m4' || weaponType === 'usp-s') ? 0.72 : 0.84;
+      if (this.playSamplePool(cs2goPool(rel), { volume: vol, destination: destinationNode, pitchJitter: 0.025 })) {
+        return;
+      }
+    }
+
     // 1. Play authentic multi-variant CS2 local .wav weapon gunshot (close, distant, or unsilenced)
     const wavSpec = WEAPON_AUDIO_CATALOG[weaponType];
     if (wavSpec) {
@@ -772,6 +831,21 @@ export class ProceduralAudio {
       ? this.createSpatialRoute(worldPos, listenerPos, blocks).input
       : this.masterGain!;
 
+    const cs2goFootPool = cs2goPool(
+      surface === 'DIRT' || surface === 'SNOW'
+        ? CS2GO_SOURCE_AUDIO.stepSand
+        : CS2GO_SOURCE_AUDIO.stepConcrete
+    );
+    if (
+      this.playSamplePool(cs2goFootPool, {
+        volume: worldPos ? 0.54 : 0.36,
+        destination: destinationNode,
+        pitchJitter: 0.045,
+      })
+    ) {
+      return;
+    }
+
     const footPool = FOOTSTEP_AUDIO_POOLS[surface] || FOOTSTEP_AUDIO_POOLS.CONCRETE;
     if (
       this.playSamplePool(footPool, {
@@ -880,6 +954,40 @@ export class ProceduralAudio {
   public playReload(isEmpty = false, weaponId?: string): void {
     this.cancelReloadAudio();
     this.initContext();
+    const cs2goSpec = weaponId ? CS2GO_WEAPON_AUDIO[weaponId] : undefined;
+    if (cs2goSpec) {
+      const playedOut = cs2goSpec.clipout
+        ? this.playSamplePool(cs2goPool(cs2goSpec.clipout), {
+            volume: 0.54,
+            delaySeconds: 0.0,
+            pitchJitter: 0.015,
+            trackReload: true,
+          })
+        : false;
+      const playedIn = cs2goSpec.clipin
+        ? this.playSamplePool(cs2goPool(cs2goSpec.clipin), {
+            volume: 0.58,
+            delaySeconds: 0.48,
+            pitchJitter: 0.015,
+            trackReload: true,
+          })
+        : false;
+      const playedBolt =
+        isEmpty && cs2goSpec.bolt
+          ? this.playSamplePool(cs2goPool(cs2goSpec.bolt), {
+              volume: 0.56,
+              delaySeconds: 0.96,
+              pitchJitter: 0.015,
+              trackReload: true,
+            })
+          : false;
+      if (playedOut || playedIn || playedBolt) {
+        if (!playedOut && cs2goSpec.clipout) this.playMagOut();
+        if (!playedIn && cs2goSpec.clipin) this.playMagIn(0.45);
+        if (isEmpty && !playedBolt) this.playBoltRack(0.95);
+        return;
+      }
+    }
     const spec = weaponId ? WEAPON_AUDIO_CATALOG[weaponId] : undefined;
     if (spec) {
       const playedOut = this.playSamplePool(spec.clipOut, {
@@ -931,31 +1039,42 @@ export class ProceduralAudio {
     }
     this.initContext();
     if (weaponId === 'smoke-grenade') {
+      if (this.playSamplePool([getCs2goUtilityAudioUrl('smoke', 'draw')], { volume: 0.48, pitchJitter: 0.02 })) return;
       this.playSamplePool(TACTICAL_AUDIO_POOLS.smokeDraw, { volume: 0.48, pitchJitter: 0.02 });
       return;
     }
     if (weaponId === 'flashbang') {
+      if (this.playSamplePool([getCs2goUtilityAudioUrl('flash', 'draw')], { volume: 0.48, pitchJitter: 0.02 })) return;
       this.playSamplePool(TACTICAL_AUDIO_POOLS.flashDraw, { volume: 0.48, pitchJitter: 0.02 });
       return;
     }
     if (weaponId === 'he-grenade') {
+      if (this.playSamplePool([getCs2goUtilityAudioUrl('he', 'draw')], { volume: 0.48, pitchJitter: 0.02 })) return;
       this.playSamplePool(TACTICAL_AUDIO_POOLS.heDraw, { volume: 0.48, pitchJitter: 0.02 });
       return;
     }
     if (weaponId === 'molotov') {
+      if (this.playSamplePool([getCs2goUtilityAudioUrl('molotov', 'draw')], { volume: 0.48, pitchJitter: 0.02 })) return;
       this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovDraw, { volume: 0.48, pitchJitter: 0.02 });
       return;
     }
     if (weaponId === 'incendiary') {
+      if (this.playSamplePool([getCs2goUtilityAudioUrl('incendiary', 'draw')], { volume: 0.48, pitchJitter: 0.02 })) return;
       this.playSamplePool(TACTICAL_AUDIO_POOLS.incDraw, { volume: 0.48, pitchJitter: 0.02 });
       return;
     }
     if (weaponId === 'decoy') {
+      if (this.playSamplePool([getCs2goUtilityAudioUrl('decoy', 'draw')], { volume: 0.48, pitchJitter: 0.02 })) return;
       this.playSamplePool(TACTICAL_AUDIO_POOLS.decoyDraw, { volume: 0.48, pitchJitter: 0.02 });
       return;
     }
     if (weaponId === 'pulse-core') {
+      if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.bombDraw), { volume: 0.50, pitchJitter: 0.01 })) return;
       this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Draw, { volume: 0.50, pitchJitter: 0.01 });
+      return;
+    }
+    const cs2goSpec = CS2GO_WEAPON_AUDIO[weaponId];
+    if (cs2goSpec?.draw && this.playSamplePool(cs2goPool(cs2goSpec.draw), { volume: 0.46, pitchJitter: 0.02 })) {
       return;
     }
     const spec = WEAPON_AUDIO_CATALOG[weaponId];
@@ -985,6 +1104,10 @@ export class ProceduralAudio {
 
   public playScopeZoom(isZoomIn: boolean, weaponId?: string): void {
     this.initContext();
+    const cs2goZoom = (weaponId ? CS2GO_WEAPON_AUDIO[weaponId]?.zoom : undefined) ?? CS2GO_SOURCE_AUDIO.zoom;
+    if (this.playSamplePool(cs2goPool(cs2goZoom), { volume: 0.48, pitchJitter: 0.01 })) {
+      return;
+    }
     const spec = weaponId ? WEAPON_AUDIO_CATALOG[weaponId] : WEAPON_AUDIO_CATALOG['sovereign-awp'];
     const pool = isZoomIn
       ? (spec?.zoomIn ?? WEAPON_AUDIO_CATALOG['sovereign-awp'].zoomIn)
@@ -1117,6 +1240,9 @@ export class ProceduralAudio {
         }).input
       : this.masterGain!;
 
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.hit), { volume: 0.62, destination: dest, pitchJitter: 0.04 })) {
+      return;
+    }
     const hitPool = hasArmor ? TACTICAL_AUDIO_POOLS.bodyHitKevlar : TACTICAL_AUDIO_POOLS.bodyHitFlesh;
     if (this.playSamplePool(hitPool, { volume: 0.62, destination: dest, pitchJitter: 0.04 })) {
       return;
@@ -1177,6 +1303,7 @@ export class ProceduralAudio {
   public playHeadshotDink(hasHelmet = true): void {
     this.initContext();
     if (!this.ctx) return;
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.headshot), { volume: 0.78, pitchJitter: 0.025 })) return;
     const hsPool = hasHelmet ? TACTICAL_AUDIO_POOLS.headshotArmor : TACTICAL_AUDIO_POOLS.headshotNoArmor;
     if (this.playSamplePool(hsPool, { volume: 0.78, pitchJitter: 0.025 })) return;
     if (this.playCachedBuffer('/audio/headshot_dink.mp3', 0.82)) return;
@@ -1325,6 +1452,8 @@ export class ProceduralAudio {
   public playKnifeSlash(isHeavyStab = false): void {
     this.initContext();
     if (!this.ctx) return;
+    const cs2goKnife = isHeavyStab ? CS2GO_SOURCE_AUDIO.knifeStab : CS2GO_SOURCE_AUDIO.knifeSwing;
+    if (this.playSamplePool(cs2goPool(cs2goKnife), { volume: 0.56, pitchJitter: 0.04 })) return;
     const fam = getKutuzaKnifeSpec(settingsStore.settings.preferredKnifeId).audioFamily;
     const famSet = KNIFE_AUDIO_FAMILIES[fam];
     const pool = isHeavyStab
@@ -1378,6 +1507,8 @@ export class ProceduralAudio {
           range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
         }).input
       : this.masterGain!;
+    const cs2goBeep = isUrgent ? CS2GO_SOURCE_AUDIO.bombBeepFast : CS2GO_SOURCE_AUDIO.bombBeep;
+    if (this.playSamplePool(cs2goPool(cs2goBeep), { volume: 0.58, destination: dest, pitchJitter: 0 })) return;
     const beepPool = isUrgent ? TACTICAL_AUDIO_POOLS.c4BeepUrgent : TACTICAL_AUDIO_POOLS.c4Beep;
     if (this.playSamplePool(beepPool, { volume: 0.58, destination: dest, pitchJitter: 0 })) return;
     if (this.playCachedBuffer('/audio/c4_beep.mp3', 0.58, dest)) return;
@@ -1406,6 +1537,9 @@ export class ProceduralAudio {
         }).input
       : this.masterGain!;
 
+    if (this.playSamplePool([getCs2goUtilityAudioUrl('he', 'explode')], { volume: 0.88, destination: dest, pitchJitter: 0.03 })) {
+      return;
+    }
     const dist = worldPos && listenerPos ? worldPos.distanceTo(listenerPos) : 0;
     const pool = dist > 28 ? TACTICAL_AUDIO_POOLS.heDistant : TACTICAL_AUDIO_POOLS.heDetonate;
     if (this.playSamplePool(pool, { volume: 0.88, destination: dest, pitchJitter: 0.03 })) {
@@ -1439,6 +1573,15 @@ export class ProceduralAudio {
           range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
         }).input
       : this.masterGain!;
+    if (
+      this.playSamplePool([getCs2goUtilityAudioUrl(isIncendiary ? 'incendiary' : 'molotov', 'explode')], {
+        volume: 0.78,
+        destination: dest,
+        pitchJitter: 0.03,
+      })
+    ) {
+      return;
+    }
     if (isIncendiary) {
       this.playSamplePool(TACTICAL_AUDIO_POOLS.molotovIgnite, { volume: 0.56, destination: dest, pitchJitter: 0.04 });
       if (this.playSamplePool(TACTICAL_AUDIO_POOLS.incDetonate, { volume: 0.78, destination: dest, pitchJitter: 0.03 })) {
@@ -1484,6 +1627,27 @@ export class ProceduralAudio {
           range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
         }).input
       : this.masterGain!;
+    const cs2goBounceKind =
+      type === 'smoke-grenade'
+        ? 'smoke'
+        : type === 'flashbang'
+          ? 'flash'
+          : type === 'molotov'
+            ? 'molotov'
+            : type === 'incendiary'
+              ? 'incendiary'
+              : type === 'decoy'
+                ? 'decoy'
+                : 'he';
+    if (
+      this.playSamplePool([getCs2goUtilityAudioUrl(cs2goBounceKind, 'bounce')], {
+        volume: 0.45,
+        destination: dest,
+        pitchJitter: 0.06,
+      })
+    ) {
+      return;
+    }
     const pool =
       type === 'smoke-grenade'
         ? TACTICAL_AUDIO_POOLS.smokeBounce
@@ -1501,6 +1665,21 @@ export class ProceduralAudio {
   public playGrenadeThrow(type?: string): void {
     this.initContext();
     if (!this.ctx) return;
+    const kind =
+      type === 'smoke-grenade'
+        ? 'smoke'
+        : type === 'flashbang'
+          ? 'flash'
+          : type === 'molotov'
+            ? 'molotov'
+            : type === 'incendiary'
+              ? 'incendiary'
+              : type === 'decoy'
+                ? 'decoy'
+                : 'he';
+    if (this.playSamplePool([getCs2goUtilityAudioUrl(kind, 'throw')], { volume: 0.52, pitchJitter: 0.04 })) {
+      return;
+    }
     const pool =
       type === 'incendiary'
         ? TACTICAL_AUDIO_POOLS.incThrow
@@ -1514,6 +1693,7 @@ export class ProceduralAudio {
     this.initContext();
     if (!this.ctx) return;
     const vol = Math.min(0.75, Math.max(0.28, impactSpeed * 0.09));
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.land), { volume: vol, pitchJitter: 0.04 })) return;
     const pool = LANDING_AUDIO_POOLS[surface] || LANDING_AUDIO_POOLS.CONCRETE;
     this.playSamplePool(pool, { volume: vol, pitchJitter: 0.04 });
   }
@@ -1521,6 +1701,7 @@ export class ProceduralAudio {
   public playJumpLaunch(): void {
     this.initContext();
     if (!this.ctx) return;
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.jump), { volume: 0.34, pitchJitter: 0.03 })) return;
     this.playSamplePool(EXTENDED_FOOTSTEP_POOLS.jumpLaunch, { volume: 0.34, pitchJitter: 0.03 });
   }
 
@@ -1544,6 +1725,7 @@ export class ProceduralAudio {
   public playPlayerPain(isBurn = false): void {
     this.initContext();
     if (!this.ctx) return;
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.damage), { volume: 0.52, pitchJitter: 0.04 })) return;
     const pool = isBurn ? TACTICAL_AUDIO_POOLS.burnDamage : TACTICAL_AUDIO_POOLS.painMale;
     this.playSamplePool(pool, { volume: 0.52, pitchJitter: 0.04 });
   }
@@ -1551,6 +1733,7 @@ export class ProceduralAudio {
   public playPlayerDeath(isTaser = false): void {
     this.initContext();
     if (!this.ctx) return;
+    if (!isTaser && this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.death), { volume: 0.62, pitchJitter: 0.03 })) return;
     const pool = isTaser ? TACTICAL_AUDIO_POOLS.deathTaserMale : TACTICAL_AUDIO_POOLS.deathMale;
     this.playSamplePool(pool, { volume: 0.62, pitchJitter: 0.03 });
   }
@@ -1558,6 +1741,7 @@ export class ProceduralAudio {
   public playC4Initiate(worldPos?: THREE.Vector3): void {
     this.initContext();
     const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.bombInitiate), { volume: 0.65, destination: dest, pitchJitter: 0 })) return;
     this.playSamplePool(['/audio/weapons/c4/c4_initiate.wav'], {
       volume: 0.65,
       destination: dest,
@@ -1568,6 +1752,9 @@ export class ProceduralAudio {
   public playC4KeyPress(stepIndex = 1, worldPos?: THREE.Vector3): void {
     this.initContext();
     const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    const cs2goKeys = CS2GO_SOURCE_AUDIO.bombKeys;
+    const cs2goClip = cs2goKeys[Math.max(0, Math.min(cs2goKeys.length - 1, stepIndex - 1))];
+    if (this.playSamplePool(cs2goPool(cs2goClip), { volume: 0.62, destination: dest, pitchJitter: 0.01 })) return;
     const pool = TACTICAL_AUDIO_POOLS.c4KeyPress;
     const clampedIdx = Math.max(0, Math.min(pool.length - 1, stepIndex - 1));
     const clip = pool[clampedIdx];
@@ -1581,6 +1768,7 @@ export class ProceduralAudio {
   public playC4Click(worldPos?: THREE.Vector3): void {
     this.initContext();
     const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.uiClick), { volume: 0.64, destination: dest, pitchJitter: 0 })) return;
     this.playSamplePool(['/audio/weapons/c4/c4_click.wav'], {
       volume: 0.64,
       destination: dest,
@@ -1591,24 +1779,28 @@ export class ProceduralAudio {
   public playC4Plant(worldPos?: THREE.Vector3): void {
     this.initContext();
     const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.bombPlant), { volume: 0.68, destination: dest, pitchJitter: 0 })) return;
     this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Plant, { volume: 0.68, destination: dest, pitchJitter: 0 });
   }
 
   public playC4DisarmStart(worldPos?: THREE.Vector3): void {
     this.initContext();
     const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.bombDefuseStart), { volume: 0.68, destination: dest, pitchJitter: 0 })) return;
     this.playSamplePool(TACTICAL_AUDIO_POOLS.c4DisarmStart, { volume: 0.68, destination: dest, pitchJitter: 0 });
   }
 
   public playC4DisarmFinish(worldPos?: THREE.Vector3): void {
     this.initContext();
     const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.bombDefuse), { volume: 0.72, destination: dest, pitchJitter: 0 })) return;
     this.playSamplePool(TACTICAL_AUDIO_POOLS.c4DisarmFinish, { volume: 0.72, destination: dest, pitchJitter: 0 });
   }
 
   public playC4Explode(worldPos?: THREE.Vector3): void {
     this.initContext();
     const dest = worldPos ? this.createSpatialRoute(worldPos).input : this.masterGain ?? undefined;
+    if (this.playSamplePool(cs2goPool(CS2GO_SOURCE_AUDIO.bombExplode), { volume: 0.92, destination: dest, pitchJitter: 0 })) return;
     this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Explode, { volume: 0.92, destination: dest, pitchJitter: 0 });
     this.playSamplePool(TACTICAL_AUDIO_POOLS.c4Debris, { volume: 0.55, destination: dest, delaySeconds: 0.35, pitchJitter: 0.04 });
   }
@@ -1616,6 +1808,9 @@ export class ProceduralAudio {
   public playSmokeDeploy(): void {
     this.initContext();
     if (!this.ctx) return;
+    if (this.playSamplePool([getCs2goUtilityAudioUrl('smoke', 'explode')], { volume: 0.64, pitchJitter: 0.02 })) {
+      return;
+    }
     if (this.playSamplePool(TACTICAL_AUDIO_POOLS.smokeDeploy, { volume: 0.64, pitchJitter: 0.02 })) {
       return;
     }
@@ -1647,6 +1842,9 @@ export class ProceduralAudio {
   public playFlashbangDetonate(): void {
     this.initContext();
     if (!this.ctx) return;
+    if (this.playSamplePool([getCs2goUtilityAudioUrl('flash', 'explode')], { volume: 0.82, pitchJitter: 0.02 })) {
+      return;
+    }
     if (this.playSamplePool(TACTICAL_AUDIO_POOLS.flashDetonate, { volume: 0.82, pitchJitter: 0.02 })) {
       return;
     }
@@ -1677,7 +1875,10 @@ export class ProceduralAudio {
 
   public playKnifeDraw(): void {
     this.initContext();
-    const fam = getKutuzaKnifeSpec(settingsStore.settings.preferredKnifeId).audioFamily;
+    const prefKnife = settingsStore.settings.preferredKnifeId;
+    const cs2goDeploy = prefKnife === 'butterfly' ? CS2GO_SOURCE_AUDIO.butterflyDeploy : CS2GO_SOURCE_AUDIO.knifeDeploy;
+    if (this.playSamplePool(cs2goPool(cs2goDeploy), { volume: 0.56, pitchJitter: 0.02 })) return;
+    const fam = getKutuzaKnifeSpec(prefKnife).audioFamily;
     const famSet = KNIFE_AUDIO_FAMILIES[fam];
     if (famSet?.deploy?.length && this.playSamplePool(famSet.deploy, { volume: 0.56, pitchJitter: 0.02 })) return;
     if (this.playSamplePool(TACTICAL_AUDIO_POOLS.knifeDeploy, { volume: 0.56, pitchJitter: 0.02 })) return;

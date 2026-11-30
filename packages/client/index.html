@@ -2964,6 +2964,202 @@
         gap: 4px;
       }
     }
+
+    /* Lobby Persistent Music Player Bar & 110 Music Kits Studio */
+    .lobby-music-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      background: rgba(10, 14, 21, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-left: 3px solid #E0B66A;
+      border-radius: 3px;
+    }
+    .lobby-music-art {
+      width: 34px;
+      height: 34px;
+      border-radius: 3px;
+      object-fit: cover;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      flex-shrink: 0;
+    }
+    .lobby-music-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .lobby-music-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: #F2EFE9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lobby-music-sub {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #E0B66A;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lobby-music-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .lobby-music-mini-btn {
+      height: 28px;
+      padding: 0 9px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 2px;
+      color: #F2EFE9;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .lobby-music-mini-btn:hover {
+      background: rgba(224, 182, 106, 0.22);
+      border-color: rgba(224, 182, 106, 0.65);
+    }
+    .lobby-music-mini-btn.is-playing {
+      background: rgba(224, 62, 62, 0.24);
+      border-color: #E03E3E;
+      color: #FFD6D6;
+    }
+    .music-studio-toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(8, 11, 16, 0.65);
+      flex-shrink: 0;
+    }
+    .music-studio-toprow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .music-cue-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .music-cue-pill {
+      height: 24px;
+      padding: 0 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+      color: #B9C2CE;
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .music-cue-pill.active {
+      background: rgba(224, 182, 106, 0.22);
+      border-color: #E0B66A;
+      color: #F2EFE9;
+    }
+    .music-kits-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .music-kit-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 9px;
+      background: rgba(16, 21, 30, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .music-kit-card:hover {
+      border-color: rgba(255, 255, 255, 0.28);
+      background: rgba(22, 29, 41, 0.92);
+    }
+    .music-kit-card.equipped {
+      border-color: #E0B66A;
+      box-shadow: inset 0 0 12px rgba(224, 182, 106, 0.14);
+    }
+    .music-kit-card.playing {
+      border-color: #4ADE80;
+    }
+    .music-kit-head {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .music-kit-thumb {
+      width: 46px;
+      height: 46px;
+      border-radius: 3px;
+      object-fit: cover;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+    .music-kit-info {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .music-kit-name {
+      font-size: 12px;
+      font-weight: 800;
+      color: #F2EFE9;
+      line-height: 1.2;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .music-kit-id {
+      font-size: 10px;
+      font-weight: 700;
+      color: #8E98A8;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .music-kit-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .music-kit-btns .loadout-equip-btn {
+      flex: 1;
+      margin-top: 0;
+    }
+    .glove-card-thumb {
+      width: 100%;
+      height: 68px;
+      object-fit: contain;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.09), rgba(8, 12, 18, 0.6));
+      border-radius: 2px;
+      margin: 4px 0;
+    }
     @media (max-width: 1280px) {
       #lobby-play-stack {
         left: 26px;
@@ -3367,6 +3563,7 @@
         <button type="button" class="lobby-nav-tab active" data-tab="play">PLAY</button>
         <button type="button" class="lobby-nav-tab" data-tab="loadout">LOADOUT</button>
         <button type="button" class="lobby-nav-tab" data-tab="operators">OPERATORS</button>
+        <button type="button" class="lobby-nav-tab" data-tab="musickits">MUSIC KITS (110)</button>
         <button type="button" class="lobby-nav-tab" data-tab="settings">SETTINGS</button>
       </nav>
 
@@ -3402,15 +3599,6 @@
         <div id="map-selector">
           <button type="button" class="lobby-btn map-heading-btn active" data-map="de_dust2">DE_DUST2</button>
           <button type="button" class="lobby-btn map-heading-btn" data-map="de_mirage">DE_MIRAGE</button>
-          <button type="button" class="lobby-btn map-heading-btn" data-map="de_inferno">DE_INFERNO</button>
-          <button type="button" class="lobby-btn map-heading-btn" data-map="de_nuke">DE_NUKE</button>
-          <button type="button" class="lobby-btn map-heading-btn" data-map="de_vertigo">DE_VERTIGO</button>
-          <button type="button" class="lobby-btn map-heading-btn" data-map="de_cache">DE_CACHE</button>
-          <button type="button" class="lobby-btn map-heading-btn" data-map="cs2_dust2">CS2_DUST2</button>
-          <button type="button" class="lobby-btn map-heading-btn" data-map="cs2_inferno">CS2_INFERNO</button>
-          <button type="button" class="lobby-btn map-heading-btn" data-map="cs2_nuke">CS2_NUKE</button>
-          <button type="button" class="lobby-btn map-heading-btn" data-map="cs_office">CS_OFFICE</button>
-          <button type="button" class="lobby-btn map-heading-btn" data-map="fy_snow">FY_SNOW</button>
         </div>
         <div class="lobby-status-line" id="asset-progress-container">
           <span class="lobby-status-dot" aria-hidden="true"></span>
@@ -3464,27 +3652,46 @@
         </div>
       </div>
 
+      <div class="lobby-field-group">
+        <div class="lobby-section-label">CS2 MUSIC KIT &amp; ANTHEM</div>
+        <div class="lobby-music-bar" id="lobby-music-player-bar">
+          <img class="lobby-music-art" id="lobby-music-bar-art" src="/cs2go-assets/audio/music-kits/art/valve_cs2_01.png" alt="Equipped Music Kit">
+          <div class="lobby-music-meta">
+            <div class="lobby-music-title" id="lobby-music-bar-title">Valve, Counter-Strike 2</div>
+            <div class="lobby-music-sub" id="lobby-music-bar-sub">CUE: MVP ANTHEM · READY</div>
+          </div>
+          <div class="lobby-music-actions">
+            <button type="button" class="lobby-music-mini-btn" id="lobby-music-play-btn" title="Play / Stop Preview">&#9654; PLAY</button>
+            <button type="button" class="lobby-music-mini-btn" id="lobby-music-cue-btn" title="Cycle Audio Cue">&#9197; CUE</button>
+            <button type="button" class="lobby-music-mini-btn" id="lobby-music-browse-btn" title="Browse All 110 Music Kits">110 KITS</button>
+          </div>
+        </div>
+      </div>
+
       <div class="lobby-cta-row">
         <button type="button" class="start-prompt" id="spawn-btn" data-start="true">DEPLOY OPERATOR</button>
         <button type="button" class="lobby-sandbox-cta" id="open-customizer-btn">[F2] SANDBOX</button>
       </div>
     </section>
 
-    <!-- LOADOUT Drawer (34 Firearms + 22 CS2 Knives + Utilities with live 3D preview) -->
+    <!-- LOADOUT Drawer (34 Firearms + 22 CS2 Knives + 96 Gloves + 2005 Skins + 110 Music Kits) -->
     <aside class="lobby-drawer" id="lobby-drawer-loadout" aria-label="Armory Loadout">
       <div class="lobby-drawer-header">
         <div>
           <div class="lobby-drawer-title">ARMORY LOADOUT</div>
-          <div class="lobby-drawer-meta" id="loadout-active-summary">34 FIREARMS · 22 KNIVES · LIVE 3D PREVIEW</div>
+          <div class="lobby-drawer-meta" id="loadout-active-summary">34 FIREARMS · 22 KNIVES · 96 GLOVES · 2,005 SKINS</div>
         </div>
         <button type="button" class="lobby-drawer-back" data-return-play="true">[ESC] PLAY</button>
       </div>
-      <div class="lobby-drawer-tabs" id="loadout-category-tabs">
+      <div class="lobby-drawer-tabs" id="loadout-category-tabs" style="flex-wrap: wrap;">
         <button type="button" class="lobby-cat-btn active" data-loadout-cat="rifles">RIFLES</button>
         <button type="button" class="lobby-cat-btn" data-loadout-cat="smgs">SMGS</button>
         <button type="button" class="lobby-cat-btn" data-loadout-cat="heavy">HEAVY</button>
         <button type="button" class="lobby-cat-btn" data-loadout-cat="pistols">PISTOLS</button>
         <button type="button" class="lobby-cat-btn" data-loadout-cat="knives">KNIVES (22)</button>
+        <button type="button" class="lobby-cat-btn" data-loadout-cat="gloves">GLOVES (96)</button>
+        <button type="button" class="lobby-cat-btn" data-loadout-cat="skins">SKINS (2005)</button>
+        <button type="button" class="lobby-cat-btn" data-loadout-cat="musickits">MUSIC KITS (110)</button>
         <button type="button" class="lobby-cat-btn" data-loadout-cat="utility">UTILITY</button>
       </div>
       <div class="lobby-drawer-body">
@@ -3507,6 +3714,41 @@
       </div>
       <div class="lobby-drawer-body">
         <div class="operators-grid" id="lobby-operators-grid"></div>
+      </div>
+    </aside>
+
+    <!-- MUSIC KITS Drawer (All 110 Official CS2 Music Kits + Live Cue Player) -->
+    <aside class="lobby-drawer" id="lobby-drawer-musickits" aria-label="CS2 Music Kits Studio">
+      <div class="lobby-drawer-header">
+        <div>
+          <div class="lobby-drawer-title">CS2 MUSIC KITS STUDIO</div>
+          <div class="lobby-drawer-meta" id="musickits-active-summary">110 OFFICIAL KITS · EQUIPPED: VALVE, COUNTER-STRIKE 2</div>
+        </div>
+        <button type="button" class="lobby-drawer-back" data-return-play="true">[ESC] PLAY</button>
+      </div>
+      <div class="music-studio-toolbar">
+        <div class="music-studio-toprow">
+          <input type="text" class="lobby-text-input" id="musickits-search-input" placeholder="Search 110 artists or kits (e.g. Halo, Denzel, Hades, Skog, Valve)..." style="flex: 1;">
+          <button type="button" class="lobby-music-mini-btn" id="musickits-drawer-play-btn">&#9654; PLAY</button>
+        </div>
+        <div class="music-cue-strip" id="musickits-cue-strip">
+          <button type="button" class="music-cue-pill active" data-music-cue="mvp">MVP ANTHEM</button>
+          <button type="button" class="music-cue-pill" data-music-cue="menu">MAIN MENU</button>
+          <button type="button" class="music-cue-pill" data-music-cue="start">ROUND START</button>
+          <button type="button" class="music-cue-pill" data-music-cue="action">ACTION</button>
+          <button type="button" class="music-cue-pill" data-music-cue="bomb">BOMB PLANTED</button>
+          <button type="button" class="music-cue-pill" data-music-cue="countdown">10S COUNTDOWN</button>
+          <button type="button" class="music-cue-pill" data-music-cue="win">ROUND WIN</button>
+          <button type="button" class="music-cue-pill" data-music-cue="deathcam">DEATHCAM</button>
+        </div>
+        <div class="lobby-slider-row" style="margin-top: 2px;">
+          <span>MUSIC KIT VOLUME</span>
+          <input type="range" class="lobby-slider" id="studio-music-vol-slider" min="0" max="100" step="1" value="65">
+          <span class="lobby-slider-val" id="studio-music-vol-val">65%</span>
+        </div>
+      </div>
+      <div class="lobby-drawer-body">
+        <div class="music-kits-grid" id="lobby-musickits-grid"></div>
       </div>
     </aside>
 
@@ -3554,6 +3796,16 @@
             <span>MASTER VOLUME</span>
             <input type="range" class="lobby-slider" id="vol-slider" min="0" max="100" step="1" value="85">
             <span class="lobby-slider-val" id="vol-val">85%</span>
+          </div>
+          <div class="lobby-slider-row">
+            <span>EFFECTS VOLUME</span>
+            <input type="range" class="lobby-slider" id="sfx-vol-slider" min="0" max="100" step="1" value="100">
+            <span class="lobby-slider-val" id="sfx-vol-val">100%</span>
+          </div>
+          <div class="lobby-slider-row">
+            <span>MUSIC KIT VOLUME</span>
+            <input type="range" class="lobby-slider" id="music-vol-slider" min="0" max="100" step="1" value="65">
+            <span class="lobby-slider-val" id="music-vol-val">65%</span>
           </div>
           <div class="lobby-slider-row">
             <span>MOUSE SENSITIVITY</span>

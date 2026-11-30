@@ -31,25 +31,25 @@ export interface MusicCueDef {
 }
 
 export const GARAM_MUSIC_CUES: Record<string, MusicCueDef> = {
-  menu: { tracks: ['/audio/cs2go/music-menu.ogg'], loop: true, gain: 0.85, fadeOut: 0.6 },
-  selection: { tracks: ['/audio/cs2go/music-start.ogg'], loop: true, gain: 0.75, fadeOut: 0.4 },
-  match: { tracks: ['/audio/cs2go/music-match.ogg'], loop: false, gain: 0.9, fadeOut: 0.5 },
-  start: { tracks: ['/audio/cs2go/music-start.ogg'], loop: false, gain: 0.8, fadeOut: 0.5 },
-  action: { tracks: ['/audio/cs2go/music-action.ogg'], loop: false, gain: 0.8, fadeOut: 0.4, stopAfter: 12 },
-  deathcam: { tracks: ['/audio/cs2go/music-deathcam.ogg'], loop: false, gain: 0.85, fadeOut: 0.35 },
-  win: { tracks: ['/audio/cs2go/music-win.ogg'], loop: false, gain: 0.9, fadeOut: 0.5 },
-  lose: { tracks: ['/audio/cs2go/music-lose.ogg'], loop: false, gain: 0.9, fadeOut: 0.5 },
-  mvp: { tracks: ['/audio/cs2go/music-mvp.ogg'], loop: false, gain: 0.95, fadeOut: 0.6 },
-  'mvp-preview': { tracks: ['/audio/cs2go/music-mvp.ogg'], loop: false, gain: 0.85, fadeOut: 0.5 },
-  countdown: { tracks: ['/audio/cs2go/music-countdown.ogg'], loop: false, gain: 0.92, fadeOut: 0.3 },
-  bomb: { tracks: ['/audio/cs2go/music-bomb.ogg'], loop: true, gain: 0.78, fadeOut: 0.35 },
+  menu: { tracks: ['/audio/source/music-menu.ogg'], loop: true, gain: 0.85, fadeOut: 0.6 },
+  selection: { tracks: ['/audio/source/music-start.ogg'], loop: true, gain: 0.75, fadeOut: 0.4 },
+  match: { tracks: ['/audio/source/music-match.ogg'], loop: false, gain: 0.9, fadeOut: 0.5 },
+  start: { tracks: ['/audio/source/music-start.ogg'], loop: false, gain: 0.8, fadeOut: 0.5 },
+  action: { tracks: ['/audio/source/music-start.ogg'], loop: false, gain: 0.8, fadeOut: 0.4, stopAfter: 12 },
+  deathcam: { tracks: ['/audio/source/music-deathcam.ogg'], loop: false, gain: 0.85, fadeOut: 0.35 },
+  win: { tracks: ['/audio/source/music-win.ogg'], loop: false, gain: 0.9, fadeOut: 0.5 },
+  lose: { tracks: ['/audio/source/music-lose.ogg'], loop: false, gain: 0.9, fadeOut: 0.5 },
+  mvp: { tracks: ['/audio/source/music-mvp.ogg'], loop: false, gain: 0.95, fadeOut: 0.6 },
+  'mvp-preview': { tracks: ['/audio/source/music-mvp.ogg'], loop: false, gain: 0.85, fadeOut: 0.5 },
+  countdown: { tracks: ['/audio/source/music-countdown.ogg'], loop: false, gain: 0.92, fadeOut: 0.3 },
+  bomb: { tracks: ['/audio/source/music-bomb.ogg'], loop: true, gain: 0.78, fadeOut: 0.35 },
   'bomb-countdown': {
-    tracks: ['/audio/cs2go/music-bomb-countdown.ogg'],
+    tracks: ['/audio/source/music-bomb-countdown.ogg'],
     loop: false,
     gain: 0.95,
     fadeOut: 0.3,
   },
-  end: { tracks: ['/audio/cs2go/music-end.ogg'], loop: false, gain: 0.9, fadeOut: 0.8 },
+  end: { tracks: ['/audio/source/music-end.ogg'], loop: false, gain: 0.9, fadeOut: 0.8 },
 };
 
 interface ActiveMusicVoice {
@@ -60,9 +60,16 @@ interface ActiveMusicVoice {
   stopping: boolean;
 }
 
+export interface MusicPlayerState {
+  kitId: string;
+  cue: MusicCueName | null;
+  isPlaying: boolean;
+  trackUrl: string | null;
+}
+
 /**
- * Synced CS2 Music Kit event player using synced `/audio/cs2go/music-*.ogg` cues
- * with clean crossfade envelopes, master*music gain scaling, and suspend/resume support.
+ * Synced CS2 Music Kit event player using `cs2go-assets-v1` `/audio/music-kits/catalog.json`
+ * and `/audio/source/music-*.ogg` cues with clean crossfade envelopes and suspend/resume support.
  */
 export class KitMusicPlayer {
   public currentCue: MusicCueName | null = null;
@@ -75,10 +82,34 @@ export class KitMusicPlayer {
   private timer?: ReturnType<typeof setTimeout>;
   private lastTick = 0;
   private suspended = false;
+  private lastTrackUrl: string | null = null;
+  private stateListeners: Set<(state: MusicPlayerState) => void> = new Set();
   private readonly createAudio: () => HTMLAudioElement;
 
   constructor(createAudio = () => new Audio()) {
     this.createAudio = createAudio;
+  }
+
+  public onStateChange(listener: (state: MusicPlayerState) => void): () => void {
+    this.stateListeners.add(listener);
+    listener(this.getState());
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  }
+
+  public getState(): MusicPlayerState {
+    return {
+      kitId: this.activeKitId,
+      cue: this.currentCue,
+      isPlaying: Boolean(this.currentCue && !this.suspended),
+      trackUrl: this.lastTrackUrl,
+    };
+  }
+
+  private emitState(): void {
+    const state = this.getState();
+    this.stateListeners.forEach((cb) => cb(state));
   }
 
   public async loadCatalog(): Promise<Cs2goMusicKitEntry[]> {
@@ -93,11 +124,34 @@ export class KitMusicPlayer {
         : [];
     this.catalogKits = list;
     this.catalogLoaded = true;
+    this.emitState();
     return this.catalogKits;
   }
 
   public getKits(): readonly Cs2goMusicKitEntry[] {
     return this.catalogKits;
+  }
+
+  public getActiveKit(): Cs2goMusicKitEntry | undefined {
+    return this.catalogKits.find((k) => k.id === this.activeKitId) ?? this.catalogKits[0];
+  }
+
+  public getAvailableCues(kitId = this.activeKitId): MusicCueName[] {
+    const kit = this.catalogKits.find((k) => k.id === kitId);
+    const events = (kit as unknown as { events?: Record<string, MusicCueDef> } | undefined)?.events;
+    const preferred: MusicCueName[] = [
+      'mvp',
+      'menu',
+      'start',
+      'action',
+      'bomb',
+      'countdown',
+      'win',
+      'deathcam',
+    ];
+    if (!events) return preferred;
+    const available = preferred.filter((c) => Boolean(events[c]?.tracks?.length));
+    return available.length > 0 ? available : preferred;
   }
 
   public setMusicKit(kitId: string): void {
@@ -106,16 +160,27 @@ export class KitMusicPlayer {
       const cue = this.currentCue;
       this.currentCue = null;
       this.play(cue);
+    } else {
+      this.emitState();
     }
   }
 
-  public async previewKit(kitId: string): Promise<void> {
+  public async previewKit(kitId: string, cue: MusicCueName = 'mvp-preview'): Promise<void> {
     await this.loadCatalog();
-    const prev = this.activeKitId;
     this.activeKitId = kitId || 'valve_cs2_01';
     this.currentCue = null;
-    this.play('mvp-preview');
-    this.activeKitId = prev;
+    this.play(cue);
+  }
+
+  public togglePlayPause(defaultCue: MusicCueName = 'mvp'): void {
+    if (this.currentCue && !this.suspended) {
+      this.currentCue = null;
+      this.stopAll();
+      this.emitState();
+    } else {
+      this.suspended = false;
+      this.play(defaultCue);
+    }
   }
 
   public setVolume(masterVolume01: number, musicVolume01: number): void {
@@ -131,6 +196,7 @@ export class KitMusicPlayer {
     this.currentCue = cueName;
     if (!cueName || this.suspended) {
       this.stopAll();
+      this.emitState();
       return;
     }
 
@@ -144,15 +210,23 @@ export class KitMusicPlayer {
     }
 
     const kit = this.catalogKits.find((k) => k.id === this.activeKitId);
-    const kitEvent = (kit as unknown as { events?: Record<string, MusicCueDef> } | undefined)?.events?.[cueName];
+    const events = (kit as unknown as { events?: Record<string, MusicCueDef> } | undefined)?.events;
+    const lookupCue = cueName === 'mvp-preview' && !events?.['mvp-preview'] ? 'mvp' : cueName;
+    const kitEvent = events?.[lookupCue] ?? events?.[cueName];
     const cue = kitEvent ?? GARAM_MUSIC_CUES[cueName] ?? GARAM_MUSIC_CUES.menu;
-    if (!cue || cue.tracks.length === 0) return;
+    if (!cue || cue.tracks.length === 0) {
+      this.emitState();
+      return;
+    }
 
     this.retireActive();
     const audio = this.createAudio();
     const rawPick = cue.tracks[Math.floor(Math.random() * cue.tracks.length)];
     const rawPath = typeof rawPick === 'string' ? rawPick : rawPick.path;
-    const track = kitEvent ? resolveCs2goUrl(rawPath) : rawPath;
+    const track = rawPath.startsWith('/cs2go-assets/') || /^https?:\/\//.test(rawPath)
+      ? rawPath
+      : resolveCs2goUrl(rawPath);
+    this.lastTrackUrl = track;
     audio.preload = 'none';
     audio.src = track;
     audio.loop = !!cue.loop;
@@ -164,18 +238,21 @@ export class KitMusicPlayer {
         this.currentCue = null;
         this.releaseVoice(voice);
         this.active = undefined;
+        this.emitState();
       }
     };
     this.applyVoiceVolume(voice);
     try {
       void audio.play().catch(() => {});
     } catch {}
+    this.emitState();
     this.schedule();
   }
 
   public suspend(): void {
     this.suspended = true;
     this.stopAll();
+    this.emitState();
   }
 
   public resume(): void {
@@ -184,6 +261,8 @@ export class KitMusicPlayer {
       const cue = this.currentCue;
       this.currentCue = null;
       this.play(cue);
+    } else {
+      this.emitState();
     }
   }
 

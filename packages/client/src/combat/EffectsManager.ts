@@ -7,6 +7,7 @@ import {
   KutuzaBulletCaliber,
   resolveWeaponCaliberClass,
 } from '../render/KutuzaAssetCatalog.js';
+import { resolveCs2goUrl } from '../render/CS2GoAssetCatalog.js';
 
 const CALIBER_ORDER: KutuzaBulletCaliber[] = [
   'rifle',
@@ -353,7 +354,7 @@ export class EffectsManager {
     if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
       const texLoader = new THREE.TextureLoader();
       texLoader.load(
-        '/effects/tracer-core.png',
+        resolveCs2goUrl('/effects/tracer-core.png'),
         (tex) => {
           tex.colorSpace = THREE.SRGBColorSpace;
           this.tracerCoreTex?.dispose();
@@ -364,7 +365,7 @@ export class EffectsManager {
         () => {}
       );
       texLoader.load(
-        '/effects/tracer-glow.png',
+        resolveCs2goUrl('/effects/tracer-glow.png'),
         (tex) => {
           tex.colorSpace = THREE.SRGBColorSpace;
           this.tracerGlowTex?.dispose();

@@ -26,6 +26,7 @@ export interface Cs2goGloveSkinDef {
   name: string;
   model: string;
   image: string;
+  icon?: string;
 }
 
 export interface Cs2goAgentEntry {
@@ -187,24 +188,107 @@ export const CS2GO_GLOVE_FAMILIES: readonly Cs2goGloveFamily[] = [
   { itemId: 4725, defaultPaintId: '4725_10065', name: 'Broken Fang Gloves' },
 ];
 
+export const CS2GO_GRENADE_SLUGS: Readonly<Record<string, 'he' | 'flash' | 'smoke' | 'molotov' | 'incendiary' | 'decoy'>> = {
+  'he-grenade': 'he',
+  flashbang: 'flash',
+  'smoke-grenade': 'smoke',
+  molotov: 'molotov',
+  incendiary: 'incendiary',
+  decoy: 'decoy',
+};
+
 export const CS2GO_GRENADE_PATHS: Readonly<Record<string, string>> = {
-  'he-grenade': '/models/grenades/hegrenade.glb',
-  flashbang: '/models/grenades/flashbang.glb',
-  'smoke-grenade': '/models/grenades/smokegrenade.glb',
+  'he-grenade': '/models/grenades/he.glb',
+  flashbang: '/models/grenades/flash.glb',
+  'smoke-grenade': '/models/grenades/smoke.glb',
   molotov: '/models/grenades/molotov.glb',
-  incendiary: '/models/grenades/incendiarygrenade.glb',
+  incendiary: '/models/grenades/incendiary.glb',
   decoy: '/models/grenades/decoy.glb',
+  'pulse-core': '/models/c4.glb',
   c4: '/models/c4.glb',
 };
 
-export const CS2GO_MAP_SLUG: Partial<Record<string, string>> = {
-  de_mirage: 'mirage',
-  de_vertigo: 'vertigo',
-  de_cache: 'cache',
-  cs2_dust2: 'dust2',
-  cs2_inferno: 'inferno',
-  cs2_nuke: 'nuke',
+export type Cs2goGrenadeClipName =
+  | 'draw'
+  | 'idle'
+  | 'pullpin'
+  | 'throw_overhand'
+  | 'throw_underhand'
+  | 'throwcharge_high'
+  | 'throwcharge_low'
+  | 'throwcharge_mid';
+
+export function getCs2goGrenadeModelUrl(weaponId: string): string | null {
+  const path = CS2GO_GRENADE_PATHS[weaponId];
+  return path ? resolveCs2goUrl(path) : null;
+}
+
+export function getCs2goGrenadeClipUrl(
+  weaponId: string,
+  clip: Cs2goGrenadeClipName
+): string | null {
+  const slug = CS2GO_GRENADE_SLUGS[weaponId];
+  if (!slug) return null;
+  return resolveCs2goUrl(`/models/grenades/clips/${slug}/${clip}.glb`);
+}
+
+export const CS2GO_KNIFE_WORLD_FILE: Readonly<Record<string, string>> = {
+  bayonet: 'knife_bayonet.glb',
+  butterfly: 'knife_butterfly.glb',
+  karambit: 'knife_karambit.glb',
+  m9_bayonet: 'knife_m9.glb',
+  flip: 'knife_flip.glb',
+  gut: 'knife_gut.glb',
+  huntsman: 'knife_tactical.glb',
+  falchion: 'knife_falchion.glb',
+  shadow_daggers: 'knife_push.glb',
+  bowie: 'knife_bowie.glb',
+  ursus: 'knife_ursus.glb',
+  navaja: 'knife_navaja.glb',
+  stiletto: 'knife_stiletto.glb',
+  talon: 'knife_talon.glb',
+  classic: 'knife_css.glb',
+  paracord: 'knife_cord.glb',
+  survival: 'knife_canis.glb',
+  nomad: 'knife_outdoor.glb',
+  skeleton: 'knife_skeleton.glb',
+  kukri: 'knife_kukri.glb',
+  default_ct: 'default_ct.glb',
+  default_t: 'default_t.glb',
 };
+
+export function getCs2goKnifeWorldUrl(knifeId: string): string {
+  const spec = resolveCs2goKnifeMapping(knifeId);
+  const file = CS2GO_KNIFE_WORLD_FILE[spec.id] ?? 'knife_karambit.glb';
+  return resolveCs2goUrl(`/models/agents/inspects/animations/world/knife/${file}`);
+}
+
+export function getCs2goKnifeViewmodelUrl(knifeId: string): string {
+  const spec = resolveCs2goKnifeMapping(knifeId);
+  if (spec.cs2goIndex === 4) {
+    return resolveCs2goUrl('/models/bayonet.glb');
+  }
+  return resolveCs2goUrl(`/models/animations/knives/${spec.icon}.glb`);
+}
+
+export const CS2GO_MAP_SLUG: Partial<Record<string, string>> = {
+  de_dust2: 'dust2',
+  de_mirage: 'mirage',
+};
+
+export function getCs2goMapRadarUrl(mapId: string, lower = false): string | null {
+  const slug = CS2GO_MAP_SLUG[mapId];
+  if (!slug) return null;
+  if (lower && (slug === 'nuke' || slug === 'vertigo')) {
+    return resolveCs2goUrl(`/models/maps/${slug}-lower-radar.png`);
+  }
+  return resolveCs2goUrl(`/models/maps/${slug}-radar.png`);
+}
+
+export function getCs2goMapSkyHdrUrl(mapId: string): string {
+  const slug = CS2GO_MAP_SLUG[mapId] ?? 'dust2';
+  return resolveCs2goUrl(`/models/maps/${slug}-sky.hdr`);
+}
 
 let gloveCatalogPromise: Promise<Cs2goGloveSkinDef[]> | null = null;
 export function loadCs2goGloveCatalog(): Promise<Cs2goGloveSkinDef[]> {
@@ -226,11 +310,71 @@ export function loadCs2goAgentCatalog(): Promise<Cs2goAgentEntry[]> {
   return agentCatalogPromise;
 }
 
+function hashAgentSeed(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Selects a CS2GO roster entry matching an explicit CS2GO or legacy Kutuza agent ID,
+ * or deterministically assigns one of the unique team models (35 CT / 44 T) for bots
+ * so teammates and enemies never clone the exact same mesh.
+ */
+export function pickCs2goAgentForOperator(
+  roster: readonly Cs2goAgentEntry[],
+  team: 'ct' | 't',
+  operatorName: string,
+  preferredId?: string
+): Cs2goAgentEntry | undefined {
+  if (!roster.length) return undefined;
+  const teamPool = roster.filter((a) => a.team === team);
+  if (!teamPool.length) return undefined;
+
+  if (preferredId) {
+    const exact = roster.find((a) => a.id === preferredId || String(a.itemId ?? '') === preferredId);
+    if (exact) return exact;
+
+    const normPref = preferredId.toLowerCase().replace(/_/g, '-');
+    // Extract ctm-* / tm-* stem from legacy Kutuza IDs like `ct_sas_ctm_sas` or `t_phoenix_tm_phoenix_variantb`
+    const stemMatch = normPref.match(/((?:ctm|tm)-[a-z0-9-]+)$/);
+    const stem = stemMatch ? stemMatch[1] : normPref;
+    const byModel = teamPool.find((a) => {
+      const m = a.model.toLowerCase();
+      const nat = (a.nativeModel ?? '').toLowerCase().replace(/_/g, '-');
+      return m.endsWith(`/${stem}.glb`) || nat.includes(`/${stem}.vmdl`) || m.includes(stem);
+    });
+    if (byModel) return byModel;
+  }
+
+  // Deduplicate by `.glb` model path so bots span all 35 unique CT / 44 unique T models
+  const uniqueByModel: Cs2goAgentEntry[] = [];
+  const seenModels = new Set<string>();
+  for (const entry of teamPool) {
+    if (seenModels.has(entry.model)) continue;
+    seenModels.add(entry.model);
+    uniqueByModel.push(entry);
+  }
+  const pool = uniqueByModel.length > 0 ? uniqueByModel : teamPool;
+  const idx = hashAgentSeed(`${team}:${operatorName}`) % pool.length;
+  return pool[idx];
+}
+
 let agentInspectIndexPromise: Promise<Record<string, { nativeModel?: string }>> | null = null;
-export async function resolveCs2goAgentSleevesUrl(agentId: string): Promise<string | null> {
-  if (!agentId || agentId === 'default-t') return null;
+export async function resolveCs2goAgentSleevesUrl(
+  agentId: string,
+  faction?: 'Vanguard' | 'Syndicate'
+): Promise<string | null> {
   const agents = await loadCs2goAgentCatalog();
-  const agent = agents.find((a) => a.id === agentId);
+  if (!agents.length) return null;
+  const team: 'ct' | 't' =
+    faction === 'Syndicate' || agentId.startsWith('t_') || agentId.includes('-t') ? 't' : 'ct';
+  const agent =
+    agents.find((a) => a.id === agentId) ??
+    pickCs2goAgentForOperator(agents, team, agentId || team, agentId || undefined);
   if (!agent) return null;
   let itemId = agent.itemId;
   if (!itemId && agent.nativeModel) {
@@ -251,10 +395,61 @@ let musicKitCatalogPromise: Promise<Cs2goMusicKitEntry[]> | null = null;
 export function loadCs2goMusicKitCatalog(): Promise<Cs2goMusicKitEntry[]> {
   if (!musicKitCatalogPromise) {
     musicKitCatalogPromise = fetchCs2goAsset('/audio/music-kits/catalog.json')
-      .then((res) => (res.ok ? (res.json() as Promise<Cs2goMusicKitEntry[]>) : []))
+      .then(async (res) => {
+        if (!res.ok) return [];
+        const raw = (await res.json()) as Cs2goMusicKitEntry[] | { kits?: Cs2goMusicKitEntry[] };
+        if (Array.isArray(raw)) return raw;
+        return Array.isArray(raw?.kits) ? raw.kits : [];
+      })
       .catch(() => []);
   }
   return musicKitCatalogPromise;
+}
+
+export type Cs2goGloveEntry = Cs2goGloveSkinDef & { icon?: string };
+
+export interface Cs2goSkinEntry {
+  id: string;
+  name: string;
+  icon?: string;
+  image?: string;
+  texture?: string;
+  rarity?: string;
+}
+
+export interface Cs2goSkinCatalog {
+  weapons: Record<string, { skins: Cs2goSkinEntry[] }>;
+}
+
+export const CS2GO_FIREARM_SLUGS: Readonly<Record<string, string>> = Object.fromEntries(
+  CS2GO_WEAPON_LIST.map((w) => [w.garamId, w.slug])
+);
+
+let skinCatalogPromise: Promise<Cs2goSkinCatalog> | null = null;
+export function loadCs2goSkinCatalog(): Promise<Cs2goSkinCatalog> {
+  if (!skinCatalogPromise) {
+    skinCatalogPromise = fetchCs2goAsset('/skins/catalog.json')
+      .then(async (res) => {
+        if (!res.ok) return { weapons: {} };
+        const raw = (await res.json()) as Record<string, unknown>;
+        if (!raw || typeof raw !== 'object') return { weapons: {} };
+        const weaponsObj =
+          raw.weapons && typeof raw.weapons === 'object' && !Array.isArray(raw.weapons)
+            ? (raw.weapons as Record<string, unknown>)
+            : raw;
+        const weapons: Record<string, { skins: Cs2goSkinEntry[] }> = {};
+        for (const [k, v] of Object.entries(weaponsObj)) {
+          if (Array.isArray(v)) {
+            weapons[k] = { skins: v as Cs2goSkinEntry[] };
+          } else if (v && typeof v === 'object' && Array.isArray((v as { skins?: unknown }).skins)) {
+            weapons[k] = { skins: (v as { skins: Cs2goSkinEntry[] }).skins };
+          }
+        }
+        return { weapons };
+      })
+      .catch(() => ({ weapons: {} }));
+  }
+  return skinCatalogPromise;
 }
 
 export function getCs2goWeaponUrls(garamWeaponId: string, isFirstPerson = true): string[] {
@@ -271,3 +466,320 @@ export function getCs2goWeaponUrls(garamWeaponId: string, isFirstPerson = true):
     resolveCs2goUrl(`/models/viewmodels/${mapping.slug}-hd.glb`),
   ];
 }
+
+export interface Cs2goWeaponAudioPaths {
+  fire: string;
+  distant?: string;
+  draw: string;
+  clipout?: string;
+  clipin?: string;
+  bolt?: string;
+  zoom?: string;
+}
+
+/**
+ * Verified 1:1 audio mapping against `packages/assets/cs2go-zip-index.json` (`/audio/*.ogg`).
+ * Every path listed here is guaranteed to exist inside `cs2go-assets-v1`.
+ */
+export const CS2GO_WEAPON_AUDIO: Readonly<Record<string, Cs2goWeaponAudioPaths>> = {
+  'garam-47': {
+    fire: '/audio/ak47-1.ogg',
+    distant: '/audio/ak47-1-distant.ogg',
+    draw: '/audio/ak47_draw.ogg',
+    clipout: '/audio/ak47_clipout.ogg',
+    clipin: '/audio/ak47_clipin.ogg',
+    bolt: '/audio/ak47_boltpull.ogg',
+  },
+  'vanguard-m4': {
+    fire: '/audio/suppressor-1-single.ogg',
+    draw: '/audio/m4a1_draw.ogg',
+    clipout: '/audio/m4a1_clipout.ogg',
+    clipin: '/audio/m4a1_clipin.ogg',
+    bolt: '/audio/m4a1_silencer_boltback.ogg',
+  },
+  m4a4: {
+    fire: '/audio/m4a1-1.ogg',
+    draw: '/audio/m4a1_draw.ogg',
+    clipout: '/audio/m4a1_clipout.ogg',
+    clipin: '/audio/m4a1_clipin.ogg',
+    bolt: '/audio/m4a1_boltback.ogg',
+  },
+  'sovereign-awp': {
+    fire: '/audio/awp1.ogg',
+    draw: '/audio/awp_draw.ogg',
+    clipout: '/audio/awp_clipout.ogg',
+    clipin: '/audio/awp_clipin.ogg',
+    bolt: '/audio/awp_boltback.ogg',
+    zoom: '/audio/zoom.ogg',
+  },
+  'desert-eagle': {
+    fire: '/audio/deagle-1.ogg',
+    draw: '/audio/de_draw.ogg',
+    clipout: '/audio/de_clipout.ogg',
+    clipin: '/audio/de_clipin.ogg',
+    bolt: '/audio/de_slideback.ogg',
+  },
+  'usp-s': {
+    fire: '/audio/suppressor-2-single.ogg',
+    draw: '/audio/usp_draw.ogg',
+    clipout: '/audio/usp_clipout.ogg',
+    clipin: '/audio/usp_clipin.ogg',
+    bolt: '/audio/usp_slideback.ogg',
+  },
+  'glock-18': {
+    fire: '/audio/glock18-1.ogg',
+    draw: '/audio/glock_draw.ogg',
+    clipout: '/audio/glock_clipout.ogg',
+    clipin: '/audio/glock_clipin.ogg',
+    bolt: '/audio/glock_slideback.ogg',
+  },
+  p2000: {
+    fire: '/audio/hkp2000-1.ogg',
+    draw: '/audio/hkp2000_draw.ogg',
+    clipout: '/audio/hkp2000_clipout.ogg',
+    clipin: '/audio/hkp2000_clipin.ogg',
+    bolt: '/audio/hkp2000_slideback.ogg',
+  },
+  p250: {
+    fire: '/audio/p250-1.ogg',
+    draw: '/audio/p250_draw.ogg',
+    clipout: '/audio/p250_clipout.ogg',
+    clipin: '/audio/p250_clipin.ogg',
+    bolt: '/audio/p250_slideback.ogg',
+  },
+  fiveseven: {
+    fire: '/audio/fiveseven-1.ogg',
+    draw: '/audio/fiveseven_draw.ogg',
+    clipout: '/audio/fiveseven_clipout.ogg',
+    clipin: '/audio/fiveseven_clipin.ogg',
+    bolt: '/audio/fiveseven_slideback.ogg',
+  },
+  tec9: {
+    fire: '/audio/tec9-1.ogg',
+    draw: '/audio/tec9_draw.ogg',
+    clipout: '/audio/tec9_clipout.ogg',
+    clipin: '/audio/tec9_clipin.ogg',
+    bolt: '/audio/tec9_boltpull.ogg',
+  },
+  cz75a: {
+    fire: '/audio/cz75a-1.ogg',
+    draw: '/audio/p250_draw.ogg',
+    clipout: '/audio/p250_clipout.ogg',
+    clipin: '/audio/cz75_clipin.ogg',
+    bolt: '/audio/p250_slideback.ogg',
+  },
+  'r8-revolver': {
+    fire: '/audio/revolver-1_01.ogg',
+    draw: '/audio/revolver_draw.ogg',
+    clipout: '/audio/revolver_clipout.ogg',
+    clipin: '/audio/revolver_clipin.ogg',
+    bolt: '/audio/revolver_sideback.ogg',
+  },
+  'dual-elites': {
+    fire: '/audio/elite-1.ogg',
+    draw: '/audio/elite_draw.ogg',
+    clipout: '/audio/elite_clipout.ogg',
+    clipin: '/audio/elite_lclipin.ogg',
+    bolt: '/audio/elite_sliderelease.ogg',
+  },
+  'clarion-famas': {
+    fire: '/audio/famas-1.ogg',
+    draw: '/audio/famas_draw.ogg',
+    clipout: '/audio/famas_clipout.ogg',
+    clipin: '/audio/famas_clipin.ogg',
+    bolt: '/audio/famas_boltback.ogg',
+  },
+  'defender-galil': {
+    fire: '/audio/galil-1.ogg',
+    draw: '/audio/galil_draw.ogg',
+    clipout: '/audio/galil_clipout.ogg',
+    clipin: '/audio/galil_clipin.ogg',
+    bolt: '/audio/galil_boltback.ogg',
+  },
+  aug: {
+    fire: '/audio/aug-1.ogg',
+    draw: '/audio/aug_draw.ogg',
+    clipout: '/audio/aug_clipout.ogg',
+    clipin: '/audio/aug_clipin.ogg',
+    bolt: '/audio/aug_boltpull.ogg',
+    zoom: '/audio/aug_zoom.ogg',
+  },
+  sg553: {
+    fire: '/audio/sg556-1.ogg',
+    draw: '/audio/sg556_draw.ogg',
+    clipout: '/audio/sg556_clipout.ogg',
+    clipin: '/audio/sg556_clipin.ogg',
+    bolt: '/audio/sg556_boltback.ogg',
+    zoom: '/audio/sg556_zoom.ogg',
+  },
+  'schmidt-scout': {
+    fire: '/audio/ssg08-1.ogg',
+    draw: '/audio/ssg08_draw.ogg',
+    clipout: '/audio/ssg08_clipout.ogg',
+    clipin: '/audio/ssg08_clipin.ogg',
+    bolt: '/audio/ssg08_boltback.ogg',
+    zoom: '/audio/ssg08_zoom.ogg',
+  },
+  scar20: {
+    fire: '/audio/scar20_01.ogg',
+    draw: '/audio/scar20_draw.ogg',
+    clipout: '/audio/scar20_clipout.ogg',
+    clipin: '/audio/scar20_clipin.ogg',
+    bolt: '/audio/scar20_boltback.ogg',
+    zoom: '/audio/scar20_zoom.ogg',
+  },
+  g3sg1: {
+    fire: '/audio/g3sg1-1.ogg',
+    draw: '/audio/g3sg1_draw.ogg',
+    clipout: '/audio/g3sg1_clipout.ogg',
+    clipin: '/audio/g3sg1_clipin.ogg',
+    bolt: '/audio/g3sg1_slideback.ogg',
+    zoom: '/audio/g3sg1_zoom.ogg',
+  },
+  mac10: {
+    fire: '/audio/mac10-1.ogg',
+    draw: '/audio/mac10_draw.ogg',
+    clipout: '/audio/mac10_clipout.ogg',
+    clipin: '/audio/mac10_clipin.ogg',
+    bolt: '/audio/mac10_boltback.ogg',
+  },
+  mp9: {
+    fire: '/audio/mp9-1.ogg',
+    draw: '/audio/mp9_draw.ogg',
+    clipout: '/audio/mp9_clipout.ogg',
+    clipin: '/audio/mp9_clipin.ogg',
+    bolt: '/audio/mp9_boltback.ogg',
+  },
+  mp7: {
+    fire: '/audio/mp7-1.ogg',
+    draw: '/audio/mp7_draw.ogg',
+    clipout: '/audio/mp7_clipout.ogg',
+    clipin: '/audio/mp7_clipin.ogg',
+    bolt: '/audio/mp7_slideback.ogg',
+  },
+  'mp5-navy': {
+    fire: '/audio/mp5_01.ogg',
+    draw: '/audio/mp5_draw.ogg',
+    clipout: '/audio/mp5_clipout.ogg',
+    clipin: '/audio/mp5_clipin.ogg',
+    bolt: '/audio/mp5_slideback.ogg',
+  },
+  ump45: {
+    fire: '/audio/ump45-1.ogg',
+    draw: '/audio/ump45_draw.ogg',
+    clipout: '/audio/ump45_clipout.ogg',
+    clipin: '/audio/ump45_clipin.ogg',
+    bolt: '/audio/ump45_boltback.ogg',
+  },
+  p90: {
+    fire: '/audio/p90-1.ogg',
+    draw: '/audio/p90_draw.ogg',
+    clipout: '/audio/p90_clipout.ogg',
+    clipin: '/audio/p90_clipin.ogg',
+    bolt: '/audio/p90_boltback.ogg',
+  },
+  'pp-bizon': {
+    fire: '/audio/bizon-1.ogg',
+    draw: '/audio/bizon_draw.ogg',
+    clipout: '/audio/bizon_clipout.ogg',
+    clipin: '/audio/bizon_clipin.ogg',
+    bolt: '/audio/bizon_boltback.ogg',
+  },
+  'leone-m3': {
+    fire: '/audio/nova-1.ogg',
+    draw: '/audio/nova_draw.ogg',
+    clipin: '/audio/nova_insertshell.ogg',
+    bolt: '/audio/nova_pump.ogg',
+  },
+  xm1014: {
+    fire: '/audio/xm1014-1.ogg',
+    draw: '/audio/xm1014_draw.ogg',
+    clipin: '/audio/xm1014_insertshell.ogg',
+    bolt: '/audio/xm1014_pump.ogg',
+  },
+  mag7: {
+    fire: '/audio/mag7-1.ogg',
+    draw: '/audio/mag7_draw.ogg',
+    clipout: '/audio/mag7_clipout.ogg',
+    clipin: '/audio/mag7_clipin.ogg',
+    bolt: '/audio/mag7_pump_back.ogg',
+  },
+  sawedoff: {
+    fire: '/audio/sawedoff-1.ogg',
+    draw: '/audio/sawedoff_draw.ogg',
+    clipin: '/audio/sawedoff_insertshell.ogg',
+    bolt: '/audio/sawedoff_pump.ogg',
+  },
+  m249: {
+    fire: '/audio/m249-1.ogg',
+    draw: '/audio/m249_draw.ogg',
+    clipout: '/audio/m249_boxout.ogg',
+    clipin: '/audio/m249_boxin.ogg',
+    bolt: '/audio/m249_pump.ogg',
+  },
+  negev: {
+    fire: '/audio/negev-1.ogg',
+    draw: '/audio/negev_draw.ogg',
+    clipout: '/audio/negev_boxout.ogg',
+    clipin: '/audio/negev_boxin.ogg',
+    bolt: '/audio/negev_pump.ogg',
+  },
+};
+
+export const CS2GO_SOURCE_AUDIO = {
+  zoom: '/audio/zoom.ogg',
+  knifeDeploy: '/audio/source/knife-deploy.ogg',
+  knifeSwing: ['/audio/source/knife-swing1.ogg', '/audio/source/knife-swing2.ogg'],
+  knifeHit: '/audio/source/knife-hit.ogg',
+  knifeStab: '/audio/source/knife-stab.ogg',
+  knifeWall: '/audio/source/knife-wall.ogg',
+  butterflyDeploy: '/audio/source/butterfly-draw.ogg',
+  bombBeep: '/audio/source/bomb-beep.ogg',
+  bombBeepFast: '/audio/source/bomb-beep-fast.ogg',
+  bombDraw: '/audio/source/bomb-draw.ogg',
+  bombInitiate: '/audio/source/bomb-initiate.ogg',
+  bombPlant: '/audio/source/bomb-plant.ogg',
+  bombDefuseStart: '/audio/source/bomb-defuse-start.ogg',
+  bombDefuse: '/audio/source/bomb-defuse.ogg',
+  bombExplode: '/audio/source/bomb-explode.ogg',
+  bombKeys: [
+    '/audio/source/bomb-key-1.ogg',
+    '/audio/source/bomb-key-2.ogg',
+    '/audio/source/bomb-key-3.ogg',
+    '/audio/source/bomb-key-4.ogg',
+    '/audio/source/bomb-key-5.ogg',
+    '/audio/source/bomb-key-6.ogg',
+    '/audio/source/bomb-key-7.ogg',
+  ],
+  stepConcrete: [
+    '/audio/source/step-concrete-1.ogg',
+    '/audio/source/step-concrete-2.ogg',
+    '/audio/source/step-concrete-3.ogg',
+    '/audio/source/step-concrete-4.ogg',
+  ],
+  stepSand: [
+    '/audio/source/step-sand-1.ogg',
+    '/audio/source/step-sand-2.ogg',
+    '/audio/source/step-sand-3.ogg',
+    '/audio/source/step-sand-4.ogg',
+  ],
+  jump: '/audio/source/jump.ogg',
+  land: '/audio/source/land.ogg',
+  hit: '/audio/source/hit.ogg',
+  headshot: '/audio/source/head.ogg',
+  damage: ['/audio/source/damage-1.ogg', '/audio/source/damage-2.ogg', '/audio/source/damage-3.ogg'],
+  death: ['/audio/source/death-1.ogg', '/audio/source/death-2.ogg', '/audio/source/death-3.ogg'],
+  buy: '/audio/source/buy.ogg',
+  uiClick: '/audio/source/click.ogg',
+  uiHover: '/audio/source/hover.ogg',
+  uiBuySelect: '/audio/source/ui-buy-select.ogg',
+  uiConfirm: '/audio/source/ui-confirm.ogg',
+} as const;
+
+export function getCs2goUtilityAudioUrl(
+  kind: 'he' | 'flash' | 'smoke' | 'molotov' | 'incendiary' | 'decoy',
+  event: 'draw' | 'pin' | 'throw' | 'bounce' | 'explode'
+): string {
+  return resolveCs2goUrl(`/audio/utility-${kind}-${event}.ogg`);
+}
+

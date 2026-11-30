@@ -16,11 +16,57 @@ import {
   KUTUZA_OPERATOR_POOLS,
   formatKutuzaOperatorLabel,
 } from '../render/KutuzaAssetCatalog.js';
+import {
+  CS2GO_FIREARM_SLUGS,
+  loadCs2goGloveCatalog,
+  loadCs2goMusicKitCatalog,
+  loadCs2goSkinCatalog,
+  resolveCs2goUrl,
+  type Cs2goGloveEntry,
+  type Cs2goMusicKitEntry,
+  type Cs2goSkinCatalog,
+} from '../render/CS2GoAssetCatalog.js';
+import type { KitMusicPlayer, MusicCueName, MusicPlayerState } from '../audio/KitMusicPlayer.js';
 
-export type LobbyTab = 'play' | 'loadout' | 'operators' | 'settings';
-export type LoadoutCategory = 'rifles' | 'smgs' | 'heavy' | 'pistols' | 'knives' | 'utility';
+export type LobbyTab = 'play' | 'loadout' | 'operators' | 'musickits' | 'settings';
+export type LoadoutCategory =
+  | 'rifles'
+  | 'smgs'
+  | 'heavy'
+  | 'pistols'
+  | 'knives'
+  | 'gloves'
+  | 'skins'
+  | 'musickits'
+  | 'utility';
 
-export const LOADOUT_CATEGORY_WEAPON_IDS: Record<Exclude<LoadoutCategory, 'knives'>, readonly string[]> = {
+const CUE_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  mvp: 'MVP ANTHEM',
+  'mvp-preview': 'MVP ANTHEM',
+  menu: 'MAIN MENU',
+  start: 'ROUND START',
+  action: 'ACTION',
+  bomb: 'BOMB PLANTED',
+  countdown: '10S COUNTDOWN',
+  win: 'ROUND WIN',
+  deathcam: 'DEATHCAM',
+};
+
+const STUDIO_CUE_CYCLE: readonly MusicCueName[] = [
+  'mvp',
+  'menu',
+  'start',
+  'action',
+  'bomb',
+  'countdown',
+  'win',
+  'deathcam',
+];
+
+export const LOADOUT_CATEGORY_WEAPON_IDS: Record<
+  Exclude<LoadoutCategory, 'knives' | 'gloves' | 'skins' | 'musickits'>,
+  readonly string[]
+> = {
   rifles: [
     'garam-47',
     'vanguard-m4',
@@ -66,6 +112,8 @@ export interface LobbyUICallbacks {
   onSensitivityChanged: (val: number) => void;
   onFovChanged: (val: number) => void;
   onVolumeChanged: (val: number) => void;
+  onSfxVolumeChanged?: (val: number) => void;
+  onMusicVolumeChanged?: (val: number) => void;
   onDifficultyChanged: (diff: BotDifficulty) => void;
   onModeChanged?: (mode: GameMode) => void;
   onFactionChanged?: (faction: PlayerFaction) => void;
@@ -76,9 +124,13 @@ export interface LobbyUICallbacks {
   onOfficeObjectiveChanged?: (mode: 'bomb' | 'hostage') => void;
   onPreviewWeapon?: (weaponId: string) => void;
   onKnifeEquipped?: (knifeId: string) => void;
+  onGloveEquipped?: (gloveId: string) => void;
+  onSkinEquipped?: (weaponId: string, skinId: string) => void;
+  onMusicKitEquipped?: (kitId: string) => void;
   onOperatorChanged?: (faction: PlayerFaction, operatorId: string) => void;
   onRotateOperator?: (deltaPixelsX: number) => void;
   onUiClick?: () => void;
+  musicPlayer?: KitMusicPlayer;
 }
 
 export class LobbyUI {
@@ -87,6 +139,12 @@ export class LobbyUI {
   private activeLoadoutCategory: LoadoutCategory = 'rifles';
   private selectedLoadoutItemId: string = 'm4a4';
   private activeOperatorFaction: PlayerFaction = settingsStore.settings.faction;
+  private musicKits: Cs2goMusicKitEntry[] = [];
+  private glovesCatalog: Cs2goGloveEntry[] = [];
+  private skinsCatalog: Cs2goSkinCatalog | null = null;
+  private selectedSkinWeaponId = 'garam-47';
+  private selectedMusicCue: MusicCueName = 'mvp';
+  private musicSearchQuery = '';
 
   constructor(callbacks: LobbyUICallbacks) {
     this.callbacks = callbacks;
@@ -94,6 +152,84 @@ export class LobbyUI {
     this.renderLoadoutGrid();
     this.renderOperatorsGrid();
     this.setActiveTab('play', true);
+    void this.initArmoryCatalogs();
+  }
+
+  private async initArmoryCatalogs(): Promise<void> {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    try {
+      const player = this.callbacks.musicPlayer;
+      if (player) {
+        this.musicKits = await player.loadCatalog();
+        player.onStateChange((state) => this.syncMusicBarUI(state));
+      } else {
+        const raw = await loadCs2goMusicKitCatalog();
+        this.musicKits = Array.isArray(raw)
+          ? raw
+          : Array.isArray((raw as unknown as { kits?: Cs2goMusicKitEntry[] })?.kits)
+            ? (raw as unknown as { kits: Cs2goMusicKitEntry[] }).kits
+            : [];
+      }
+      this.syncMusicBarUI(player?.getState());
+      if (this.activeTab === 'musickits') {
+        this.renderMusicKitsStudio();
+      }
+    } catch {
+      // Non-fatal in unit test environments
+    }
+  }
+
+  private getKitArtUrl(kit: Cs2goMusicKitEntry | undefined, fallbackId = 'valve_cs2_01'): string {
+    const rawImg = (kit as unknown as { image?: string } | undefined)?.image;
+    if (rawImg) return resolveCs2goUrl(rawImg);
+    const id = kit?.id || fallbackId;
+    return resolveCs2goUrl(`/audio/music-kits/art/${id}.png`);
+  }
+
+  private syncMusicBarUI(state?: MusicPlayerState): void {
+    const equippedId = settingsStore.settings.preferredMusicKit || 'valve_cs2_01';
+    const activeId = state?.isPlaying && state.kitId ? state.kitId : equippedId;
+    const kit =
+      this.musicKits.find((k) => k.id === activeId) ??
+      this.musicKits.find((k) => k.id === equippedId);
+
+    const artEl = document.getElementById('lobby-music-bar-art') as HTMLImageElement | null;
+    const titleEl = document.getElementById('lobby-music-bar-title');
+    const subEl = document.getElementById('lobby-music-bar-sub');
+    const playBtn = document.getElementById('lobby-music-play-btn');
+    const drawerPlayBtn = document.getElementById('musickits-drawer-play-btn');
+
+    if (artEl) {
+      artEl.src = this.getKitArtUrl(kit, activeId);
+    }
+    if (titleEl) {
+      titleEl.textContent = kit?.name ?? activeId;
+    }
+    const cueKey = state?.cue ?? this.selectedMusicCue;
+    const cueLabel = CUE_DISPLAY_NAMES[cueKey] ?? String(cueKey).toUpperCase();
+    const isPlaying = Boolean(state?.isPlaying);
+    if (subEl) {
+      subEl.textContent = isPlaying
+        ? `♪ PLAYING [${cueLabel}]: ${(kit?.name ?? activeId).toUpperCase()}`
+        : `CUE: ${cueLabel} · ${this.musicKits.length || 110} KITS READY`;
+    }
+    if (playBtn) {
+      playBtn.textContent = isPlaying ? '■ STOP' : '▶ PLAY';
+      playBtn.classList.toggle('is-playing', isPlaying);
+    }
+    if (drawerPlayBtn) {
+      drawerPlayBtn.textContent = isPlaying ? '■ STOP' : '▶ PLAY';
+      drawerPlayBtn.classList.toggle('is-playing', isPlaying);
+    }
+
+    const summary = document.getElementById('musickits-active-summary');
+    if (summary) {
+      const eqKit = this.musicKits.find((k) => k.id === equippedId);
+      const eqName = (eqKit?.name ?? equippedId).toUpperCase();
+      summary.textContent = isPlaying
+        ? `♪ PLAYING [${cueLabel}]: ${(kit?.name ?? activeId).toUpperCase()} · EQUIPPED: ${eqName}`
+        : `${this.musicKits.length || 110} OFFICIAL KITS · EQUIPPED: ${eqName}`;
+    }
   }
 
   public getActiveTab(): LobbyTab {
@@ -125,6 +261,7 @@ export class LobbyUI {
     const drawerMap: Record<Exclude<LobbyTab, 'play'>, string> = {
       loadout: 'lobby-drawer-loadout',
       operators: 'lobby-drawer-operators',
+      musickits: 'lobby-drawer-musickits',
       settings: 'lobby-drawer-settings',
     };
 
@@ -141,10 +278,111 @@ export class LobbyUI {
       this.renderOperatorsGrid();
     } else if (tab === 'loadout') {
       this.renderLoadoutGrid();
+    } else if (tab === 'musickits') {
+      this.renderMusicKitsStudio();
     }
 
     if (!silent) {
       this.callbacks.onUiClick?.();
+    }
+  }
+
+  private renderMusicKitsStudio(): void {
+    const grid = document.getElementById('lobby-musickits-grid');
+    if (!grid) return;
+
+    if (this.musicKits.length === 0 && typeof window !== 'undefined' && typeof fetch === 'function') {
+      grid.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:12px;">Loading 110 CS2 Music Kits...</div>';
+      void this.initArmoryCatalogs().then(() => {
+        if (this.musicKits.length > 0) this.renderMusicKitsStudio();
+      });
+      return;
+    }
+
+    const equippedId = settingsStore.settings.preferredMusicKit || 'valve_cs2_01';
+    const state = this.callbacks.musicPlayer?.getState();
+    const q = this.musicSearchQuery.trim().toLowerCase();
+    const filtered = q
+      ? this.musicKits.filter(
+          (k) => k.name.toLowerCase().includes(q) || k.id.toLowerCase().includes(q)
+        )
+      : this.musicKits;
+
+    this.syncMusicBarUI(state);
+    grid.innerHTML = '';
+
+    for (const kit of filtered) {
+      const isEquipped = kit.id === equippedId;
+      const isPlayingThis = Boolean(state?.isPlaying && state.kitId === kit.id);
+
+      const card = document.createElement('div');
+      card.className = `music-kit-card${isEquipped ? ' equipped' : ''}${isPlayingThis ? ' playing' : ''}`;
+      card.dataset.kitId = kit.id;
+
+      const head = document.createElement('div');
+      head.className = 'music-kit-head';
+
+      const img = document.createElement('img');
+      img.className = 'music-kit-thumb';
+      img.loading = 'lazy';
+      img.src = this.getKitArtUrl(kit, kit.id);
+      img.alt = kit.name;
+
+      const info = document.createElement('div');
+      info.className = 'music-kit-info';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'music-kit-name';
+      nameEl.textContent = kit.name;
+      const idEl = document.createElement('div');
+      idEl.className = 'music-kit-id';
+      idEl.textContent = isPlayingThis
+        ? `♪ PLAYING ${CUE_DISPLAY_NAMES[this.selectedMusicCue] ?? 'TRACK'}`
+        : isEquipped
+          ? '★ EQUIPPED ANTHEM'
+          : kit.id;
+      info.append(nameEl, idEl);
+      head.append(img, info);
+
+      const btns = document.createElement('div');
+      btns.className = 'music-kit-btns';
+
+      const previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
+      previewBtn.className = `loadout-equip-btn${isPlayingThis ? ' is-equipped' : ''}`;
+      previewBtn.textContent = isPlayingThis ? '■ STOP' : '▶ PREVIEW';
+      previewBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const player = this.callbacks.musicPlayer;
+        if (player) {
+          const cur = player.getState();
+          if (cur.isPlaying && cur.kitId === kit.id) {
+            player.play(null);
+          } else {
+            void player.previewKit(kit.id, this.selectedMusicCue);
+          }
+        }
+        this.renderMusicKitsStudio();
+      });
+
+      const equipBtn = document.createElement('button');
+      equipBtn.type = 'button';
+      equipBtn.className = `loadout-equip-btn${isEquipped ? ' is-equipped' : ''}`;
+      equipBtn.textContent = isEquipped ? 'EQUIPPED' : 'EQUIP KIT';
+      equipBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        settingsStore.update('preferredMusicKit', kit.id);
+        this.callbacks.onMusicKitEquipped?.(kit.id);
+        const player = this.callbacks.musicPlayer;
+        if (player) {
+          player.setMusicKit(kit.id);
+          void player.previewKit(kit.id, this.selectedMusicCue);
+        }
+        this.renderMusicKitsStudio();
+      });
+
+      btns.append(previewBtn, equipBtn);
+      card.append(head, btns);
+      grid.appendChild(card);
     }
   }
 
@@ -178,6 +416,144 @@ export class LobbyUI {
 
     const summary = document.getElementById('loadout-active-summary');
     grid.innerHTML = '';
+
+    if (this.activeLoadoutCategory === 'musickits') {
+      this.setActiveTab('musickits');
+      return;
+    }
+
+    if (this.activeLoadoutCategory === 'gloves') {
+      const equippedGlove = settingsStore.settings.preferredGloveId || '5029_0';
+      if (this.glovesCatalog.length === 0 && typeof window !== 'undefined' && typeof fetch === 'function') {
+        grid.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:12px;">Loading 96 CS2 Gloves...</div>';
+        void loadCs2goGloveCatalog().then((list) => {
+          this.glovesCatalog = Array.isArray(list) ? list : [];
+          if (this.activeLoadoutCategory === 'gloves') this.renderLoadoutGrid();
+        });
+        return;
+      }
+      const eqObj = this.glovesCatalog.find((g) => g.id === equippedGlove);
+      if (summary) {
+        summary.textContent = `96 CS2 GLOVES · EQUIPPED: ${(eqObj?.name ?? equippedGlove).toUpperCase()}`;
+      }
+      for (const glove of this.glovesCatalog) {
+        const isEquipped = glove.id === equippedGlove;
+        const card = document.createElement('div');
+        card.className = `loadout-card${isEquipped ? ' equipped selected' : ''}`;
+        card.dataset.gloveId = glove.id;
+
+        const top = document.createElement('div');
+        top.className = 'loadout-card-top';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'loadout-card-name';
+        nameEl.textContent = glove.name;
+        top.appendChild(nameEl);
+
+        const img = document.createElement('img');
+        img.className = 'glove-card-thumb';
+        img.loading = 'lazy';
+        img.src = resolveCs2goUrl(glove.icon || `/ui/gloves/${glove.id}.webp`);
+        img.alt = glove.name;
+
+        const equipBtn = document.createElement('button');
+        equipBtn.type = 'button';
+        equipBtn.className = `loadout-equip-btn${isEquipped ? ' is-equipped' : ''}`;
+        equipBtn.textContent = isEquipped ? 'EQUIPPED' : 'EQUIP GLOVES';
+        equipBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          settingsStore.update('preferredGloveId', glove.id);
+          this.callbacks.onGloveEquipped?.(glove.id);
+          this.callbacks.onUiClick?.();
+          this.renderLoadoutGrid();
+        });
+
+        card.append(top, img, equipBtn);
+        grid.appendChild(card);
+      }
+      return;
+    }
+
+    if (this.activeLoadoutCategory === 'skins') {
+      if (!this.skinsCatalog && typeof window !== 'undefined' && typeof fetch === 'function') {
+        grid.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:12px;">Loading 2,005 CS2 Weapon Finishes...</div>';
+        void loadCs2goSkinCatalog().then((cat) => {
+          this.skinsCatalog = cat;
+          if (this.activeLoadoutCategory === 'skins') this.renderLoadoutGrid();
+        });
+        return;
+      }
+      const weaponsMap = this.skinsCatalog?.weapons ?? {};
+      const weaponIds = Object.keys(CS2GO_FIREARM_SLUGS);
+      const slug = CS2GO_FIREARM_SLUGS[this.selectedSkinWeaponId] ?? 'ak47';
+      const entry = weaponsMap[slug];
+      const skinsList = entry?.skins ?? [];
+      const equippedSkinId = settingsStore.settings.equippedSkins?.[this.selectedSkinWeaponId]?.id ?? '';
+
+      if (summary) {
+        summary.textContent = `2,005 CS2 SKINS · ${slug.toUpperCase()} (${skinsList.length} FINISHES)`;
+      }
+
+      const filterBar = document.createElement('div');
+      filterBar.style.gridColumn = '1 / -1';
+      filterBar.style.display = 'flex';
+      filterBar.style.flexWrap = 'wrap';
+      filterBar.style.gap = '4px';
+      filterBar.style.marginBottom = '6px';
+
+      for (const wId of weaponIds.slice(0, 14)) {
+        const wSlug = CS2GO_FIREARM_SLUGS[wId];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `music-cue-pill${this.selectedSkinWeaponId === wId ? ' active' : ''}`;
+        btn.textContent = (wSlug ?? wId).toUpperCase();
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.selectedSkinWeaponId = wId;
+          this.callbacks.onPreviewWeapon?.(wId);
+          this.renderLoadoutGrid();
+        });
+        filterBar.appendChild(btn);
+      }
+      grid.appendChild(filterBar);
+
+      for (const skin of skinsList) {
+        const isEquipped = equippedSkinId === skin.id;
+        const card = document.createElement('div');
+        card.className = `loadout-card${isEquipped ? ' equipped selected' : ''}`;
+        card.dataset.skinId = skin.id;
+
+        const top = document.createElement('div');
+        top.className = 'loadout-card-top';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'loadout-card-name';
+        nameEl.textContent = skin.name;
+        const rarEl = document.createElement('span');
+        rarEl.className = 'loadout-card-price';
+        rarEl.textContent = (skin.rarity ?? 'FINISH').toUpperCase();
+        top.append(nameEl, rarEl);
+
+        const equipBtn = document.createElement('button');
+        equipBtn.type = 'button';
+        equipBtn.className = `loadout-equip-btn${isEquipped ? ' is-equipped' : ''}`;
+        equipBtn.textContent = isEquipped ? 'EQUIPPED' : 'EQUIP SKIN';
+        equipBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const nextSkins = {
+            ...(settingsStore.settings.equippedSkins ?? {}),
+            [this.selectedSkinWeaponId]: { id: skin.id, wear: 0.03, seed: 1 },
+          };
+          settingsStore.update('equippedSkins', nextSkins);
+          this.callbacks.onSkinEquipped?.(this.selectedSkinWeaponId, skin.id);
+          this.callbacks.onPreviewWeapon?.(this.selectedSkinWeaponId);
+          this.callbacks.onUiClick?.();
+          this.renderLoadoutGrid();
+        });
+
+        card.append(top, equipBtn);
+        grid.appendChild(card);
+      }
+      return;
+    }
 
     if (this.activeLoadoutCategory === 'knives') {
       const equippedKnife = settingsStore.settings.preferredKnifeId || 'karambit';
@@ -685,8 +1061,131 @@ export class LobbyUI {
         const ratio = val / 100;
         settingsStore.update('masterVolume', ratio);
         this.callbacks.onVolumeChanged(ratio);
+        this.callbacks.musicPlayer?.setVolume(ratio, settingsStore.settings.musicVolume);
       });
     }
+
+    // 4b. Effects Volume Slider
+    const sfxSlider = document.getElementById('sfx-vol-slider') as HTMLInputElement | null;
+    const sfxVal = document.getElementById('sfx-vol-val');
+    if (sfxSlider && sfxVal) {
+      sfxSlider.value = Math.round((settingsStore.settings.sfxVolume ?? 1.0) * 100).toString();
+      sfxVal.textContent = `${sfxSlider.value}%`;
+      sfxSlider.addEventListener('click', (e) => e.stopPropagation());
+      sfxSlider.addEventListener('input', (e) => {
+        e.stopPropagation();
+        const val = parseInt(sfxSlider.value, 10);
+        sfxVal.textContent = `${val}%`;
+        const ratio = val / 100;
+        settingsStore.update('sfxVolume', ratio);
+        this.callbacks.onSfxVolumeChanged?.(ratio);
+      });
+    }
+
+    // 4c. Music Kit Volume Sliders (synced between Settings drawer and Music Kits Studio drawer)
+    const musicSlider = document.getElementById('music-vol-slider') as HTMLInputElement | null;
+    const musicVal = document.getElementById('music-vol-val');
+    const studioMusicSlider = document.getElementById('studio-music-vol-slider') as HTMLInputElement | null;
+    const studioMusicVal = document.getElementById('studio-music-vol-val');
+    const syncMusicVolumeUI = (pct: number) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      if (musicSlider) musicSlider.value = String(clamped);
+      if (musicVal) musicVal.textContent = `${clamped}%`;
+      if (studioMusicSlider) studioMusicSlider.value = String(clamped);
+      if (studioMusicVal) studioMusicVal.textContent = `${clamped}%`;
+    };
+    syncMusicVolumeUI(Math.round((settingsStore.settings.musicVolume ?? 0.65) * 100));
+    const onMusicSliderInput = (slider: HTMLInputElement) => {
+      slider.addEventListener('click', (e) => e.stopPropagation());
+      slider.addEventListener('input', (e) => {
+        e.stopPropagation();
+        const val = parseInt(slider.value, 10);
+        syncMusicVolumeUI(val);
+        const ratio = val / 100;
+        settingsStore.update('musicVolume', ratio);
+        this.callbacks.onMusicVolumeChanged?.(ratio);
+        this.callbacks.musicPlayer?.setVolume(settingsStore.settings.masterVolume, ratio);
+      });
+    };
+    if (musicSlider) onMusicSliderInput(musicSlider);
+    if (studioMusicSlider) onMusicSliderInput(studioMusicSlider);
+
+    // 4d. Persistent Lobby Music Mini-Player Bar & 110 Music Kits Studio Controls
+    const musicPlayBtn = document.getElementById('lobby-music-play-btn');
+    const drawerPlayBtn = document.getElementById('musickits-drawer-play-btn');
+    const toggleStudioPlayback = (e: Event) => {
+      e.stopPropagation();
+      const player = this.callbacks.musicPlayer;
+      if (player) {
+        const cur = player.getState();
+        if (cur.isPlaying) {
+          player.play(null);
+        } else {
+          const kitId = settingsStore.settings.preferredMusicKit || 'valve_cs2_01';
+          void player.previewKit(kitId, this.selectedMusicCue);
+        }
+      }
+      this.syncMusicBarUI(this.callbacks.musicPlayer?.getState());
+      if (this.activeTab === 'musickits') {
+        this.renderMusicKitsStudio();
+      }
+    };
+    if (musicPlayBtn) musicPlayBtn.addEventListener('click', toggleStudioPlayback);
+    if (drawerPlayBtn) drawerPlayBtn.addEventListener('click', toggleStudioPlayback);
+
+    const musicCueBtn = document.getElementById('lobby-music-cue-btn');
+    if (musicCueBtn) {
+      musicCueBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = STUDIO_CUE_CYCLE.indexOf(this.selectedMusicCue);
+        this.selectedMusicCue = STUDIO_CUE_CYCLE[(idx + 1) % STUDIO_CUE_CYCLE.length];
+        document.querySelectorAll('#musickits-cue-strip .music-cue-pill').forEach((pill) => {
+          pill.classList.toggle('active', pill.getAttribute('data-music-cue') === this.selectedMusicCue);
+        });
+        const player = this.callbacks.musicPlayer;
+        if (player) {
+          const kitId = player.getState().kitId || settingsStore.settings.preferredMusicKit || 'valve_cs2_01';
+          void player.previewKit(kitId, this.selectedMusicCue);
+        }
+        this.syncMusicBarUI(this.callbacks.musicPlayer?.getState());
+      });
+    }
+
+    const musicBrowseBtn = document.getElementById('lobby-music-browse-btn');
+    if (musicBrowseBtn) {
+      musicBrowseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.setActiveTab('musickits');
+      });
+    }
+
+    const searchInput = document.getElementById('musickits-search-input') as HTMLInputElement | null;
+    if (searchInput) {
+      searchInput.addEventListener('click', (e) => e.stopPropagation());
+      searchInput.addEventListener('input', (e) => {
+        e.stopPropagation();
+        this.musicSearchQuery = searchInput.value;
+        this.renderMusicKitsStudio();
+      });
+    }
+
+    document.querySelectorAll('#musickits-cue-strip .music-cue-pill').forEach((pill) => {
+      pill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const cue = pill.getAttribute('data-music-cue') as MusicCueName | null;
+        if (!cue) return;
+        this.selectedMusicCue = cue;
+        document.querySelectorAll('#musickits-cue-strip .music-cue-pill').forEach((p) => {
+          p.classList.toggle('active', p === pill);
+        });
+        const player = this.callbacks.musicPlayer;
+        if (player) {
+          const kitId = player.getState().kitId || settingsStore.settings.preferredMusicKit || 'valve_cs2_01';
+          void player.previewKit(kitId, cue);
+        }
+        this.renderMusicKitsStudio();
+      });
+    });
 
     // 5. Mouse Sensitivity Slider
     const sensSlider = document.getElementById('sens-slider') as HTMLInputElement | null;

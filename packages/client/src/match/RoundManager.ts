@@ -9,6 +9,7 @@ import {
   getKutuzaUrls,
   KUTUZA_MISC_MODELS,
 } from '../render/KutuzaAssetCatalog.js';
+import { resolveCs2goUrl } from '../render/CS2GoAssetCatalog.js';
 
 export type RoundPhase = 'FREEZE_TIME' | 'ROUND_LIVE' | 'BOMB_ARMED' | 'ROUND_END' | 'MATCH_OVER';
 
@@ -239,25 +240,29 @@ export class RoundManager {
     dropGroup.position.copy(grounded);
     this.scene.add(dropGroup);
 
-    void kutuzaCatalog
-      .getModelEntry(KUTUZA_MISC_MODELS.c4)
-      .then((entry) => {
+    void (async () => {
+      const am = AssetManager.getInstance();
+      let c4Model = await am.loadModelWithFallback([resolveCs2goUrl('/models/c4.glb')], {
+        targetLength: 0.34,
+        centerAtFeet: true,
+        envMapIntensity: 1.5,
+      });
+      if (!c4Model) {
+        const entry = await kutuzaCatalog.getModelEntry(KUTUZA_MISC_MODELS.c4);
         const urls = entry ? [...getKutuzaUrls(entry), '/models/c4.glb'] : ['/models/c4.glb'];
-        return AssetManager.getInstance().loadModelWithFallback(urls, {
+        c4Model = await am.loadModelWithFallback(urls, {
           targetLength: 0.34,
           centerAtFeet: true,
           envMapIntensity: 1.5,
         });
-      })
-      .then((c4Model) => {
-        if (!c4Model || this.droppedBombMesh !== dropGroup) return;
-        c4Model.traverse((child) => {
-          child.userData.isSharedGlb = true;
-        });
-        coreBody.visible = false;
-        dropGroup.add(c4Model);
-      })
-      .catch(() => {});
+      }
+      if (!c4Model || this.droppedBombMesh !== dropGroup) return;
+      c4Model.traverse((child) => {
+        child.userData.isSharedGlb = true;
+      });
+      coreBody.visible = false;
+      dropGroup.add(c4Model);
+    })().catch(() => {});
   }
 
   /**
@@ -638,26 +643,30 @@ export class RoundManager {
     this.scene.add(bombGroup);
     this.audio.playC4Plant(groundedPos);
 
-    // Asynchronously mount Kutuza CS2 C4 Explosive GLB (fallback local /models/c4.glb)
-    void kutuzaCatalog
-      .getModelEntry(KUTUZA_MISC_MODELS.c4)
-      .then((entry) => {
+    // Asynchronously mount native cs2go-assets-v1 C4 Explosive GLB (with Kutuza/local fallback)
+    void (async () => {
+      const am = AssetManager.getInstance();
+      let c4Model = await am.loadModelWithFallback([resolveCs2goUrl('/models/c4.glb')], {
+        targetLength: 0.34,
+        centerAtFeet: true,
+        envMapIntensity: 1.5,
+      });
+      if (!c4Model) {
+        const entry = await kutuzaCatalog.getModelEntry(KUTUZA_MISC_MODELS.c4);
         const urls = entry ? [...getKutuzaUrls(entry), '/models/c4.glb'] : ['/models/c4.glb'];
-        return AssetManager.getInstance().loadModelWithFallback(urls, {
+        c4Model = await am.loadModelWithFallback(urls, {
           targetLength: 0.34,
           centerAtFeet: true,
           envMapIntensity: 1.5,
         });
-      })
-      .then((c4Model) => {
-        if (!c4Model || this.bombMesh !== bombGroup) return;
-        c4Model.traverse((child) => {
-          child.userData.isSharedGlb = true;
-        });
-        coreBody.visible = false;
-        bombGroup.add(c4Model);
-      })
-      .catch(() => {});
+      }
+      if (!c4Model || this.bombMesh !== bombGroup) return;
+      c4Model.traverse((child) => {
+        child.userData.isSharedGlb = true;
+      });
+      coreBody.visible = false;
+      bombGroup.add(c4Model);
+    })().catch(() => {});
 
     // Asynchronously preload Kutuza Defuse Multimeter beside the C4 (shown during active defusal)
     void kutuzaCatalog

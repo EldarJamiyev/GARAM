@@ -306,18 +306,24 @@ export class UtilityManager {
 
     void (async () => {
       const targetLen = type === 'molotov' ? 0.28 : 0.14;
-      const entry = await kutuzaCatalog.getWeaponEntry(type);
+      const am = AssetManager.getInstance();
       const cs2Path = CS2GO_GRENADE_PATHS[type];
-      const urls = [
-        ...(cs2Path ? [resolveCs2goUrl(cs2Path)] : []),
-        ...(entry ? getKutuzaUrls(entry) : []),
-        '/models/grenade.glb',
-      ];
-      const glb = await AssetManager.getInstance().loadModelWithFallback(urls, {
-        targetLength: targetLen,
-        centerPivot: true,
-        envMapIntensity: 1.5,
-      });
+      let glb = cs2Path
+        ? await am.loadModelWithFallback([resolveCs2goUrl(cs2Path)], {
+            targetLength: targetLen,
+            centerPivot: true,
+            envMapIntensity: 1.5,
+          })
+        : null;
+      if (!glb) {
+        const entry = await kutuzaCatalog.getWeaponEntry(type);
+        const fallbackUrls = [...(entry ? getKutuzaUrls(entry) : []), '/models/grenade.glb'];
+        glb = await am.loadModelWithFallback(fallbackUrls, {
+          targetLength: targetLen,
+          centerPivot: true,
+          envMapIntensity: 1.5,
+        });
+      }
       if (!glb || !grenadeGroup.parent) return;
       fallbackMesh.visible = false;
       grenadeGroup.add(glb);

@@ -448,81 +448,95 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
   },
   de_nuke: {
     id: 'de_nuke',
-    displayName: 'DE_NUKE (REACTOR)',
+    displayName: 'DE_NUKE',
     objectiveType: 'bomb',
-    bounds: DE_NUKE_BOUNDS,
-    blocks: DE_NUKE_BLOCKS,
-    colliders: DE_NUKE_COLLIDERS,
-    ladders: DE_NUKE_LADDERS,
-    breakables: DE_NUKE_BREAKABLES,
+    bounds: CS2_NUKE_BOUNDS,
+    blocks: CS2_NUKE_BLOCKS,
+    colliders: CS2_NUKE_COLLIDERS,
+    ladders: CS2_NUKE_LADDERS,
+    breakables: [],
     hostageSpawns: [],
     rescueZones: [],
     floorWeaponSpawns: [],
-    bombsites: DE_NUKE_BOMBSITES,
-    spawnPoints: DE_NUKE_SPAWN_POINTS,
-    spawnZones: DE_NUKE_SPAWN_ZONES,
-    calloutZones: DE_NUKE_CALLOUT_ZONES,
-    getCalloutName: getNukeCalloutName,
-    tacticalBots: DE_NUKE_BOTS,
-    aiConfig: {
-      navGraph: DE_NUKE_NAV_GRAPH,
-      vanguardHolds: ['nuke_a_site', 'nuke_ct_main', 'nuke_ct_ramp', 'nuke_yard_east', 'nuke_b_site'],
-      syndicateExecutes: ['nuke_a_site', 'nuke_b_site', 'nuke_hut_door', 'nuke_yard_mid'],
-      smokeChokes: ['nuke_yard_mid', 'nuke_ct_main', 'nuke_ct_ramp'],
-      postPlantFallbackNode: 'nuke_hut_door',
-      strategyRoutes: buildStrategyRoutes(DE_NUKE_NAV_GRAPH, DE_NUKE_BOMBSITES, {
-        lanes: {
-          longA: ['nuke_lobby', 'nuke_hut_door', 'nuke_a_site'],
-          shortA: ['nuke_lobby', 'nuke_squeaky', 'nuke_a_site'],
-          tunnelsB: ['nuke_yard_west', 'nuke_yard_mid', 'nuke_yard_east', 'nuke_garage_yard', 'nuke_secret_bot', 'nuke_b_decon', 'nuke_b_site'],
-          midB: ['nuke_lobby', 'nuke_squeaky', 'nuke_ct_ramp', 'nuke_ramp_mid', 'nuke_b_site'],
-        },
-        anchorsA: ['nuke_a_site', 'nuke_ct_main', 'nuke_yard_east'],
-        anchorsB: ['nuke_ct_ramp', 'nuke_b_site', 'nuke_b_decon'],
-        ctRotate: ['nuke_ct_main', 'nuke_ct_ramp'],
-      }),
+    bombsites: CS2_NUKE_BOMBSITES,
+    spawnPoints: CS2_NUKE_SPAWN_POINTS,
+    spawnZones: CS2_NUKE_SPAWN_ZONES,
+    calloutZones: CS2_NUKE_CALLOUT_ZONES,
+    getCalloutName: getCs2NukeCalloutName,
+    tacticalBots: CS2_NUKE_BOTS,
+    aiConfig: (() => {
+      const g = navListToRecord(CS2_NUKE_NAV_GRAPH);
+      const ids = Object.keys(g);
+      return {
+        navGraph: g,
+        vanguardHolds: ids.slice(0, 5),
+        syndicateExecutes: ids.slice(5, 9),
+        smokeChokes: ids.slice(9, 12),
+        postPlantFallbackNode: ids[0] ?? 'n_0',
+        strategyRoutes: buildStrategyRoutes(g, CS2_NUKE_BOMBSITES, {
+          lanes: { longA: ids.slice(0, 4), shortA: ids.slice(4, 8), tunnelsB: ids.slice(8, 12), midB: ids.slice(12, 16) },
+          anchorsA: ids.slice(0, 3),
+          anchorsB: ids.slice(3, 6),
+        }),
+      };
+    })(),
+    isGlbArena: true,
+    initialYaw: {
+      Vanguard: Math.atan2(
+        -(CS2_NUKE_BOMBSITES.A.center.x - CS2_NUKE_SPAWN_POINTS.VANGUARD_CT.x),
+        -(CS2_NUKE_BOMBSITES.A.center.z - CS2_NUKE_SPAWN_POINTS.VANGUARD_CT.z)
+      ),
+      Syndicate: Math.atan2(
+        -(CS2_NUKE_BOMBSITES.A.center.x - CS2_NUKE_SPAWN_POINTS.OBSIDIAN_T.x),
+        -(CS2_NUKE_BOMBSITES.A.center.z - CS2_NUKE_SPAWN_POINTS.OBSIDIAN_T.z)
+      ),
     },
-    isGlbArena: false,
-    initialYaw: { Vanguard: -Math.PI * 0.5, Syndicate: Math.PI * 0.5 },
   },
   de_inferno: {
     id: 'de_inferno',
-    displayName: 'DE_INFERNO (CLASSIC)',
+    displayName: 'DE_INFERNO',
     objectiveType: 'bomb',
-    bounds: DE_INFERNO_BOUNDS,
-    blocks: DE_INFERNO_BLOCKS,
-    colliders: DE_INFERNO_COLLIDERS,
-    ladders: DE_INFERNO_LADDERS,
-    breakables: DE_INFERNO_BREAKABLES,
+    bounds: CS2_INFERNO_BOUNDS,
+    blocks: CS2_INFERNO_BLOCKS,
+    colliders: CS2_INFERNO_COLLIDERS,
+    ladders: CS2_INFERNO_LADDERS,
+    breakables: [],
     hostageSpawns: [],
     rescueZones: [],
     floorWeaponSpawns: [],
-    bombsites: DE_INFERNO_BOMBSITES,
-    spawnPoints: DE_INFERNO_SPAWN_POINTS,
-    spawnZones: DE_INFERNO_SPAWN_ZONES,
-    calloutZones: DE_INFERNO_CALLOUT_ZONES,
-    getCalloutName: getInfernoCalloutName,
-    tacticalBots: DE_INFERNO_BOTS,
-    aiConfig: {
-      navGraph: DE_INFERNO_NAV_GRAPH,
-      vanguardHolds: ['inf_top_mid', 'inf_a_site', 'inf_pit', 'inf_b_site', 'inf_b_ct_entry'],
-      syndicateExecutes: ['inf_a_site', 'inf_b_site', 'inf_banana_mid', 'inf_top_mid'],
-      smokeChokes: ['inf_mid', 'inf_banana_mid', 'inf_ct_arch'],
-      postPlantFallbackNode: 'inf_pit',
-      strategyRoutes: buildStrategyRoutes(DE_INFERNO_NAV_GRAPH, DE_INFERNO_BOMBSITES, {
-        lanes: {
-          longA: ['inf_t_ramp', 'inf_mid', 'inf_top_mid', 'inf_a_site'],
-          shortA: ['inf_t_ramp', 'inf_mid', 'inf_top_mid', 'inf_ct_arch', 'inf_a_site'],
-          tunnelsB: ['inf_banana_bot', 'inf_banana_mid', 'inf_b_site'],
-          midB: ['inf_t_ramp', 'inf_mid', 'inf_top_mid', 'inf_ct_arch', 'inf_b_ct_entry', 'inf_b_site'],
-        },
-        anchorsA: ['inf_a_site', 'inf_pit', 'inf_top_mid'],
-        anchorsB: ['inf_b_site', 'inf_b_ct_entry', 'inf_ct_arch'],
-        ctRotate: ['inf_ct_arch'],
-      }),
+    bombsites: CS2_INFERNO_BOMBSITES,
+    spawnPoints: CS2_INFERNO_SPAWN_POINTS,
+    spawnZones: CS2_INFERNO_SPAWN_ZONES,
+    calloutZones: CS2_INFERNO_CALLOUT_ZONES,
+    getCalloutName: getCs2InfernoCalloutName,
+    tacticalBots: CS2_INFERNO_BOTS,
+    aiConfig: (() => {
+      const g = navListToRecord(CS2_INFERNO_NAV_GRAPH);
+      const ids = Object.keys(g);
+      return {
+        navGraph: g,
+        vanguardHolds: ids.slice(0, 5),
+        syndicateExecutes: ids.slice(5, 9),
+        smokeChokes: ids.slice(9, 12),
+        postPlantFallbackNode: ids[0] ?? 'n_0',
+        strategyRoutes: buildStrategyRoutes(g, CS2_INFERNO_BOMBSITES, {
+          lanes: { longA: ids.slice(0, 4), shortA: ids.slice(4, 8), tunnelsB: ids.slice(8, 12), midB: ids.slice(12, 16) },
+          anchorsA: ids.slice(0, 3),
+          anchorsB: ids.slice(3, 6),
+        }),
+      };
+    })(),
+    isGlbArena: true,
+    initialYaw: {
+      Vanguard: Math.atan2(
+        -(CS2_INFERNO_BOMBSITES.A.center.x - CS2_INFERNO_SPAWN_POINTS.VANGUARD_CT.x),
+        -(CS2_INFERNO_BOMBSITES.A.center.z - CS2_INFERNO_SPAWN_POINTS.VANGUARD_CT.z)
+      ),
+      Syndicate: Math.atan2(
+        -(CS2_INFERNO_BOMBSITES.A.center.x - CS2_INFERNO_SPAWN_POINTS.OBSIDIAN_T.x),
+        -(CS2_INFERNO_BOMBSITES.A.center.z - CS2_INFERNO_SPAWN_POINTS.OBSIDIAN_T.z)
+      ),
     },
-    isGlbArena: false,
-    initialYaw: { Vanguard: -Math.PI * 0.5, Syndicate: Math.PI * 0.5 },
   },
   fy_snow: {
     id: 'fy_snow',
@@ -564,7 +578,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
   },
   de_mirage: {
     id: 'de_mirage',
-    displayName: 'DE_MIRAGE (CS2 GLB)',
+    displayName: 'DE_MIRAGE',
     objectiveType: 'bomb',
     bounds: DE_MIRAGE_BOUNDS,
     blocks: DE_MIRAGE_BLOCKS,
@@ -597,11 +611,20 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
       };
     })(),
     isGlbArena: true,
-    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+    initialYaw: {
+      Vanguard: Math.atan2(
+        -(DE_MIRAGE_BOMBSITES.A.center.x - DE_MIRAGE_SPAWN_POINTS.VANGUARD_CT.x),
+        -(DE_MIRAGE_BOMBSITES.A.center.z - DE_MIRAGE_SPAWN_POINTS.VANGUARD_CT.z)
+      ),
+      Syndicate: Math.atan2(
+        -(DE_MIRAGE_BOMBSITES.A.center.x - DE_MIRAGE_SPAWN_POINTS.OBSIDIAN_T.x),
+        -(DE_MIRAGE_BOMBSITES.A.center.z - DE_MIRAGE_SPAWN_POINTS.OBSIDIAN_T.z)
+      ),
+    },
   },
   de_vertigo: {
     id: 'de_vertigo',
-    displayName: 'DE_VERTIGO (CS2 GLB)',
+    displayName: 'DE_VERTIGO',
     objectiveType: 'bomb',
     bounds: DE_VERTIGO_BOUNDS,
     blocks: DE_VERTIGO_BLOCKS,
@@ -634,11 +657,20 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
       };
     })(),
     isGlbArena: true,
-    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+    initialYaw: {
+      Vanguard: Math.atan2(
+        -(DE_VERTIGO_BOMBSITES.A.center.x - DE_VERTIGO_SPAWN_POINTS.VANGUARD_CT.x),
+        -(DE_VERTIGO_BOMBSITES.A.center.z - DE_VERTIGO_SPAWN_POINTS.VANGUARD_CT.z)
+      ),
+      Syndicate: Math.atan2(
+        -(DE_VERTIGO_BOMBSITES.A.center.x - DE_VERTIGO_SPAWN_POINTS.OBSIDIAN_T.x),
+        -(DE_VERTIGO_BOMBSITES.A.center.z - DE_VERTIGO_SPAWN_POINTS.OBSIDIAN_T.z)
+      ),
+    },
   },
   de_cache: {
     id: 'de_cache',
-    displayName: 'DE_CACHE (CS2 GLB)',
+    displayName: 'DE_CACHE',
     objectiveType: 'bomb',
     bounds: DE_CACHE_BOUNDS,
     blocks: DE_CACHE_BLOCKS,
@@ -671,7 +703,16 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
       };
     })(),
     isGlbArena: true,
-    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+    initialYaw: {
+      Vanguard: Math.atan2(
+        -(DE_CACHE_BOMBSITES.A.center.x - DE_CACHE_SPAWN_POINTS.VANGUARD_CT.x),
+        -(DE_CACHE_BOMBSITES.A.center.z - DE_CACHE_SPAWN_POINTS.VANGUARD_CT.z)
+      ),
+      Syndicate: Math.atan2(
+        -(DE_CACHE_BOMBSITES.A.center.x - DE_CACHE_SPAWN_POINTS.OBSIDIAN_T.x),
+        -(DE_CACHE_BOMBSITES.A.center.z - DE_CACHE_SPAWN_POINTS.OBSIDIAN_T.z)
+      ),
+    },
   },
   cs2_dust2: {
     id: 'cs2_dust2',
@@ -708,7 +749,16 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
       };
     })(),
     isGlbArena: true,
-    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+    initialYaw: {
+      Vanguard: Math.atan2(
+        -(CS2_DUST2_BOMBSITES.A.center.x - CS2_DUST2_SPAWN_POINTS.VANGUARD_CT.x),
+        -(CS2_DUST2_BOMBSITES.A.center.z - CS2_DUST2_SPAWN_POINTS.VANGUARD_CT.z)
+      ),
+      Syndicate: Math.atan2(
+        -(CS2_DUST2_BOMBSITES.A.center.x - CS2_DUST2_SPAWN_POINTS.OBSIDIAN_T.x),
+        -(CS2_DUST2_BOMBSITES.A.center.z - CS2_DUST2_SPAWN_POINTS.OBSIDIAN_T.z)
+      ),
+    },
   },
   cs2_inferno: {
     id: 'cs2_inferno',
@@ -745,7 +795,16 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
       };
     })(),
     isGlbArena: true,
-    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+    initialYaw: {
+      Vanguard: Math.atan2(
+        -(CS2_INFERNO_BOMBSITES.A.center.x - CS2_INFERNO_SPAWN_POINTS.VANGUARD_CT.x),
+        -(CS2_INFERNO_BOMBSITES.A.center.z - CS2_INFERNO_SPAWN_POINTS.VANGUARD_CT.z)
+      ),
+      Syndicate: Math.atan2(
+        -(CS2_INFERNO_BOMBSITES.A.center.x - CS2_INFERNO_SPAWN_POINTS.OBSIDIAN_T.x),
+        -(CS2_INFERNO_BOMBSITES.A.center.z - CS2_INFERNO_SPAWN_POINTS.OBSIDIAN_T.z)
+      ),
+    },
   },
   cs2_nuke: {
     id: 'cs2_nuke',
@@ -782,7 +841,16 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
       };
     })(),
     isGlbArena: true,
-    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+    initialYaw: {
+      Vanguard: Math.atan2(
+        -(CS2_NUKE_BOMBSITES.A.center.x - CS2_NUKE_SPAWN_POINTS.VANGUARD_CT.x),
+        -(CS2_NUKE_BOMBSITES.A.center.z - CS2_NUKE_SPAWN_POINTS.VANGUARD_CT.z)
+      ),
+      Syndicate: Math.atan2(
+        -(CS2_NUKE_BOMBSITES.A.center.x - CS2_NUKE_SPAWN_POINTS.OBSIDIAN_T.x),
+        -(CS2_NUKE_BOMBSITES.A.center.z - CS2_NUKE_SPAWN_POINTS.OBSIDIAN_T.z)
+      ),
+    },
   },
 });
 

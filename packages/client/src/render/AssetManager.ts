@@ -25,12 +25,9 @@ export async function fetchGzipped(url: string, init?: RequestInit): Promise<Arr
   return decompressGzipBuffer(buf);
 }
 
-/** Cooperative frame-slice yield to keep lobby/HUD responsive during heavy background loads. */
+/** Cooperative task-slice yield to keep lobby/HUD responsive without stalling when rAF is throttled. */
 export function yieldLoadingWork(): Promise<void> {
-  if (typeof requestAnimationFrame === 'function') {
-    return new Promise((resolve) => requestAnimationFrame(() => resolve()));
-  }
-  return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 export function createLoadQueue(getConcurrency: () => number) {
@@ -79,6 +76,7 @@ export interface ModelNormalizationOptions {
   castShadow?: boolean;
   receiveShadow?: boolean;
   frustumCulled?: boolean;
+  priority?: number;
 }
 
 export interface NormalizedModelUserData {
@@ -121,6 +119,7 @@ export class AssetManager {
     if (this.ktx2Loader || typeof window === 'undefined' || typeof Worker === 'undefined') return;
     try {
       const ktx2 = new KTX2Loader();
+      ktx2.setTranscoderPath('/basis/');
       ktx2.setWorkerLimit(2);
       ktx2.detectSupport(renderer);
       this.loader.setKTX2Loader(ktx2);
@@ -214,11 +213,23 @@ export class AssetManager {
    * Loads a raw GLTF (supports `.glb` and `.glb.gz`, preserving `parser.json` and native units)
    * with in-flight deduplication and shared Meshopt/KTX2 transcoding.
    */
-  public loadRawGLTF(url: string, priority = 0): Promise<GLTF> {
+  public loadRawGLTF(url: string, priority = 0, signal?: AbortSignal): Promise<GLTF> {
+    if (priority >= 2) {
+      return (async () => {
+        const data = await fetchGzipped(url, signal ? { signal } : undefined);
+        if (signal?.aborted) throw new Error('Aborted');
+        await yieldLoadingWork();
+        if (signal?.aborted) throw new Error('Aborted');
+        const base = url.slice(0, url.lastIndexOf('/') + 1);
+        return await this.loader.parseAsync(data, base);
+      })();
+    }
     return this.fetchQueue(async () => {
-      const data = await fetchGzipped(url);
+      const data = await fetchGzipped(url, signal ? { signal } : undefined);
+      if (signal?.aborted) throw new Error('Aborted');
       return this.parseQueue(async () => {
         await yieldLoadingWork();
+        if (signal?.aborted) throw new Error('Aborted');
         const base = url.slice(0, url.lastIndexOf('/') + 1);
         return await this.loader.parseAsync(data, base);
       }, priority);
@@ -279,7 +290,7 @@ export class AssetManager {
     }
 
     try {
-      const entry = await this.getOrLoadTemplate(path);
+      const entry = await this.getOrLoadTemplate(path, options.priority ?? 0);
       if (!entry) return null;
 
       // Safe clone preserving SkinnedMesh skeletons and independent bone hierarchies

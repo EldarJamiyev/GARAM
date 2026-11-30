@@ -1,10 +1,45 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { NodeIO } from '@gltf-transform/core';
+import fs from 'node:fs';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { AssetManager } from '../render/AssetManager.js';
 import { OperatorArmIK, WORLD_WEAPON_CATALOG } from '../render/OperatorArmIK.js';
 import { buildProceduralCS2Weapon } from '../render/ProceduralWeaponBuilder.js';
+
+function stripGlbTextures(raw: Buffer): ArrayBuffer {
+  const jsonLen = raw.readUInt32LE(12);
+  const jsonStart = 20;
+  const jsonEnd = jsonStart + jsonLen;
+  const json = JSON.parse(raw.subarray(jsonStart, jsonEnd).toString('utf8')) as Record<string, unknown>;
+  delete json.images;
+  delete json.textures;
+  if (Array.isArray(json.materials)) {
+    for (const mat of json.materials as Array<Record<string, unknown>>) {
+      const pbr = mat.pbrMetallicRoughness as Record<string, unknown> | undefined;
+      if (pbr) {
+        delete pbr.baseColorTexture;
+        delete pbr.metallicRoughnessTexture;
+      }
+      delete mat.normalTexture;
+      delete mat.occlusionTexture;
+      delete mat.emissiveTexture;
+    }
+  }
+  const newJsonBuf = Buffer.from(JSON.stringify(json), 'utf8');
+  const pad = (4 - (newJsonBuf.length % 4)) % 4;
+  const paddedJson = pad ? Buffer.concat([newJsonBuf, Buffer.alloc(pad, 0x20)]) : newJsonBuf;
+  const rest = raw.subarray(jsonEnd);
+  const totalLen = 20 + paddedJson.length + rest.length;
+  const out = Buffer.allocUnsafe(totalLen);
+  raw.copy(out, 0, 0, 12);
+  out.writeUInt32LE(totalLen, 8);
+  out.writeUInt32LE(paddedJson.length, 12);
+  out.writeUInt32LE(0x4e4f534a, 16);
+  paddedJson.copy(out, 20);
+  rest.copy(out, 20 + paddedJson.length);
+  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
+}
 
 function urlToLocalPath(u: URL): string {
   const p = decodeURIComponent(u.pathname);
@@ -13,15 +48,12 @@ function urlToLocalPath(u: URL): string {
 
 async function loadStrippedGlb(relPath: string, opts: Parameters<typeof AssetManager.normalizeGLB>[2]) {
   const fullPath = urlToLocalPath(new URL(`../../public/models/${relPath}`, import.meta.url));
-  const io = new NodeIO();
-  const doc = await io.read(fullPath);
-  for (const tex of doc.getRoot().listTextures()) tex.dispose();
-  const bin = await io.writeBinary(doc);
+  const stripped = stripGlbTextures(fs.readFileSync(fullPath));
 
   const loader = new GLTFLoader();
-  const gltf: any = await new Promise((res, rej) =>
-    loader.parse(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength), '', res, rej)
-  );
+  await MeshoptDecoder.ready;
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const gltf: any = await new Promise((res, rej) => loader.parse(stripped, '', res, rej));
   const wrapper = new THREE.Group();
   wrapper.add(gltf.scene);
   AssetManager.normalizeGLB(wrapper, gltf.scene, opts);

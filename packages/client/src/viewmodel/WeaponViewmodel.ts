@@ -1653,9 +1653,16 @@ export class WeaponViewmodel {
     this.activeKnifeModelId = knifeId || 'karambit';
     settingsStore.update('preferredKnifeId', this.activeKnifeModelId);
     this.cs2goRig.requestKnife(this.activeKnifeModelId);
-    const spec = KUTUZA_KNIFE_CATALOG.find((k) => k.id === this.activeKnifeModelId);
     const holder = this.glbWeaponRoots.get('garam-karambit');
-    if (!spec || !holder) return;
+    if (!holder) return;
+
+    // Cs2goViewmodelRig mounts all 22 CS2 knives natively from cs2go-assets-v1.
+    // Only refresh the fallback socket holder if Cs2goViewmodelRig is unavailable.
+    if (this.cs2goRig.isActiveWeaponReady('garam-karambit', this.activeKnifeModelId)) {
+      return;
+    }
+    const spec = KUTUZA_KNIFE_CATALOG.find((k) => k.id === this.activeKnifeModelId);
+    if (!spec) return;
 
     try {
       const entry = await kutuzaCatalog.getModelEntry(spec.id);
@@ -1828,7 +1835,11 @@ export class WeaponViewmodel {
    * upgrades to authentic CS2 PBR geometry.
    */
   private async tryUpgradeWeaponWithKutuzaGLB(weaponId: string): Promise<void> {
-    if (!this.proceduralFallbackWeapons.has(weaponId) || this.kutuzaUpgradePending.has(weaponId)) {
+    if (
+      !this.proceduralFallbackWeapons.has(weaponId) ||
+      this.kutuzaUpgradePending.has(weaponId) ||
+      this.cs2goRig.isActiveWeaponReady(weaponId, this.activeKnifeModelId)
+    ) {
       return;
     }
     this.kutuzaUpgradePending.add(weaponId);
@@ -1959,6 +1970,7 @@ export class WeaponViewmodel {
 
   public setLeftHanded(leftHanded: boolean): void {
     this.isLeftHanded = leftHanded;
+    this.cs2goRig.setLeftHanded(leftHanded);
     this.mesh.scale.x = leftHanded ? -1 : 1;
     this.mesh.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
