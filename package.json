@@ -20,7 +20,10 @@
     "assets:sync": "node scripts/sync-kutuza-assets.mjs",
     "assets:check": "node scripts/assets-check.mjs",
     "assets:pack-releases": "node scripts/pack-cs2go-release.mjs --pack",
-    "assets:fetch-releases": "node scripts/pack-cs2go-release.mjs --fetch"
+    "assets:fetch-releases": "node scripts/pack-cs2go-release.mjs --fetch",
+    "export:manifest": "node scripts/export-audit.mjs --generate",
+    "export:check": "node scripts/export-audit.mjs --verify",
+    "export:archive": "node scripts/export-workspace.mjs --archive"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
