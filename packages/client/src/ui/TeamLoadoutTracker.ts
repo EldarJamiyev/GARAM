@@ -16,6 +16,7 @@ export interface TeamHeaderPlayer {
   color: string;
   isLocal: boolean;
   isAlive: boolean;
+  hp?: number;
   cash: number;
   primaryWeaponId: string | null;
   secondaryWeaponId: string | null;
@@ -29,6 +30,7 @@ export interface LocalLoadoutSnapshot {
   name: string;
   faction: 'Vanguard' | 'Syndicate';
   isAlive: boolean;
+  hp?: number;
   cash: number;
   primaryWeaponId: string | null;
   secondaryWeaponId: string | null;
@@ -105,6 +107,7 @@ export function buildTeamHeaderRosters(
     color: CS2_TEAMMATE_COLORS[0],
     isLocal: true,
     isAlive: local.isAlive,
+    hp: local.isAlive ? Math.max(0, Math.min(100, Math.round(local.hp ?? 100))) : 0,
     cash: Math.round(local.cash),
     primaryWeaponId: local.primaryWeaponId,
     secondaryWeaponId: local.secondaryWeaponId,
@@ -134,6 +137,7 @@ export function buildTeamHeaderRosters(
         color: CS2_TEAMMATE_COLORS[colorIdx % CS2_TEAMMATE_COLORS.length],
         isLocal: false,
         isAlive: !b.isDead,
+        hp: !b.isDead ? Math.max(0, Math.min(100, Math.round(b.health ?? 100))) : 0,
         cash: deriveBotCash(b, i),
         primaryWeaponId: !b.isDead ? primaryWeaponId : null,
         secondaryWeaponId: !b.isDead ? defaultSecondary : null,

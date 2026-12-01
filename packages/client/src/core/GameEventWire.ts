@@ -1893,6 +1893,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   inputMgr.mouseDeltaY = 0;
 
   const isPinpoint = hozSpeed <= 0.38 && ctx.player.state.isGrounded;
+  const localFaction = settingsStore.settings.faction;
   ctx.hud.updatePlayerStats(
     ctx.playerManager.playerHealth,
     ctx.economy.armor,
@@ -1904,6 +1905,20 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     activeSlotState.reserveAmmo,
     ctx.inventory.activeSlot
   );
+  ctx.hud.updateEquipmentSlots?.({
+    activeSlot: ctx.inventory.activeSlot,
+    activeWeaponName: activeWp.name,
+    activeFireMode: activeWp.fireMode,
+    primaryWeaponId: ctx.inventory.slots[1]?.weaponId ?? null,
+    secondaryWeaponId: ctx.inventory.slots[2]?.weaponId ?? null,
+    knifeWeaponId: ctx.inventory.slots[3]?.weaponId ?? 'garam-karambit',
+    activeUtilityId: ctx.inventory.slots[4]?.weaponId ?? null,
+    c4WeaponId: ctx.inventory.slots[5]?.weaponId ?? null,
+    hasHelmet: ctx.economy.armor > 0 && ctx.economy.hasHelmet,
+    hasDefuseKit: ctx.economy.hasDefuseKit,
+    ownedUtilities: ctx.economy.ownedUtilities,
+    faction: localFaction,
+  });
   ctx.hud.updateCrosshair(
     hozSpeed,
     wc.consecutiveShots,
@@ -1912,7 +1927,6 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     wc.aimPunchPitch,
     settingsStore.settings.followRecoil
   );
-  const localFaction = settingsStore.settings.faction;
   let ctAlive = localFaction === 'Vanguard' && ctx.playerManager.playerHealth > 0 ? 1 : 0;
   let tAlive = localFaction === 'Syndicate' && ctx.playerManager.playerHealth > 0 ? 1 : 0;
   for (let i = 0; i < ctx.bots.length; i++) {
@@ -1928,6 +1942,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
       name: settingsStore.settings.callsign || 'Operator',
       faction: localFaction,
       isAlive: ctx.playerManager.playerHealth > 0,
+      hp: ctx.playerManager.playerHealth,
       cash: ctx.economy.cash,
       primaryWeaponId: ctx.inventory.slots[1]?.weaponId ?? null,
       secondaryWeaponId: ctx.inventory.slots[2]?.weaponId ?? null,

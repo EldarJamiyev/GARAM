@@ -9,6 +9,16 @@ import {
   computeScoreboardHalves,
   buildScoreboardRowsHtml,
 } from './ScoreboardRenderer.js';
+import {
+  type HudEquipmentSnapshot,
+  buildBottomRightUtilityList,
+  formatHudCallout,
+  getFactionCrestImageUrl,
+  getFireModeIndicatorSvg,
+  getHudWeaponSilhouetteSvg,
+  getOperatorPortraitUrl,
+  getUtilitySlotIconSvg,
+} from './HudPresentation.js';
 
 export type ScoreboardPlayer = ScoreboardPlayerData;
 
@@ -156,6 +166,9 @@ export class HUDManager {
   private teamRosterCtEl = document.getElementById('team-roster-ct');
   private teamRosterTEl = document.getElementById('team-roster-t');
   private teamChatBuffer = new TeamChatBuffer();
+  private armorBadgeEl = document.getElementById('hud-armor-badge');
+  private fireModeIconEl = document.getElementById('hud-firemode-icon');
+  private factionCrestImgEl = document.getElementById('cs2-faction-crest-img') as HTMLImageElement | null;
   private slotEls: (HTMLElement | null)[] = [
     null,
     document.getElementById('slot-1'),
@@ -164,6 +177,17 @@ export class HUDManager {
     document.getElementById('slot-4'),
     document.getElementById('slot-5'),
   ];
+  private slotIconEls: (HTMLElement | null)[] = [
+    null,
+    document.getElementById('slot-1-icon'),
+    document.getElementById('slot-2-icon'),
+    document.getElementById('slot-3-icon'),
+    document.getElementById('slot-4-icons'),
+    document.getElementById('slot-5-icon'),
+  ];
+  private lastEquipmentSig = '';
+  private lastHasHelmet: boolean | null = null;
+  private lastFireMode = '';
 
   // Crosshair
   private crosshairEl = document.getElementById('crosshair');
@@ -293,15 +317,15 @@ export class HUDManager {
   }
 
   public updateCallout(zoneName: string): void {
-    const upper = zoneName.toUpperCase();
-    if (upper === this.lastCallout) return;
-    this.lastCallout = upper;
+    const formatted = formatHudCallout(zoneName);
+    if (formatted === this.lastCallout) return;
+    this.lastCallout = formatted;
 
     if (!this.calloutEl) {
       this.calloutEl = document.getElementById('hud-callout');
     }
     if (this.calloutEl) {
-      this.calloutEl.textContent = upper;
+      this.calloutEl.textContent = formatted;
     }
   }
 
@@ -338,6 +362,10 @@ export class HUDManager {
       const clampedArmor = Math.max(0, Math.min(100, roundedArmor));
       if (this.armorEl) this.armorEl.textContent = roundedArmor.toString();
       if (this.armorFillEl) this.armorFillEl.style.width = `${clampedArmor}%`;
+      if (!this.armorBadgeEl) this.armorBadgeEl = document.getElementById('hud-armor-badge');
+      if (this.armorBadgeEl) {
+        this.armorBadgeEl.classList.toggle('is-depleted', clampedArmor <= 0);
+      }
     }
     if (roundedCash !== this.lastCash) {
       this.lastCash = roundedCash;
@@ -376,6 +404,76 @@ export class HUDManager {
           el.classList.toggle('active', i === activeSlot);
         }
       }
+      if (this.weaponNameEl && activeSlot >= 1 && activeSlot <= 3) {
+        const targetSlot = this.slotEls[activeSlot];
+        if (targetSlot && this.weaponNameEl.parentElement !== targetSlot) {
+          targetSlot.appendChild(this.weaponNameEl);
+        }
+      }
+    }
+  }
+
+  public updateEquipmentSlots(snapshot: HudEquipmentSnapshot): void {
+    if (!this.armorBadgeEl) this.armorBadgeEl = document.getElementById('hud-armor-badge');
+    if (this.armorBadgeEl && snapshot.hasHelmet !== this.lastHasHelmet) {
+      this.lastHasHelmet = snapshot.hasHelmet;
+      this.armorBadgeEl.dataset.helmet = snapshot.hasHelmet ? 'true' : 'false';
+    }
+
+    const modeKey = snapshot.activeFireMode ?? 'auto';
+    if (modeKey !== this.lastFireMode) {
+      this.lastFireMode = modeKey;
+      if (!this.fireModeIconEl) this.fireModeIconEl = document.getElementById('hud-firemode-icon');
+      if (this.fireModeIconEl) {
+        this.fireModeIconEl.innerHTML = getFireModeIndicatorSvg(modeKey);
+      }
+    }
+
+    const utilList = buildBottomRightUtilityList(
+      snapshot.hasDefuseKit,
+      snapshot.faction,
+      snapshot.ownedUtilities
+    );
+    const sig = [
+      snapshot.activeSlot,
+      snapshot.primaryWeaponId ?? '',
+      snapshot.secondaryWeaponId ?? '',
+      snapshot.knifeWeaponId ?? '',
+      snapshot.activeUtilityId ?? '',
+      snapshot.c4WeaponId ?? '',
+      utilList.join(','),
+    ].join('|');
+    if (sig === this.lastEquipmentSig) return;
+    this.lastEquipmentSig = sig;
+
+    const updateWeaponSlot = (slotIdx: 1 | 2 | 3 | 5, weaponId: string | null) => {
+      const slotEl = this.slotEls[slotIdx] ?? document.getElementById(`slot-${slotIdx}`);
+      const iconEl = this.slotIconEls[slotIdx] ?? document.getElementById(`slot-${slotIdx}-icon`);
+      if (slotEl) {
+        slotEl.classList.toggle('is-empty', !weaponId);
+      }
+      if (iconEl) {
+        iconEl.innerHTML = weaponId ? getHudWeaponSilhouetteSvg(weaponId) : '';
+      }
+    };
+
+    updateWeaponSlot(1, snapshot.primaryWeaponId);
+    updateWeaponSlot(2, snapshot.secondaryWeaponId);
+    updateWeaponSlot(3, snapshot.knifeWeaponId || 'garam-karambit');
+    updateWeaponSlot(5, snapshot.c4WeaponId);
+
+    const slot4El = this.slotEls[4] ?? document.getElementById('slot-4');
+    const slot4Icons = this.slotIconEls[4] ?? document.getElementById('slot-4-icons');
+    if (slot4El) {
+      slot4El.classList.toggle('is-empty', utilList.length === 0);
+    }
+    if (slot4Icons) {
+      slot4Icons.innerHTML = utilList
+        .map((id) => {
+          const isEquippedUtil = snapshot.activeSlot === 4 && snapshot.activeUtilityId === id;
+          return `<span class="slot-util-icon${isEquippedUtil ? ' is-selected' : ''}" data-util="${escapeHtml(id)}">${getUtilitySlotIconSvg(id)}</span>`;
+        })
+        .join('');
     }
   }
 
@@ -536,7 +634,7 @@ export class HUDManager {
       list
         .map(
           (p) =>
-            `${p.id}:${p.isAlive ? 1 : 0}:${p.cash}:${p.primaryWeaponId ?? ''}:${p.secondaryWeaponId ?? ''}:${p.hasArmor ? 1 : 0}${p.hasHelmet ? 1 : 0}${p.hasDefuseKit ? 1 : 0}:${p.utilities.join(',')}`
+            `${p.id}:${p.isAlive ? 1 : 0}:${p.hp ?? (p.isAlive ? 100 : 0)}:${p.cash}:${p.primaryWeaponId ?? ''}:${p.secondaryWeaponId ?? ''}:${p.hasArmor ? 1 : 0}${p.hasHelmet ? 1 : 0}${p.hasDefuseKit ? 1 : 0}:${p.utilities.join(',')}`
         )
         .join('|');
     const sig = `${localFaction}|${showEquipmentDetails ? 1 : 0}|${serialize(rosters.vanguard)}||${serialize(rosters.syndicate)}`;
@@ -562,7 +660,7 @@ export class HUDManager {
       const revealEquip = showEquipmentDetails && team === localFaction;
       const sideCls = team === 'Vanguard' ? 'ct' : 't';
       return players
-        .map((p) => {
+        .map((p, idx) => {
           const weaponId = p.primaryWeaponId || p.secondaryWeaponId;
           const armorMark = p.hasHelmet
             ? '<span class="te-gear helmet" title="Kevlar + Helmet">⛨</span>'
@@ -580,11 +678,19 @@ export class HUDManager {
                   `<div class="te-icons">${p.utilities.map(renderMiniUtil).join('')}${armorMark}${kitMark}</div>` +
                 `</div>`
               : '';
-          const statusGlyph = p.isAlive ? escapeHtml(p.initials) : '✕';
+          const portraitUrl = getOperatorPortraitUrl(team, idx, p.isLocal);
+          const hpPct = p.isAlive ? Math.max(0, Math.min(100, Math.round(p.hp ?? 100))) : 0;
+          const hpColor = hpPct <= 25 ? '#ff3b4a' : team === 'Vanguard' ? '#93c5fd' : '#f5d08a';
+          const deadOverlay = p.isAlive ? '' : '<span class="te-dead-mark" aria-hidden="true">✕</span>';
+          const hpLine = p.isAlive
+            ? `<div class="te-hp-track"><div class="te-hp-fill" style="width:${hpPct}%;background:${hpColor};"></div></div>`
+            : '';
           return (
             `<div class="te-slot ${sideCls}${p.isAlive ? '' : ' is-dead'}${p.isLocal ? ' is-local' : ''}" title="${escapeHtml(p.name)}">` +
               `<div class="te-avatar" style="border-top-color:${p.color};">` +
-                `<span class="te-avatar-badge">${statusGlyph}</span>` +
+                `<img class="te-avatar-img" src="${portraitUrl}" alt="${escapeHtml(p.name)}" loading="lazy" />` +
+                deadOverlay +
+                hpLine +
               `</div>` +
               equipHtml +
             `</div>`
@@ -601,9 +707,14 @@ export class HUDManager {
     if (!this.factionEmblemEl) this.factionEmblemEl = document.getElementById('cs2-faction-emblem');
     if (this.factionEmblemEl) {
       this.factionEmblemEl.dataset.faction = faction.toLowerCase();
-      this.factionEmblemEl.style.borderColor =
-        faction === 'Syndicate' ? 'rgba(232, 184, 90, 0.72)' : 'rgba(104, 168, 232, 0.72)';
-      this.factionEmblemEl.style.color = faction === 'Syndicate' ? '#e8b85a' : '#68a8e8';
+      this.factionEmblemEl.style.color = faction === 'Syndicate' ? '#e8c47a' : '#d6e7f7';
+    }
+    if (!this.factionCrestImgEl) {
+      this.factionCrestImgEl = document.getElementById('cs2-faction-crest-img') as HTMLImageElement | null;
+    }
+    if (this.factionCrestImgEl) {
+      this.factionCrestImgEl.src = getFactionCrestImageUrl(faction);
+      this.factionCrestImgEl.alt = faction === 'Syndicate' ? 'Syndicate emblem' : 'Vanguard emblem';
     }
   }
 
