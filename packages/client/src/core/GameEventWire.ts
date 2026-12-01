@@ -1911,7 +1911,10 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     activeFireMode: activeWp.fireMode,
     primaryWeaponId: ctx.inventory.slots[1]?.weaponId ?? null,
     secondaryWeaponId: ctx.inventory.slots[2]?.weaponId ?? null,
-    knifeWeaponId: ctx.inventory.slots[3]?.weaponId ?? 'garam-karambit',
+    knifeWeaponId:
+      ctx.inventory.slots[3]?.weaponId === 'zeus-x27'
+        ? 'zeus-x27'
+        : settingsStore.settings.preferredKnifeId || 'karambit',
     activeUtilityId: ctx.inventory.slots[4]?.weaponId ?? null,
     c4WeaponId: ctx.inventory.slots[5]?.weaponId ?? null,
     hasHelmet: ctx.economy.armor > 0 && ctx.economy.hasHelmet,

@@ -1167,7 +1167,7 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
         expect(latestKill.className).toBe('kill-entry local-kill');
         expect(latestKill.innerHTML).toContain('kill-name ct');
         expect(latestKill.innerHTML).toContain('kill-name t');
-        expect(latestKill.innerHTML).toContain('<svg');
+        expect(latestKill.innerHTML).toContain('/csgo-icons/weapons/ak47.svg');
         expect(latestKill.innerHTML).toContain('kill-hs-icon');
         expect(latestKill.innerHTML).toContain('kill-wb-icon');
 
@@ -1533,8 +1533,10 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
         const colSet = new Set(catalog.map((i) => i.column));
         expect(colSet.size).toBe(5);
         for (const item of catalog) {
-          const svg = getBuyItemSilhouetteSvg(item.id);
-          expect(svg).toContain('<svg');
+          const iconHtml = getBuyItemSilhouetteSvg(item.id);
+          const isIconPack = iconHtml.includes('/csgo-icons/weapons/');
+          const isFallbackSvg = iconHtml.includes('<svg');
+          expect(isIconPack || isFallbackSvg, `Expected CSGO SVG icon or fallback SVG for ${item.id}`).toBe(true);
           expect(item.slotKey).toBeGreaterThanOrEqual(1);
           expect(item.slotKey).toBeLessThanOrEqual(15);
         }

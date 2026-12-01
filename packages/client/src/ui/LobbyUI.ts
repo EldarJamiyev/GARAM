@@ -50,6 +50,10 @@ import {
   getProfileLevelDef,
   getServiceMedalDef,
 } from './CS2RankSystem.js';
+import { getBuyItemSilhouetteSvg } from './BuyMenuCatalog.js';
+import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
+import { getBuyItemSilhouetteSvg } from './BuyMenuCatalog.js';
+import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export type LobbyTab = 'play' | 'loadout' | 'operators' | 'musickits' | 'profile' | 'settings';
 export type ProfileRankCatalogCategory =
@@ -1089,6 +1093,9 @@ export class LobbyUI {
         card.className = `loadout-card${isSelected ? ' selected' : ''}${isEquipped ? ' equipped' : ''}`;
         card.dataset.knifeId = knife.id;
 
+        const headerWrap = document.createElement('div');
+        headerWrap.className = 'loadout-card-header';
+
         const top = document.createElement('div');
         top.className = 'loadout-card-top';
         const nameEl = document.createElement('span');
@@ -1099,6 +1106,11 @@ export class LobbyUI {
         tagEl.style.color = isEquipped ? '#E03E3E' : '#9AA3B0';
         tagEl.textContent = knife.audioFamily.toUpperCase();
         top.append(nameEl, tagEl);
+
+        const art = document.createElement('div');
+        art.className = 'loadout-card-art loadout-card-art-knife';
+        art.innerHTML = renderCsgoWeaponIconHtml(knife.id, 'loadout-csgo-icon');
+        headerWrap.append(top, art);
 
         const equipBtn = document.createElement('button');
         equipBtn.type = 'button';
@@ -1122,7 +1134,7 @@ export class LobbyUI {
           this.renderLoadoutGrid();
         });
 
-        card.append(top, equipBtn);
+        card.append(headerWrap, equipBtn);
         grid.appendChild(card);
       }
       return;
@@ -1155,6 +1167,13 @@ export class LobbyUI {
       priceEl.textContent = wp.price > 0 ? `$${wp.price.toLocaleString()}` : 'FREE';
       top.append(nameEl, priceEl);
       card.appendChild(top);
+
+      const art = document.createElement('div');
+      art.className = 'loadout-card-art';
+      art.innerHTML = hasCsgoWeaponIcon(wp.id)
+        ? renderCsgoWeaponIconHtml(wp.id, 'loadout-csgo-icon')
+        : getBuyItemSilhouetteSvg(wp.id);
+      card.appendChild(art);
 
       const statRows: [string, number, string][] = [
         ['DMG', dmgPct, `${wp.damage}`],

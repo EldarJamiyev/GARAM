@@ -17,6 +17,8 @@ import {
   getRefundArrowSvg,
 } from './BuyMenuCatalog.js';
 import { WORLD_WEAPON_CATALOG } from '../render/OperatorArmIK.js';
+import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
+import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export interface BuyMenuStateSnapshot {
   phase: string;
@@ -413,7 +415,11 @@ export class BuyMenuUI {
 
     const primaryId = this.inventory.slots[1]?.weaponId ?? null;
     const secondaryId = this.inventory.slots[2]?.weaponId ?? null;
-    const knifeId = this.inventory.slots[3]?.weaponId ?? 'garam-karambit';
+    const rawSlot3 = this.inventory.slots[3]?.weaponId ?? 'garam-karambit';
+    const knifeId =
+      rawSlot3 === 'garam-karambit'
+        ? settingsStore.settings.preferredKnifeId || 'karambit'
+        : rawSlot3;
     const utilCounts = UTILITY_ORDER.map((u) => this.economy.ownedUtilities[u] ?? 0);
     const key = [
       primaryId ?? '',
@@ -442,10 +448,12 @@ export class BuyMenuUI {
           `<span class="buy-drop-label">GROUND:</span>` +
             nearby
               .slice(0, 4)
-              .map(
-                (d) =>
-                  `<button type="button" class="buy-drop-pick" data-pickup-id="${d.id}">${d.name}</button>`
-              )
+              .map((d) => {
+                const icon = hasCsgoWeaponIcon(d.weaponId)
+                  ? renderCsgoWeaponIconHtml(d.weaponId, 'buy-drop-icon')
+                  : '';
+                return `<button type="button" class="buy-drop-pick" data-pickup-id="${d.id}">${icon}<span>${d.name}</span></button>`;
+              })
               .join('')
         );
       }

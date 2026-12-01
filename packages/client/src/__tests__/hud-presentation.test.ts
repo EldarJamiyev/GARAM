@@ -34,7 +34,7 @@ describe('CS2 Borderless PC Gameplay HUD Presentation & DOM Contracts', () => {
     expect(getFactionCrestImageUrl('Syndicate')).toBe('/icons/hud/team-t.svg');
   });
 
-  it('produces crisp SVG silhouettes for firearms, knives, utilities, defuse kit, and fire modes', () => {
+  it('produces CSGO weapon/utility SVG mask icons and bespoke gear/fire-mode SVGs with verified disk assets', () => {
     for (const weaponId of [
       'm4a4',
       'vanguard-m4',
@@ -45,14 +45,26 @@ describe('CS2 Borderless PC Gameplay HUD Presentation & DOM Contracts', () => {
       'desert-eagle',
       'garam-karambit',
       'butterfly-knife',
+      'zeus-x27',
       'c4',
     ]) {
-      expect(getHudWeaponSilhouetteSvg(weaponId)).toContain('<svg');
+      const html = getHudWeaponSilhouetteSvg(weaponId);
+      expect(html).toContain('csgo-weapon-icon');
+      const match = /data-icon-src="(\/csgo-icons\/weapons\/[^"]+)"/.exec(html);
+      expect(match, `Expected /csgo-icons/weapons/ path for ${weaponId}`).not.toBeNull();
+      const diskUrl = new URL(`../../public${match![1]}`, import.meta.url);
+      expect(fs.existsSync(diskUrl), `Missing disk icon for ${weaponId}: ${match![1]}`).toBe(true);
     }
 
-    for (const utilId of ['defuse-kit', 'flashbang', 'smoke-grenade', 'he-grenade', 'molotov']) {
-      expect(getUtilitySlotIconSvg(utilId)).toContain('<svg');
+    for (const utilId of ['flashbang', 'smoke-grenade', 'he-grenade', 'molotov', 'incendiary', 'decoy']) {
+      const html = getUtilitySlotIconSvg(utilId);
+      expect(html).toContain('csgo-weapon-icon');
+      expect(html).toContain('/csgo-icons/weapons/');
     }
+
+    expect(getUtilitySlotIconSvg('defuse-kit')).toContain('<svg');
+    expect(getUtilitySlotIconSvg('healthshot')).toContain('<svg');
+    expect(getHudWeaponSilhouetteSvg('tactical-shield')).toContain('<svg');
 
     expect(getFireModeIndicatorSvg('auto')).toContain('<svg');
     expect(getFireModeIndicatorSvg('semi')).toContain('<svg');
@@ -128,6 +140,50 @@ describe('CS2 Borderless PC Gameplay HUD Presentation & DOM Contracts', () => {
     ];
     for (const id of requiredHudIds) {
       expect(html, `Missing HUD element #${id}`).toContain(`id="${id}"`);
+    }
+  });
+
+  it('covers all 34 firearms, 6 grenades, C4, Zeus x27, and 22 knives with existing SVG files on disk', async () => {
+    const { KUTUZA_KNIFE_CATALOG } = await import('../render/KutuzaAssetCatalog.js');
+    const { LOADOUT_CATEGORY_WEAPON_IDS } = await import('../ui/LobbyUI.js');
+    const { resolveCsgoWeaponIconSpec } = await import('../ui/CsgoWeaponIcons.js');
+
+    const firearmIds = [
+      ...LOADOUT_CATEGORY_WEAPON_IDS.rifles,
+      ...LOADOUT_CATEGORY_WEAPON_IDS.smgs,
+      ...LOADOUT_CATEGORY_WEAPON_IDS.heavy,
+      ...LOADOUT_CATEGORY_WEAPON_IDS.pistols,
+    ];
+    expect(firearmIds).toHaveLength(34);
+
+    for (const id of [
+      ...firearmIds,
+      'smoke-grenade',
+      'flashbang',
+      'he-grenade',
+      'molotov',
+      'incendiary',
+      'decoy',
+      'zeus-x27',
+      'c4',
+      'pulse-core',
+    ]) {
+      const spec = resolveCsgoWeaponIconSpec(id);
+      expect(spec, `Missing CSGO icon spec for ${id}`).not.toBeNull();
+      const diskUrl = new URL(`../../public/csgo-icons/weapons/${spec!.file}`, import.meta.url);
+      expect(fs.existsSync(diskUrl), `Missing public SVG for ${id}: ${spec!.file}`).toBe(true);
+    }
+
+    expect(KUTUZA_KNIFE_CATALOG).toHaveLength(22);
+    for (const knife of KUTUZA_KNIFE_CATALOG) {
+      const spec = resolveCsgoWeaponIconSpec(knife.id);
+      expect(spec, `Missing CSGO knife icon spec for ${knife.id}`).not.toBeNull();
+      const html = getHudWeaponSilhouetteSvg(knife.id);
+      expect(html).toContain('csgo-weapon-icon');
+      if (!spec!.isKukriInline) {
+        const diskUrl = new URL(`../../public/csgo-icons/weapons/${spec!.file}`, import.meta.url);
+        expect(fs.existsSync(diskUrl), `Missing public knife SVG for ${knife.id}: ${spec!.file}`).toBe(true);
+      }
     }
   });
 });

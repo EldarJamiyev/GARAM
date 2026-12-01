@@ -3,6 +3,8 @@ import {
   getProfileLevelDef,
   getServiceMedalDef,
 } from './CS2RankSystem.js';
+import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
+import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export interface ScoreboardPlayerData {
   id: string;
@@ -114,33 +116,8 @@ function getStatusWeaponSvg(isAlive: boolean, weaponId?: string): string {
   if (!isAlive) {
     return '<img src="/ui/match/dead.svg" width="13" height="13" alt="Dead" class="sb-status-dead" />';
   }
-  if (weaponId === 'garam-karambit') {
-    return (
-      '<svg viewBox="0 0 24 14" width="16" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">' +
-      '<circle cx="5.5" cy="9" r="2.1"/>' +
-      '<path d="M7.5 8.2c2.8-2.6 7.4-4.2 13-3.1-3.2 2.1-6.2 3.2-9.5 3.6" fill="currentColor"/>' +
-      '</svg>'
-    );
-  }
-  if (weaponId === 'desert-eagle' || weaponId === 'usp-s' || weaponId === 'glock-18') {
-    return (
-      '<svg viewBox="0 0 24 14" width="16" height="11" fill="currentColor" aria-hidden="true">' +
-      '<path d="M3 4h14v2.4h-5.6L10 11.5H7.2l1.3-5.1H3V4z"/>' +
-      '</svg>'
-    );
-  }
-  if (weaponId === 'sovereign-awp' || weaponId === 'schmidt-scout') {
-    return (
-      '<svg viewBox="0 0 28 14" width="18" height="11" fill="currentColor" aria-hidden="true">' +
-      '<path d="M1 8h6l1.5-1.5h7v.6H27v1.2H15.5l-1 1.3h-4.5l-.6 2H7.6l.5-2H5l-2.8 1.5H1V8zm7.5-3.4h6v1.4h-6V4.6z"/>' +
-      '</svg>'
-    );
-  }
-  return (
-    '<svg viewBox="0 0 28 14" width="18" height="11" fill="currentColor" aria-hidden="true">' +
-    '<path d="M1 7.6h6.2l1.5-1.5h7.6l1.2.9H27v1.4h-7.8l-.8 1.2h-1.8l.6 2.2h-1.8l-1-2.5H9.8l-.6 2H7.6l.4-2H5.2L2 11H1V7.6z"/>' +
-    '</svg>'
-  );
+  const resolvedId = weaponId && hasCsgoWeaponIcon(weaponId) ? weaponId : 'garam-47';
+  return renderCsgoWeaponIconHtml(resolvedId, 'sb-csgo-weapon');
 }
 
 function getServiceMedalSvg(seed: number, isLocal: boolean, level = 13): string {

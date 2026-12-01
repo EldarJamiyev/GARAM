@@ -19,6 +19,8 @@ import {
   getOperatorPortraitUrl,
   getUtilitySlotIconSvg,
 } from './HudPresentation.js';
+import { renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
+import { renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export type ScoreboardPlayer = ScoreboardPlayerData;
 
@@ -69,56 +71,20 @@ const WALLBANG_SVG =
   '<line x1="1" y1="7" x2="15" y2="7"/><polyline points="12,4 15.8,7 12,10"/>' +
   '</svg>';
 
-const C4_TIMER_SVG =
-  '<svg class="c4-timer-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">' +
-  '<rect x="2.5" y="4" width="13" height="10" rx="1.6" fill="currentColor" fill-opacity="0.22"/>' +
-  '<rect x="5" y="6.2" width="8" height="3.2" rx="0.5" fill="currentColor"/>' +
-  '<circle cx="9" cy="11.6" r="1.1" fill="#fff" stroke="none"/>' +
-  '<path d="M5.5 4V2.4M12.5 4V2.4" stroke-linecap="round"/>' +
+const C4_TIMER_SVG = renderCsgoWeaponIconHtml('c4', 'c4-timer-icon', 'C4 Armed');
+
+const ROUND_HISTORY_DEFUSE_SVG =
+  '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M4 3.5c1.8 1.2 3 2.8 3.6 4.6L11.5 13"/>' +
+  '<path d="M12 3.5c-1.8 1.2-3 2.8-3.6 4.6L4.5 13"/>' +
+  '<circle cx="8" cy="7.8" r="1.1" fill="currentColor"/>' +
   '</svg>';
 
-function getWeaponSilhouetteSvg(weaponId: string): string {
-  switch (weaponId) {
-    case 'garam-47':
-      return '<svg viewBox="0 0 42 14" width="34" height="12" fill="currentColor" aria-hidden="true"><path d="M1 8.5h8l2-2h11l1.5 1.2h12.5v1.3H27.5l-1 1.4h-2.2l.8 2.8h-2.3l-1.3-3.2h-5.8l-.8 2.6h-2.1l.4-2.6H9.8L3.5 12H1V8.5zm14.5-3.2h5.2v1h-5.2v-1z"/></svg>';
-    case 'vanguard-m4':
-      return '<svg viewBox="0 0 46 14" width="36" height="12" fill="currentColor" aria-hidden="true"><path d="M1 7.6h7.2l1.6-1.4h11.5v1h6.8v-.4h15.5v2H28.1v-.4H23l-.8 3.6h-2.1l.5-3.2h-4.6l-.8 2.8H13l.5-2.8H9.2L3.5 11.4H1V7.6zm10.8-2.4h6.4v1h-6.4v-1z"/></svg>';
-    case 'm4a4':
-      return '<svg viewBox="0 0 42 14" width="34" height="12" fill="currentColor" aria-hidden="true"><path d="M1 7.6h7.4l1.6-1.5h12.2v1h14.4v1.6H24.6l-.8 3.6h-2.2l.5-3.2h-4.6l-.8 2.7h-2.2l.5-2.7H9.4L3.6 11.4H1V7.6zm11.2-2.4h6.2v1h-6.2v-1z"/></svg>';
-    case 'mp9':
-      return '<svg viewBox="0 0 32 14" width="26" height="12" fill="currentColor" aria-hidden="true"><path d="M2 6.8h5.2V5.4h13.5v1.4h8.2v1.6h-8.2v1.2h-2.4l.7 3.6h-2.2l-.9-3.6h-4.4l-.8 2.8H8.6l.5-2.8H2V6.8z"/></svg>';
-    case 'sovereign-awp':
-      return '<svg viewBox="0 0 48 14" width="38" height="12" fill="currentColor" aria-hidden="true"><path d="M1 8.2h8.8l2-1.8h12.4v.8h22v1.4H24.6l-1.2 1.6h-6.2l-.9 2.4h-2.3l.6-2.4H10.2L4.2 12H1V8.2zm12.4-4.2h9.4v1.7h-9.4V4z"/></svg>';
-    case 'desert-eagle':
-      return '<svg viewBox="0 0 28 14" width="22" height="12" fill="currentColor" aria-hidden="true"><path d="M4 4.2h19.5v2.6H16l-1.2 1.2H11l-1.6 4.6H6.2l1.6-5.2H4V4.2z"/></svg>';
-    case 'usp-s':
-      return '<svg viewBox="0 0 32 14" width="26" height="12" fill="currentColor" aria-hidden="true"><path d="M3 4.6h13.2v.6h13.2v1.8H16.2v.8h-4.6L10 12.2H7.2l1.4-4.8H3V4.6z"/></svg>';
-    case 'glock-18':
-      return '<svg viewBox="0 0 26 14" width="20" height="12" fill="currentColor" aria-hidden="true"><path d="M4.5 4.4h16.5v2.4h-8.4L11 12H8l1.4-5.2H4.5V4.4z"/></svg>';
-    case 'garam-karambit':
-      return '<svg viewBox="0 0 28 14" width="22" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="6.2" cy="8.5" r="2.2"/><path d="M8.4 7.8c3.2-2.8 8.4-4.6 15.2-3.4-3.8 2.4-7.4 3.6-11.2 4.1" fill="currentColor"/></svg>';
-    case 'mp5-navy':
-      return '<svg viewBox="0 0 36 14" width="28" height="12" fill="currentColor" aria-hidden="true"><path d="M2 7h6V5.5h15.5V7H32v1.6h-8.5v1h-2.3l1.1 3.5H20l-1.3-3.5h-4.8l-.8 2.6h-2l.5-2.6H2V7z"/></svg>';
-    case 'clarion-famas':
-      return '<svg viewBox="0 0 42 14" width="34" height="12" fill="currentColor" aria-hidden="true"><path d="M2 7.4h11V4.4h14v3h12v1.5H28.5l-.5 2.2h-4.5l-.6 1.8h-2.4l.4-2.8H13l-.7 2.8H9.8l.4-2.8H2V7.4zm13.2-1.8v1.8h9.6V5.6h-9.6z"/></svg>';
-    case 'defender-galil':
-      return '<svg viewBox="0 0 44 14" width="34" height="12" fill="currentColor" aria-hidden="true"><path d="M1 8.2h8.2l1.8-1.9h12.2v1.2h16v1.4H26l-.8 1.5h-2l.9 2.7h-2.3l-1.2-3.1h-5.6l-.8 2.6H12l.4-2.6H9.4L3.2 11.8H1V8.2z"/></svg>';
-    case 'schmidt-scout':
-      return '<svg viewBox="0 0 48 14" width="38" height="12" fill="currentColor" aria-hidden="true"><path d="M1 8.4h9.5l2-1.6h13v.7h20v1.2H25.5l-1.5 1.4h-7.8l-.6 1.8h-2.2l.4-1.8H10L4 11.8H1V8.4zm14.5-3.8h7.5v1.4h-7.5V4.6z"/></svg>';
-    case 'p90':
-      return '<svg viewBox="0 0 34 14" width="28" height="12" fill="currentColor" aria-hidden="true"><path d="M3 5.8h22.5v1.2H31v1.8h-6.5l-1.6 3.2h-4.6l.8-2.4h-5.4l-.9 2.4H8.5l1.2-2.4H3V5.8zm4-1.4h16.2v1H7v-1z"/></svg>';
-    case 'leone-m3':
-      return '<svg viewBox="0 0 44 14" width="35" height="12" fill="currentColor" aria-hidden="true"><path d="M1 8.6h8.8l2-1.8h28.8v1.3H28.8v1.2h-9.2l-1.2 1h-6.2L4.2 12H1V8.6z"/></svg>';
-    case 'xm1014':
-      return '<svg viewBox="0 0 44 14" width="35" height="12" fill="currentColor" aria-hidden="true"><path d="M1 8h8.5l1.8-1.6h29.2v1.5H27.4v1.1h-9l-1 1.1h-2.8l-.8 2.2h-2.2l.6-2.4H9.2L3.5 11.6H1V8z"/></svg>';
-    case 'dual-elites':
-      return '<svg viewBox="0 0 32 14" width="26" height="12" fill="currentColor" aria-hidden="true"><path d="M2 3.2h12v2H8.4L7.2 9.4H4.8l1.1-4.2H2v-2zm15 2.4h12v2h-5.6l-1.2 4.2h-2.4l1.1-4.2H17v-2z"/></svg>';
-    case 'tactical-shield':
-      return '<svg viewBox="0 0 24 14" width="20" height="12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="1.4" width="12" height="11.2" rx="1.6" fill="currentColor" fill-opacity="0.25"/><rect x="8.2" y="3.4" width="7.6" height="2.4" rx="0.5" fill="currentColor"/></svg>';
-    default:
-      return '<svg viewBox="0 0 34 14" width="28" height="12" fill="currentColor" aria-hidden="true"><path d="M2 7h28v2H19l-1 3h-2l.6-3H9L4 11H2V7z"/></svg>';
-  }
-}
+const ROUND_HISTORY_CLOCK_SVG =
+  '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">' +
+  '<circle cx="8" cy="8" r="5.5"/>' +
+  '<polyline points="8,4.8 8,8.2 10.6,9.8"/>' +
+  '</svg>';
 
 function escapeHtml(str: string): string {
   return str.replace(/[&<>'"]/g, (tag) => ({
@@ -644,13 +610,17 @@ export class HUDManager {
     const renderMiniUtil = (u: string): string => {
       switch (u) {
         case 'flashbang':
-          return '<span class="te-util flash" title="Flashbang">✦</span>';
+          return `<span class="te-util flash" title="Flashbang">${getUtilitySlotIconSvg('flashbang')}</span>`;
         case 'smoke-grenade':
-          return '<span class="te-util smoke" title="Smoke">●</span>';
+          return `<span class="te-util smoke" title="Smoke">${getUtilitySlotIconSvg('smoke-grenade')}</span>`;
         case 'he-grenade':
-          return '<span class="te-util he" title="HE Grenade">◆</span>';
+          return `<span class="te-util he" title="HE Grenade">${getUtilitySlotIconSvg('he-grenade')}</span>`;
         case 'molotov':
-          return '<span class="te-util molly" title="Molotov">▲</span>';
+          return `<span class="te-util molly" title="Molotov">${getUtilitySlotIconSvg('molotov')}</span>`;
+        case 'incendiary':
+          return `<span class="te-util molly" title="Incendiary">${getUtilitySlotIconSvg('incendiary')}</span>`;
+        case 'decoy':
+          return `<span class="te-util smoke" title="Decoy">${getUtilitySlotIconSvg('decoy')}</span>`;
         default:
           return '';
       }
@@ -674,7 +644,7 @@ export class HUDManager {
             revealEquip && p.isAlive
               ? `<div class="te-equip-col">` +
                   `<div class="te-cash">$${p.cash}</div>` +
-                  `<div class="te-weapon">${weaponId ? getWeaponSilhouetteSvg(weaponId) : ''}</div>` +
+                  `<div class="te-weapon">${weaponId ? getHudWeaponSilhouetteSvg(weaponId) : ''}</div>` +
                   `<div class="te-icons">${p.utilities.map(renderMiniUtil).join('')}${armorMark}${kitMark}</div>` +
                 `</div>`
               : '';
@@ -858,7 +828,7 @@ export class HUDManager {
     entry.className = data.isLocalInvolved ? 'kill-entry local-kill' : 'kill-entry';
     const killerClass = data.killerTeam === 'Vanguard' ? 'ct' : 't';
     const victimClass = data.victimTeam === 'Vanguard' ? 'ct' : 't';
-    const weaponSvg = getWeaponSilhouetteSvg(data.weaponId);
+    const weaponSvg = getHudWeaponSilhouetteSvg(data.weaponId);
     const nsHtml = data.isNoScope
       ? `<span class="kill-ns-icon" title="No-scope"><img src="/icons/noscope.png" alt="No-scope" style="height:14px;width:auto;vertical-align:middle;" onerror="this.style.display='none'"></span>`
       : '';
@@ -937,16 +907,15 @@ export class HUDManager {
       const cls = entry ? (entry.winner === 'Vanguard' ? 'ct' : 't') : '';
       const ht = i === halfIdx ? ' halftime' : '';
       const low = (entry?.reason ?? '').toLowerCase();
-      const iconPath = entry
+      const imgHtml = entry
         ? low.includes('defused')
-          ? '/icons/buy/defuser.svg'
+          ? ROUND_HISTORY_DEFUSE_SVG
           : low.includes('detonated')
-            ? '/icons/buy/c4.svg'
+            ? renderCsgoWeaponIconHtml('c4', 'sb-round-c4-icon')
             : low.includes('time')
-              ? '/ui/match/timer.svg'
-              : '/ui/match/dead.svg'
+              ? ROUND_HISTORY_CLOCK_SVG
+              : '<img src="/ui/match/dead.svg" alt="" width="12" height="12">'
         : '';
-      const imgHtml = iconPath ? `<img src="${iconPath}" alt="" width="12" height="12">` : '';
       html += `<span class="sb-round-pip ${cls}${ht}" title="Round ${i + 1}${entry ? ': ' + escapeHtml(entry.winner + ' - ' + entry.reason) : ''}">${imgHtml}<b>${i + 1}</b></span>`;
     }
     strip.innerHTML = html;
