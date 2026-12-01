@@ -862,7 +862,9 @@ export class LobbyUI {
     const urlInput = document.getElementById('server-url-input') as HTMLInputElement | null;
     if (urlInput) {
       const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      if (
+      if (window.location.hostname.endsWith('.run.app')) {
+        urlInput.value = `${wsProto}://${window.location.host}/ws`;
+      } else if (
         window.location.hostname &&
         window.location.hostname !== 'localhost' &&
         window.location.hostname !== '127.0.0.1'

@@ -1577,7 +1577,9 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
       if (ctx.networkClient && !ctx.networkClient.isConnected) {
         const host = window.location.hostname || 'localhost';
         const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        const defaultWs = `${wsProto}://${host}:2567`;
+        const defaultWs = host.endsWith('.run.app')
+          ? `${wsProto}://${window.location.host}/ws`
+          : `${wsProto}://${host}:2567`;
         const urlInput = document.getElementById('server-url-input') as HTMLInputElement | null;
         const nameInput = document.getElementById('player-callsign-input') as HTMLInputElement | null;
         let wsUrl = urlInput?.value?.trim() || defaultWs;
