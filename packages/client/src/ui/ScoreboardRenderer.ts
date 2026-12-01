@@ -1,3 +1,9 @@
+import { settingsStore } from '../core/SettingsStore.js';
+import {
+  getProfileLevelDef,
+  getServiceMedalDef,
+} from './CS2RankSystem.js';
+
 export interface ScoreboardPlayerData {
   id: string;
   name: string;
@@ -78,22 +84,24 @@ function getDeterministicHash(id: string): number {
 }
 
 export function resolveOperatorLevel(player: ScoreboardPlayerData): number {
-  if (typeof player.level === 'number' && player.level > 0) return player.level;
-  if (player.isLocal || player.id === 'player') return 8;
+  if (typeof player.level === 'number' && player.level > 0) return Math.min(40, Math.max(1, Math.floor(player.level)));
+  if (player.isLocal || player.id === 'player') {
+    return getProfileLevelDef(settingsStore.settings.profileLevel).level;
+  }
   const presets: Record<string, number> = {
     'Vanguard-Alpha': 5,
-    'Vanguard-Bravo': 5,
+    'Vanguard-Bravo': 8,
     'Vanguard-Charlie': 14,
-    'Vanguard-Delta': 4,
+    'Vanguard-Delta': 21,
     'Syndicate-Viper': 11,
-    'Syndicate-Specter': 12,
-    'Syndicate-Kobra': 13,
-    'Syndicate-Reaper': 16,
-    'Syndicate-Nomad': 16,
+    'Syndicate-Specter': 17,
+    'Syndicate-Kobra': 26,
+    'Syndicate-Reaper': 33,
+    'Syndicate-Nomad': 39,
   };
   const cleanName = player.name.replace(/^★\s*/, '').replace(/\s*\(You\)$/i, '').trim();
   if (presets[cleanName]) return presets[cleanName];
-  return 4 + (getDeterministicHash(player.id || cleanName) % 15);
+  return 1 + (getDeterministicHash(player.id || cleanName) % 40);
 }
 
 export function resolveOperatorMvps(player: ScoreboardPlayerData): number {
@@ -135,15 +143,25 @@ function getStatusWeaponSvg(isAlive: boolean, weaponId?: string): string {
   );
 }
 
-function getServiceMedalSvg(seed: number, isLocal: boolean): string {
-  const rim = isLocal ? '#f5c443' : seed % 2 === 0 ? '#d8b467' : '#94a3b8';
-  const core = isLocal ? '#fde68a' : '#e2e8f0';
+function getServiceMedalSvg(seed: number, isLocal: boolean, level = 13): string {
+  const lvlDef = getProfileLevelDef(level);
+  if (isLocal) {
+    const medalDef = getServiceMedalDef(
+      settingsStore.settings.serviceMedalYear,
+      settingsStore.settings.serviceMedalTier
+    );
+    return (
+      `<img src="${lvlDef.iconUrl}" width="16" height="16" alt="Rank ${lvlDef.level}: ${escapeHtml(lvlDef.title)}" title="Rank ${lvlDef.level}: ${escapeHtml(lvlDef.title)}" class="sb-medal-img" style="object-fit:contain;vertical-align:middle;" />` +
+      `<img src="${medalDef.iconUrl}" width="15" height="15" alt="${escapeHtml(medalDef.title)}" title="${escapeHtml(medalDef.title)}" class="sb-medal-img" style="object-fit:contain;vertical-align:middle;margin-left:2px;" />`
+    );
+  }
+  const botMedalTier = 1 + (seed % 4);
+  const botMedal = getServiceMedalDef(2026, botMedalTier);
   return (
-    `<svg class="sb-medal-svg" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">` +
-    `<circle cx="10" cy="10" r="8.2" fill="#1e242d" stroke="${rim}" stroke-width="1.5"/>` +
-    `<circle cx="10" cy="10" r="6" fill="none" stroke="${rim}" stroke-opacity="0.55" stroke-width="0.9" stroke-dasharray="2 1.5"/>` +
-    `<polygon points="10,4.8 11.4,8.2 15,8.4 12.2,10.7 13.1,14.2 10,12.2 6.9,14.2 7.8,10.7 5,8.4 8.6,8.2" fill="${core}"/>` +
-    `</svg>`
+    `<img src="${lvlDef.iconUrl}" width="16" height="16" alt="Rank ${lvlDef.level}: ${escapeHtml(lvlDef.title)}" title="Rank ${lvlDef.level}: ${escapeHtml(lvlDef.title)}" class="sb-medal-img" style="object-fit:contain;vertical-align:middle;" />` +
+    (seed % 2 === 0
+      ? `<img src="${botMedal.iconUrl}" width="14" height="14" alt="${escapeHtml(botMedal.title)}" title="${escapeHtml(botMedal.title)}" class="sb-medal-img" style="object-fit:contain;vertical-align:middle;margin-left:2px;" />`
+      : '')
   );
 }
 
@@ -228,7 +246,7 @@ export function buildScoreboardRowsHtml(
     const mvps = resolveOperatorMvps(p);
     const seed = getDeterministicHash(p.id || p.name);
     const statusSvg = getStatusWeaponSvg(p.isAlive, p.weaponId);
-    const medalSvg = getServiceMedalSvg(seed, isLocal);
+    const medalSvg = getServiceMedalSvg(seed, isLocal, level);
     const avatarHtml = getAvatarHtml(p, isLocal);
     const factionLabel = isCt ? 'Garam Vanguard' : 'Obsidian Syndicate';
     const mvpHtml =

@@ -27,8 +27,38 @@ import {
   type Cs2goSkinCatalog,
 } from '../render/CS2GoAssetCatalog.js';
 import type { KitMusicPlayer, MusicCueName, MusicPlayerState } from '../audio/KitMusicPlayer.js';
+import {
+  CS2_COMPETITIVE_RANKS,
+  CS2_COLLECTIBLE_PINS,
+  CS2_DANGERZONE_RANKS,
+  CS2_FACEIT_LEVELS,
+  CS2_MAJOR_TROPHIES,
+  CS2_MAP_ICONS,
+  CS2_MODE_LOGOS,
+  CS2_OPERATION_COINS,
+  CS2_PREMIER_TIERS,
+  CS2_PROFILE_LEVELS,
+  CS2_SERVICE_MEDALS,
+  MAX_PROFILE_LEVEL,
+  MIN_PROFILE_LEVEL,
+  XP_PER_PROFILE_LEVEL,
+  applyXpGain,
+  attachRankIconFallback,
+  claimServiceMedalPrestige,
+  computeXpProgress,
+  getCompetitiveRankDef,
+  getProfileLevelDef,
+  getServiceMedalDef,
+} from './CS2RankSystem.js';
 
-export type LobbyTab = 'play' | 'loadout' | 'operators' | 'musickits' | 'settings';
+export type LobbyTab = 'play' | 'loadout' | 'operators' | 'musickits' | 'profile' | 'settings';
+export type ProfileRankCatalogCategory =
+  | 'competitive'
+  | 'levels'
+  | 'medals'
+  | 'premier'
+  | 'wingman'
+  | 'collectibles';
 export type LoadoutCategory =
   | 'rifles'
   | 'smgs'
@@ -142,6 +172,7 @@ export class LobbyUI {
   private callbacks: LobbyUICallbacks;
   private activeTab: LobbyTab = 'play';
   private activeLoadoutCategory: LoadoutCategory = 'rifles';
+  private activeProfileRankCategory: ProfileRankCatalogCategory = 'competitive';
   private selectedLoadoutItemId: string = 'm4a4';
   private activeOperatorFaction: PlayerFaction = settingsStore.settings.faction;
   private musicKits: Cs2goMusicKitEntry[] = [];
@@ -156,8 +187,481 @@ export class LobbyUI {
     this.bindEvents();
     this.renderLoadoutGrid();
     this.renderOperatorsGrid();
+    this.syncProfileAndRankUI();
+    this.renderProfileRanksGrid();
+    this.exposeGlobalProfileRankControls();
     this.setActiveTab('play', true);
     void this.initArmoryCatalogs();
+  }
+
+  private exposeGlobalProfileRankControls(): void {
+    if (typeof window === 'undefined') return;
+    (
+      window as unknown as {
+        __garamProfileRanks?: {
+          addXp: (deltaXp: number) => void;
+          setProfileLevel: (level: number, xp?: number) => void;
+          setCompetitiveRank: (rankId: number) => void;
+          claimServiceMedal: () => boolean;
+          toggleIconStyle: () => void;
+        };
+      }
+    ).__garamProfileRanks = {
+      addXp: (deltaXp: number) => this.addXp(deltaXp),
+      setProfileLevel: (level: number, xp = settingsStore.settings.profileXp) =>
+        this.setProfileLevel(level, xp),
+      setCompetitiveRank: (rankId: number) => this.setCompetitiveRank(rankId),
+      claimServiceMedal: () => this.claimServiceMedal(),
+      toggleIconStyle: () => this.toggleCompetitiveIconStyle(),
+    };
+  }
+
+  public addXp(deltaXp: number): void {
+    const res = applyXpGain(
+      settingsStore.settings.profileLevel,
+      settingsStore.settings.profileXp,
+      deltaXp
+    );
+    settingsStore.update('profileLevel', res.level);
+    settingsStore.update('profileXp', res.xp);
+    this.syncProfileAndRankUI();
+    if (this.activeTab === 'profile') {
+      this.renderProfileRanksGrid();
+    }
+  }
+
+  public setProfileLevel(level: number, xp = settingsStore.settings.profileXp): void {
+    const def = getProfileLevelDef(level);
+    const clampedXp = Math.max(0, Math.min(XP_PER_PROFILE_LEVEL, Math.floor(Number(xp) || 0)));
+    settingsStore.update('profileLevel', def.level);
+    settingsStore.update('profileXp', clampedXp);
+    this.syncProfileAndRankUI();
+    if (this.activeTab === 'profile') {
+      this.renderProfileRanksGrid();
+    }
+  }
+
+  public setCompetitiveRank(rankId: number): void {
+    const def = getCompetitiveRankDef(rankId);
+    settingsStore.update('competitiveRank', def.id);
+    this.syncProfileAndRankUI();
+    if (this.activeTab === 'profile') {
+      this.renderProfileRanksGrid();
+    }
+  }
+
+  public claimServiceMedal(): boolean {
+    const res = claimServiceMedalPrestige(
+      settingsStore.settings.profileLevel,
+      settingsStore.settings.serviceMedalYear,
+      settingsStore.settings.serviceMedalTier
+    );
+    if (!res.claimed) return false;
+    settingsStore.update('profileLevel', res.newLevel);
+    settingsStore.update('profileXp', res.newXp);
+    settingsStore.update('serviceMedalYear', res.newMedalYear);
+    settingsStore.update('serviceMedalTier', res.newMedalTier);
+    this.syncProfileAndRankUI();
+    if (this.activeTab === 'profile') {
+      this.renderProfileRanksGrid();
+    }
+    return true;
+  }
+
+  public toggleCompetitiveIconStyle(): void {
+    const next = settingsStore.settings.competitiveIconStyle === 'cs2-new' ? 'svg' : 'cs2-new';
+    settingsStore.update('competitiveIconStyle', next);
+    this.syncProfileAndRankUI();
+    if (this.activeTab === 'profile') {
+      this.renderProfileRanksGrid();
+    }
+  }
+
+  public syncProfileAndRankUI(): void {
+    const rankDef = getCompetitiveRankDef(settingsStore.settings.competitiveRank);
+    const levelDef = getProfileLevelDef(settingsStore.settings.profileLevel);
+    const xpSummary = computeXpProgress(levelDef.level, settingsStore.settings.profileXp);
+    const medalDef = getServiceMedalDef(
+      settingsStore.settings.serviceMedalYear,
+      settingsStore.settings.serviceMedalTier
+    );
+    const useCs2New = settingsStore.settings.competitiveIconStyle === 'cs2-new';
+    const rankRelPath = useCs2New ? rankDef.cs2NewPngPath : rankDef.svgPath;
+
+    const compImg = document.getElementById('lobby-competitive-rank-img') as HTMLImageElement | null;
+    if (compImg) {
+      compImg.alt = rankDef.title;
+      attachRankIconFallback(compImg, rankRelPath, rankDef.code, rankDef.accentColor);
+    }
+    const plaqueBtn = document.getElementById('lobby-rank-plaque-btn');
+    if (plaqueBtn) {
+      plaqueBtn.setAttribute(
+        'title',
+        `${rankDef.title} (${rankDef.tierGroup}) — Click to open CS2 Profile & Ranks`
+      );
+      plaqueBtn.setAttribute('aria-label', `Competitive Skill Group: ${rankDef.title}`);
+    }
+
+    const levelImg = document.getElementById('lobby-profile-level-img') as HTMLImageElement | null;
+    if (levelImg) {
+      levelImg.alt = `Rank ${levelDef.level}: ${levelDef.title}`;
+      attachRankIconFallback(levelImg, levelDef.iconPath, `L${levelDef.level}`, '#f2a93b');
+    }
+
+    const medalImg = document.getElementById('lobby-service-medal-img') as HTMLImageElement | null;
+    if (medalImg) {
+      medalImg.alt = medalDef.title;
+      attachRankIconFallback(medalImg, medalDef.pngPath, `${medalDef.year}`, '#eab308');
+    }
+
+    const emblemBtn = document.getElementById('lobby-profile-emblem-btn');
+    if (emblemBtn) {
+      emblemBtn.setAttribute(
+        'title',
+        `Profile Rank ${levelDef.level}: ${levelDef.title} (${xpSummary.currentXp.toLocaleString()} / 5,000 XP) · ${medalDef.title}`
+      );
+      emblemBtn.setAttribute('aria-label', `Profile XP Level ${levelDef.level}: ${levelDef.title}`);
+    }
+
+    const rankTitleEl = document.getElementById('lobby-rank-title');
+    if (rankTitleEl) {
+      rankTitleEl.textContent = rankDef.title.toUpperCase();
+    }
+
+    const levelLabelEl = document.getElementById('lobby-profile-level-label');
+    if (levelLabelEl) {
+      levelLabelEl.textContent = `LVL ${levelDef.level} · ${levelDef.title.toUpperCase()}`;
+    }
+
+    const xpFillEl = document.getElementById('lobby-xp-bar-fill');
+    if (xpFillEl) {
+      xpFillEl.style.width = `${xpSummary.progressPct}%`;
+      xpFillEl.classList.toggle('medal-ready', xpSummary.serviceMedalReady);
+    }
+
+    const xpTextEl = document.getElementById('lobby-xp-bar-text');
+    if (xpTextEl) {
+      xpTextEl.textContent = xpSummary.serviceMedalReady
+        ? 'LVL 40 · MEDAL READY'
+        : `${xpSummary.currentXp.toLocaleString()} / 5,000 XP`;
+    }
+
+    const notifCountEl = document.getElementById('lobby-notif-count');
+    if (notifCountEl) {
+      notifCountEl.textContent = xpSummary.serviceMedalReady ? '1' : '0';
+    }
+
+    // Sync Profile Drawer Header Cards
+    const drawerRankImg = document.getElementById('profile-drawer-rank-img') as HTMLImageElement | null;
+    if (drawerRankImg) {
+      drawerRankImg.alt = rankDef.title;
+      attachRankIconFallback(drawerRankImg, rankRelPath, rankDef.code, rankDef.accentColor);
+    }
+    const drawerRankTitle = document.getElementById('profile-drawer-rank-title');
+    if (drawerRankTitle) {
+      drawerRankTitle.textContent = rankDef.title.toUpperCase();
+    }
+    const drawerRankSub = document.getElementById('profile-drawer-rank-sub');
+    if (drawerRankSub) {
+      const tierNumberLabel =
+        rankDef.id > 0 ? `SKILL GROUP ${rankDef.id} / 18` : rankDef.code;
+      drawerRankSub.textContent = `${tierNumberLabel} · ${rankDef.tierGroup.toUpperCase()}`;
+    }
+
+    const drawerLevelImg = document.getElementById('profile-drawer-level-img') as HTMLImageElement | null;
+    if (drawerLevelImg) {
+      drawerLevelImg.alt = `Rank ${levelDef.level}: ${levelDef.title}`;
+      attachRankIconFallback(drawerLevelImg, levelDef.iconPath, `L${levelDef.level}`, '#f2a93b');
+    }
+    const drawerLevelTitle = document.getElementById('profile-drawer-level-title');
+    if (drawerLevelTitle) {
+      drawerLevelTitle.textContent = `RANK ${levelDef.level} · ${levelDef.title.toUpperCase()}`;
+    }
+    const drawerXpSub = document.getElementById('profile-drawer-xp-sub');
+    if (drawerXpSub) {
+      drawerXpSub.textContent = xpSummary.serviceMedalReady
+        ? `5,000 / 5,000 XP · SERVICE MEDAL READY (${medalDef.title.toUpperCase()})`
+        : `${xpSummary.currentXp.toLocaleString()} / 5,000 XP (${xpSummary.progressPct}%) · ${medalDef.year} MEDAL T${medalDef.tier}`;
+    }
+
+    const claimBtn = document.getElementById('btn-claim-service-medal');
+    if (claimBtn) {
+      claimBtn.classList.toggle('prestige-ready', xpSummary.serviceMedalReady);
+      claimBtn.textContent = xpSummary.serviceMedalReady
+        ? `★ CLAIM ${medalDef.year} SERVICE MEDAL (T${Math.min(6, medalDef.tier + 1)})`
+        : `★ SERVICE MEDAL (REQ LVL 40)`;
+    }
+
+    const styleBtn = document.getElementById('btn-rank-style-toggle');
+    if (styleBtn) {
+      styleBtn.textContent = useCs2New ? 'STYLE: CS2 REMASTER' : 'STYLE: CLASSIC SVG';
+    }
+  }
+
+  private renderProfileRanksGrid(): void {
+    const grid = document.getElementById('lobby-profile-ranks-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    const summary = document.getElementById('profile-drawer-summary');
+    const useCs2New = settingsStore.settings.competitiveIconStyle === 'cs2-new';
+
+    const buildCard = (opts: {
+      id: string;
+      title: string;
+      sub: string;
+      relPath: string;
+      fallbackCode: string;
+      accent: string;
+      isActive: boolean;
+      datasetKey: string;
+      onClick: () => void;
+    }): HTMLElement => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `cs2-rank-card${opts.isActive ? ' active' : ''}`;
+      card.dataset[opts.datasetKey] = opts.id;
+
+      const img = document.createElement('img');
+      img.className = 'cs2-rank-card-thumb';
+      img.loading = 'lazy';
+      img.alt = opts.title;
+      attachRankIconFallback(img, opts.relPath, opts.fallbackCode, opts.accent);
+
+      const info = document.createElement('div');
+      info.className = 'cs2-rank-card-info';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'cs2-rank-card-title';
+      titleEl.textContent = opts.title;
+      const subEl = document.createElement('div');
+      subEl.className = 'cs2-rank-card-sub';
+      subEl.textContent = opts.sub;
+      info.append(titleEl, subEl);
+
+      card.append(img, info);
+      card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        opts.onClick();
+        this.callbacks.onUiClick?.();
+      });
+      return card;
+    };
+
+    if (this.activeProfileRankCategory === 'competitive') {
+      const activeRankId = settingsStore.settings.competitiveRank;
+      const activeDef = getCompetitiveRankDef(activeRankId);
+      if (summary) {
+        summary.textContent = `18 CS2 SKILL GROUPS + UNRANKED/EXPIRED · ACTIVE: ${activeDef.title.toUpperCase()}`;
+      }
+      // Display Silver I (1) -> The Global Elite (18) first, followed by Unranked (0) and Rank Expired (-1)
+      const ordered = [
+        ...CS2_COMPETITIVE_RANKS.filter((r) => r.id >= 1),
+        ...CS2_COMPETITIVE_RANKS.filter((r) => r.id <= 0),
+      ];
+      for (const r of ordered) {
+        const relPath = useCs2New ? r.cs2NewPngPath : r.svgPath;
+        const subText =
+          r.id >= 1
+            ? `SKILL GROUP ${r.id} / 18 · ${r.tierGroup.toUpperCase()}`
+            : `${r.code} · ${r.tierGroup.toUpperCase()}`;
+        grid.appendChild(
+          buildCard({
+            id: String(r.id),
+            title: r.title,
+            sub: subText,
+            relPath,
+            fallbackCode: r.code,
+            accent: r.accentColor,
+            isActive: r.id === activeRankId,
+            datasetKey: 'competitiveRankId',
+            onClick: () => this.setCompetitiveRank(r.id),
+          })
+        );
+      }
+      return;
+    }
+
+    if (this.activeProfileRankCategory === 'levels') {
+      const activeLevel = settingsStore.settings.profileLevel;
+      const activeDef = getProfileLevelDef(activeLevel);
+      if (summary) {
+        summary.textContent = `40 CS2 PROFILE XP RANKS (5,000 XP/LVL) · ACTIVE: RANK ${activeDef.level} ${activeDef.title.toUpperCase()}`;
+      }
+      for (const lvl of CS2_PROFILE_LEVELS) {
+        grid.appendChild(
+          buildCard({
+            id: String(lvl.level),
+            title: `Rank ${lvl.level}: ${lvl.title}`,
+            sub: lvl.serviceMedalReady
+              ? `${lvl.cumulativeXpRequired.toLocaleString()} XP · SERVICE MEDAL READY`
+              : `${lvl.cumulativeXpRequired.toLocaleString()} XP · ${lvl.family.toUpperCase()}`,
+            relPath: lvl.iconPath,
+            fallbackCode: `L${lvl.level}`,
+            accent: lvl.serviceMedalReady ? '#facc15' : '#f2a93b',
+            isActive: lvl.level === activeLevel,
+            datasetKey: 'profileLevelId',
+            onClick: () =>
+              this.setProfileLevel(
+                lvl.level,
+                lvl.level === MAX_PROFILE_LEVEL ? XP_PER_PROFILE_LEVEL : settingsStore.settings.profileXp
+              ),
+          })
+        );
+      }
+      return;
+    }
+
+    if (this.activeProfileRankCategory === 'medals') {
+      const curYear = settingsStore.settings.serviceMedalYear;
+      const curTier = settingsStore.settings.serviceMedalTier;
+      if (summary) {
+        summary.textContent = `70 OFFICIAL SERVICE MEDALS (2015–2026) · ACTIVE: ${curYear} TIER ${curTier}`;
+      }
+      for (const m of [...CS2_SERVICE_MEDALS].reverse()) {
+        grid.appendChild(
+          buildCard({
+            id: m.id,
+            title: `${m.year} Service Medal`,
+            sub: m.tierColorName.toUpperCase(),
+            relPath: m.pngPath,
+            fallbackCode: `${m.year}`,
+            accent: '#eab308',
+            isActive: m.year === curYear && m.tier === curTier,
+            datasetKey: 'serviceMedalId',
+            onClick: () => {
+              settingsStore.update('serviceMedalYear', m.year);
+              settingsStore.update('serviceMedalTier', m.tier);
+              this.syncProfileAndRankUI();
+              this.renderProfileRanksGrid();
+            },
+          })
+        );
+      }
+      return;
+    }
+
+    if (this.activeProfileRankCategory === 'premier') {
+      const curRating = settingsStore.settings.premierRating;
+      const curFaceit = settingsStore.settings.faceitLevel;
+      if (summary) {
+        summary.textContent = `CS2 PREMIER RATING (${curRating.toLocaleString()}) & FACEIT LEVELS (LVL ${curFaceit})`;
+      }
+      for (const tier of CS2_PREMIER_TIERS) {
+        const isCurrentTier = curRating >= tier.minRating && curRating <= tier.maxRating;
+        grid.appendChild(
+          buildCard({
+            id: `premier-${tier.tier}`,
+            title: tier.title,
+            sub: tier.tier === 0 ? 'CS2 PREMIER UNRATED' : `CS RATING ${tier.minRating.toLocaleString()}+`,
+            relPath: tier.tier === 0 ? tier.badgeSvgPath : tier.badgePngPath,
+            fallbackCode: `CS${tier.tier}`,
+            accent: tier.colorHex,
+            isActive: isCurrentTier,
+            datasetKey: 'premierTierId',
+            onClick: () => {
+              settingsStore.update('premierRating', tier.tier === 0 ? 0 : tier.minRating + 1450);
+              this.renderProfileRanksGrid();
+            },
+          })
+        );
+      }
+      for (const f of CS2_FACEIT_LEVELS) {
+        grid.appendChild(
+          buildCard({
+            id: `faceit-${f.level}`,
+            title: f.title,
+            sub: f.eloRange,
+            relPath: f.svgPath,
+            fallbackCode: `F${f.level}`,
+            accent: f.accentColor,
+            isActive: f.level === curFaceit,
+            datasetKey: 'faceitLevelId',
+            onClick: () => {
+              settingsStore.update('faceitLevel', f.level);
+              this.renderProfileRanksGrid();
+            },
+          })
+        );
+      }
+      return;
+    }
+
+    if (this.activeProfileRankCategory === 'wingman') {
+      const curWingman = settingsStore.settings.wingmanRank;
+      const curDz = settingsStore.settings.dangerZoneRank;
+      if (summary) {
+        summary.textContent = `WINGMAN 2V2 (18 RANKS) & DANGER ZONE (15 RANKS: LAB RAT I – HOWLING ALPHA)`;
+      }
+      for (const w of CS2_COMPETITIVE_RANKS.filter((r) => r.id >= 1)) {
+        grid.appendChild(
+          buildCard({
+            id: `wingman-${w.id}`,
+            title: `Wingman: ${w.title}`,
+            sub: `2V2 SKILL GROUP ${w.id} / 18`,
+            relPath: w.wingmanSvgPath,
+            fallbackCode: `W${w.id}`,
+            accent: w.accentColor,
+            isActive: w.id === curWingman,
+            datasetKey: 'wingmanRankId',
+            onClick: () => {
+              settingsStore.update('wingmanRank', w.id);
+              this.renderProfileRanksGrid();
+            },
+          })
+        );
+      }
+      for (const dz of CS2_DANGERZONE_RANKS.filter((r) => r.id >= 1)) {
+        grid.appendChild(
+          buildCard({
+            id: `dz-${dz.id}`,
+            title: dz.title,
+            sub: `DANGER ZONE RANK ${dz.id} / 15`,
+            relPath: dz.svgPath,
+            fallbackCode: `DZ${dz.id}`,
+            accent: '#f97316',
+            isActive: dz.id === curDz,
+            datasetKey: 'dangerZoneRankId',
+            onClick: () => {
+              settingsStore.update('dangerZoneRank', dz.id);
+              this.renderProfileRanksGrid();
+            },
+          })
+        );
+      }
+      return;
+    }
+
+    if (this.activeProfileRankCategory === 'collectibles') {
+      const curPin = settingsStore.settings.equippedPinId;
+      const allCollectibles = [
+        ...CS2_COLLECTIBLE_PINS,
+        ...CS2_OPERATION_COINS,
+        ...CS2_MAJOR_TROPHIES,
+        ...CS2_MODE_LOGOS,
+        ...CS2_MAP_ICONS,
+      ];
+      if (summary) {
+        summary.textContent = `${allCollectibles.length} PINS, OPERATION COINS, MAJOR TROPHIES, LOGOS & MAP ICONS`;
+      }
+      for (const item of allCollectibles) {
+        grid.appendChild(
+          buildCard({
+            id: item.id,
+            title: item.title,
+            sub: item.category.replace(/-/g, ' ').toUpperCase(),
+            relPath: item.relativePath,
+            fallbackCode: item.id.slice(0, 4),
+            accent: '#f2a93b',
+            isActive: item.id === curPin,
+            datasetKey: 'collectibleId',
+            onClick: () => {
+              settingsStore.update('equippedPinId', item.id);
+              this.renderProfileRanksGrid();
+            },
+          })
+        );
+      }
+    }
   }
 
   private async initArmoryCatalogs(): Promise<void> {
@@ -270,6 +774,7 @@ export class LobbyUI {
       loadout: 'lobby-drawer-loadout',
       operators: 'lobby-drawer-operators',
       musickits: 'lobby-drawer-musickits',
+      profile: 'lobby-drawer-profile',
       settings: 'lobby-drawer-settings',
     };
 
@@ -288,6 +793,9 @@ export class LobbyUI {
       this.renderLoadoutGrid();
     } else if (tab === 'musickits') {
       this.renderMusicKitsStudio();
+    } else if (tab === 'profile') {
+      this.syncProfileAndRankUI();
+      this.renderProfileRanksGrid();
     }
 
     if (!silent) {
@@ -824,6 +1332,92 @@ export class LobbyUI {
         this.setActiveTab(this.activeTab === 'settings' ? 'play' : 'settings');
       });
     }
+
+    // Top-Right Rank Plaque, Profile Emblem & Callsign Badge -> CS2 Profile & Ranks Drawer
+    const toggleProfileTab = (e: Event) => {
+      e.stopPropagation();
+      this.setActiveTab(this.activeTab === 'profile' ? 'play' : 'profile');
+    };
+    for (const id of [
+      'lobby-rank-plaque-btn',
+      'lobby-profile-emblem-btn',
+      'lobby-profile-trigger-btn',
+      'lobby-notif-btn',
+      'open-profile-ranks-btn',
+    ]) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('click', toggleProfileTab);
+      }
+    }
+
+    // CS2 Profile & Rank Category Tabs
+    const profileRankTabs = document.querySelectorAll('#profile-rank-category-tabs .lobby-cat-btn');
+    profileRankTabs.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const cat = btn.getAttribute('data-rank-cat') as ProfileRankCatalogCategory | null;
+        if (!cat) return;
+        this.activeProfileRankCategory = cat;
+        profileRankTabs.forEach((b) => b.classList.toggle('active', b === btn));
+        this.callbacks.onUiClick?.();
+        this.renderProfileRanksGrid();
+      });
+    });
+
+    // CS2 XP, Profile Level (1-40), Service Medal Prestige & Competitive Rank Testing Controls
+    const bindProfileControl = (id: string, handler: () => void) => {
+      const btn = document.getElementById(id);
+      if (btn) {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handler();
+          this.callbacks.onUiClick?.();
+        });
+      }
+    };
+    bindProfileControl('btn-xp-add-500', () => this.addXp(500));
+    bindProfileControl('btn-xp-add-2500', () => this.addXp(2500));
+    bindProfileControl('settings-xp-boost-btn', () => this.addXp(2500));
+    bindProfileControl('btn-level-prev', () =>
+      this.setProfileLevel(Math.max(MIN_PROFILE_LEVEL, settingsStore.settings.profileLevel - 1))
+    );
+    bindProfileControl('btn-level-next', () =>
+      this.setProfileLevel(Math.min(MAX_PROFILE_LEVEL, settingsStore.settings.profileLevel + 1))
+    );
+    bindProfileControl('settings-level-up-btn', () =>
+      this.setProfileLevel(
+        settingsStore.settings.profileLevel >= MAX_PROFILE_LEVEL
+          ? MIN_PROFILE_LEVEL
+          : settingsStore.settings.profileLevel + 1
+      )
+    );
+    bindProfileControl('btn-level-max', () =>
+      this.setProfileLevel(MAX_PROFILE_LEVEL, XP_PER_PROFILE_LEVEL)
+    );
+    bindProfileControl('btn-claim-service-medal', () => {
+      if (settingsStore.settings.profileLevel < MAX_PROFILE_LEVEL) {
+        this.setProfileLevel(MAX_PROFILE_LEVEL, XP_PER_PROFILE_LEVEL);
+      } else {
+        this.claimServiceMedal();
+      }
+    });
+    bindProfileControl('btn-rank-prev', () => {
+      const cur = settingsStore.settings.competitiveRank;
+      const next = cur <= -1 ? 18 : cur - 1;
+      this.setCompetitiveRank(next);
+    });
+    bindProfileControl('btn-rank-next', () => {
+      const cur = settingsStore.settings.competitiveRank;
+      const next = cur >= 18 ? 0 : cur + 1;
+      this.setCompetitiveRank(next);
+    });
+    bindProfileControl('settings-rank-up-btn', () => {
+      const cur = settingsStore.settings.competitiveRank;
+      const next = cur >= 18 ? 1 : Math.max(1, cur + 1);
+      this.setCompetitiveRank(next);
+    });
+    bindProfileControl('btn-rank-style-toggle', () => this.toggleCompetitiveIconStyle());
 
     // Top-Right Sub-bar [F2] SANDBOX
     const topSandboxBtn = document.getElementById('top-sandbox-btn');

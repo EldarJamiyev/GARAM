@@ -2226,6 +2226,20 @@
       border-radius: 4px;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.52), inset 0 0 12px rgba(255, 255, 255, 0.08);
       overflow: hidden;
+      cursor: pointer;
+      padding: 2px 6px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+    }
+    .lobby-rank-plaque:hover {
+      border-color: #f2a93b;
+      box-shadow: 0 6px 20px rgba(242, 169, 59, 0.28), inset 0 0 14px rgba(255, 255, 255, 0.14);
+    }
+    .lobby-rank-plaque img {
+      width: 96px;
+      height: 38px;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
     }
     .lobby-rank-plaque svg {
       width: 94px;
@@ -2244,15 +2258,34 @@
       overflow: hidden;
     }
     .lobby-profile-emblem-cell {
-      width: 44px;
+      position: relative;
+      width: 46px;
       height: 44px;
       display: flex;
       align-items: center;
       justify-content: center;
       background: rgba(255, 255, 255, 0.04);
       border-right: 1px solid rgba(255, 255, 255, 0.08);
-      margin-right: 12px;
+      margin-right: 10px;
       flex-shrink: 0;
+      cursor: pointer;
+    }
+    .lobby-profile-emblem-cell img.lobby-profile-level-icon {
+      width: 28px;
+      height: 28px;
+      max-height: 28px;
+      object-fit: contain;
+      display: block;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.7));
+    }
+    .lobby-profile-emblem-cell img.lobby-service-medal-pip {
+      position: absolute;
+      bottom: 2px;
+      right: 2px;
+      width: 14px;
+      height: 14px;
+      object-fit: contain;
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
     }
     .lobby-profile-emblem-cell svg {
       width: 26px;
@@ -2265,10 +2298,19 @@
       flex-direction: column;
       align-items: flex-start;
       justify-content: center;
-      gap: 3px;
-      padding: 0 16px 0 0;
+      gap: 2px;
+      padding: 0 14px 0 0;
       color: #F2EFE9;
       text-transform: uppercase;
+      cursor: pointer;
+      min-width: 176px;
+    }
+    .lobby-rank-header-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      width: 100%;
+      gap: 8px;
     }
     .lobby-rank-title {
       font-size: 12px;
@@ -2278,11 +2320,19 @@
       line-height: 1;
       white-space: nowrap;
     }
+    .lobby-profile-level-tag {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #f2a93b;
+      line-height: 1;
+      white-space: nowrap;
+    }
     .lobby-cash-callsign-row {
       display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
       letter-spacing: 0.06em;
       line-height: 1;
@@ -2296,6 +2346,187 @@
     }
     #lobby-header-callsign {
       color: #cbd5e1;
+    }
+    .lobby-xp-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      margin-top: 1px;
+    }
+    .lobby-xp-bar-track {
+      flex: 1;
+      height: 4px;
+      min-width: 96px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .lobby-xp-bar-fill {
+      height: 100%;
+      width: 45%;
+      background: linear-gradient(90deg, #38bdf8 0%, #60a5fa 60%, #f2a93b 100%);
+      border-radius: 2px;
+      transition: width 0.2s ease;
+    }
+    .lobby-xp-bar-fill.medal-ready {
+      background: linear-gradient(90deg, #f59e0b 0%, #fde047 50%, #22c55e 100%);
+    }
+    .lobby-xp-bar-text {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #94a3b8;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    /* Profile & CS2 Rank System Drawer Cards */
+    .profile-overview-banner {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 12px;
+      background: linear-gradient(180deg, rgba(24, 30, 40, 0.92) 0%, rgba(15, 19, 26, 0.96) 100%);
+      border: 1px solid rgba(242, 169, 59, 0.32);
+      border-radius: 3px;
+    }
+    .profile-overview-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      min-width: 0;
+    }
+    .profile-overview-icon {
+      width: 56px;
+      height: 42px;
+      object-fit: contain;
+      flex-shrink: 0;
+      filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.65));
+    }
+    .profile-overview-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+    .profile-overview-kicker {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+    .profile-overview-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: #f8fafc;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .profile-overview-sub {
+      font-size: 11px;
+      font-weight: 700;
+      color: #f2a93b;
+      letter-spacing: 0.04em;
+    }
+    .profile-controls-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 8px 10px;
+      background: rgba(10, 14, 20, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+    }
+    .profile-ctrl-btn {
+      height: 26px;
+      padding: 0 9px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 2px;
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .profile-ctrl-btn:hover {
+      background: rgba(242, 169, 59, 0.22);
+      border-color: #f2a93b;
+      color: #ffffff;
+    }
+    .profile-ctrl-btn.prestige-ready {
+      background: linear-gradient(90deg, rgba(234, 179, 8, 0.28), rgba(34, 197, 94, 0.28));
+      border-color: #facc15;
+      color: #fef08a;
+    }
+    .cs2-rank-catalog-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .cs2-rank-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 3px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .cs2-rank-card:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(242, 169, 59, 0.45);
+    }
+    .cs2-rank-card.active {
+      background: rgba(212, 144, 44, 0.2);
+      border-color: #f2a93b;
+      box-shadow: inset 0 0 12px rgba(242, 169, 59, 0.18);
+    }
+    .cs2-rank-card-thumb {
+      width: 52px;
+      height: 34px;
+      object-fit: contain;
+      flex-shrink: 0;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
+    }
+    .cs2-rank-card-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+    .cs2-rank-card-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: #f1f5f9;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cs2-rank-card-sub {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      text-transform: uppercase;
     }
     .lobby-icon-action-btn {
       position: relative;
@@ -3664,57 +3895,74 @@
 
       <!-- Top-Right Winged Rank Badge Plaque + Profile & Notification Bar -->
       <div class="lobby-profile-bar">
-        <div class="lobby-rank-plaque" title="Master Guardian Elite">
-          <svg viewBox="0 0 108 58" width="94" height="42" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="rank-plaque-bg" x1="0" y1="0" x2="0" y2="58" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#3a414b"/>
-                <stop offset="100%" stop-color="#1b2026"/>
-              </linearGradient>
-              <linearGradient id="rank-gold" x1="14" y1="8" x2="94" y2="50" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#f5d487"/>
-                <stop offset="50%" stop-color="#c98a2c"/>
-                <stop offset="100%" stop-color="#8b5a15"/>
-              </linearGradient>
-            </defs>
-            <!-- Beveled plaque frame -->
-            <polygon points="8,4 100,4 105,29 100,54 8,54 3,29" fill="url(#rank-plaque-bg)" stroke="url(#rank-gold)" stroke-width="2"/>
-            <polygon points="12,8 96,8 100,29 96,50 12,50 8,29" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1"/>
-            <!-- Swept silver/gold wings -->
-            <path d="M15 26 L40 16 L36 25 L18 32 Z" fill="url(#rank-gold)"/>
-            <path d="M20 35 L41 26 L38 33 L23 40 Z" fill="#c7d0d9"/>
-            <path d="M93 26 L68 16 L72 25 L90 32 Z" fill="url(#rank-gold)"/>
-            <path d="M88 35 L67 26 L70 33 L85 40 Z" fill="#c7d0d9"/>
-            <!-- Center shield emblem -->
-            <polygon points="54,10 68,17 64,41 54,49 44,41 40,17" fill="#232c37" stroke="url(#rank-gold)" stroke-width="1.8"/>
-            <polygon points="54,17 57.5,24.5 65.5,25.5 59.5,31 61,39 54,35 47,39 48.5,31 42.5,25.5 50.5,24.5" fill="#d9e0e8"/>
-          </svg>
+        <div
+          class="lobby-rank-plaque"
+          id="lobby-rank-plaque-btn"
+          role="button"
+          tabindex="0"
+          title="Master Guardian Elite — Click to open CS2 Profile &amp; Competitive Ranks"
+          aria-label="Competitive Skill Group: Master Guardian Elite"
+        >
+          <img
+            id="lobby-competitive-rank-img"
+            src="/csgo-rank-icons/csgo-rank-icons-main/main/matchmaking/13.svg"
+            alt="Master Guardian Elite"
+          />
         </div>
 
         <div class="lobby-profile-cluster">
-          <div class="lobby-profile-emblem-cell" aria-hidden="true">
-            <svg viewBox="0 0 32 22" width="26" height="20" fill="none">
-              <path d="M2 10 L11 5 L9.5 10.5 L3.5 14.5 Z" fill="#d4902c"/>
-              <path d="M30 10 L21 5 L22.5 10.5 L28.5 14.5 Z" fill="#d4902c"/>
-              <polygon points="16,2 20.5,7 18.5,17 16,20 13.5,17 11.5,7" fill="#e5b869" stroke="#8b5a15" stroke-width="1.1"/>
-            </svg>
+          <div
+            class="lobby-profile-emblem-cell"
+            id="lobby-profile-emblem-btn"
+            role="button"
+            tabindex="0"
+            title="Profile Rank 13: Master Sergeant — Click to open CS2 Profile &amp; XP Progression"
+            aria-label="Profile XP Level 13: Master Sergeant"
+          >
+            <img
+              id="lobby-profile-level-img"
+              class="lobby-profile-level-icon"
+              src="/csgo-rank-icons/csgo-rank-icons-main/main/ranks/13.png"
+              alt="Rank 13: Master Sergeant"
+            />
+            <img
+              id="lobby-service-medal-img"
+              class="lobby-service-medal-pip"
+              src="/csgo-rank-icons/csgo-rank-icons-main/main/pins-trophies/new/service-medal/2026-service-medal-level-1.png"
+              alt="2026 Service Medal"
+            />
           </div>
 
-          <div class="lobby-callsign-badge">
-            <div class="lobby-rank-title">MASTER GUARDIAN ELITE</div>
+          <div
+            class="lobby-callsign-badge"
+            id="lobby-profile-trigger-btn"
+            role="button"
+            tabindex="0"
+            title="Click to inspect &amp; test CS2 XP Levels (1–40), Competitive Skill Groups (1–18), Service Medals &amp; Trophies"
+          >
+            <div class="lobby-rank-header-line">
+              <div class="lobby-rank-title" id="lobby-rank-title">MASTER GUARDIAN ELITE</div>
+              <span class="lobby-profile-level-tag" id="lobby-profile-level-label">LVL 13 · MASTER SERGEANT</span>
+            </div>
             <div class="lobby-cash-callsign-row">
               <span class="lobby-profile-cash">$1,450</span>
               <span class="lobby-profile-sep">|</span>
               <span id="lobby-header-callsign">GHOST_04</span>
             </div>
+            <div class="lobby-xp-bar-row" aria-label="CS2 Profile XP Progress">
+              <div class="lobby-xp-bar-track" id="lobby-xp-bar-track">
+                <div class="lobby-xp-bar-fill" id="lobby-xp-bar-fill" style="width: 45%;"></div>
+              </div>
+              <span class="lobby-xp-bar-text" id="lobby-xp-bar-text">2,250 / 5,000 XP</span>
+            </div>
           </div>
 
-          <button type="button" class="lobby-icon-action-btn" id="lobby-notif-btn" title="Notifications" aria-label="Notifications">
+          <button type="button" class="lobby-icon-action-btn" id="lobby-notif-btn" title="CS2 Profile &amp; Service Record" aria-label="CS2 Profile &amp; Service Record">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
               <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
             </svg>
-            <span class="lobby-notif-badge">0</span>
+            <span class="lobby-notif-badge" id="lobby-notif-count">0</span>
           </button>
 
           <button type="button" class="lobby-icon-action-btn" id="top-settings-btn" title="Settings" aria-label="Open Settings Tab">
@@ -3934,7 +4182,74 @@
       </div>
     </aside>
 
-    <!-- SETTINGS Drawer (Display & Performance + Audio & Aim + Callsign) -->
+    <!-- CS2 PROFILE LEVEL (1-40) & COMPETITIVE SKILL GROUP RANK DRAWER -->
+    <aside class="lobby-drawer" id="lobby-drawer-profile" aria-label="CS2 Profile Level &amp; Competitive Skill Ranks">
+      <div class="lobby-drawer-header">
+        <div>
+          <div class="lobby-drawer-title">CS2 SERVICE RECORD &amp; RANKS</div>
+          <div class="lobby-drawer-meta" id="profile-drawer-summary">40 XP LEVELS · 18 SKILL GROUPS · 70 SERVICE MEDALS · 412 ICONS</div>
+        </div>
+        <button type="button" class="lobby-drawer-back" data-return-play="true">[ESC] PLAY</button>
+      </div>
+
+      <div style="padding: 10px 16px 6px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid rgba(255,255,255,0.08); flex-shrink: 0;">
+        <div class="profile-overview-banner">
+          <div class="profile-overview-box">
+            <img
+              id="profile-drawer-rank-img"
+              class="profile-overview-icon"
+              src="/csgo-rank-icons/csgo-rank-icons-main/main/matchmaking/13.svg"
+              alt="Competitive Skill Group"
+            />
+            <div class="profile-overview-meta">
+              <span class="profile-overview-kicker">5V5 COMPETITIVE SKILL GROUP</span>
+              <span class="profile-overview-title" id="profile-drawer-rank-title">MASTER GUARDIAN ELITE</span>
+              <span class="profile-overview-sub" id="profile-drawer-rank-sub">TIER 13 / 18 · MASTER GUARDIAN</span>
+            </div>
+          </div>
+          <div class="profile-overview-box">
+            <img
+              id="profile-drawer-level-img"
+              class="profile-overview-icon"
+              src="/csgo-rank-icons/csgo-rank-icons-main/main/ranks/13.png"
+              alt="Profile XP Level"
+            />
+            <div class="profile-overview-meta">
+              <span class="profile-overview-kicker">CS2 PROFILE XP RANK (1–40)</span>
+              <span class="profile-overview-title" id="profile-drawer-level-title">RANK 13 · MASTER SERGEANT</span>
+              <span class="profile-overview-sub" id="profile-drawer-xp-sub">2,250 / 5,000 XP (45%)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="profile-controls-toolbar" aria-label="XP &amp; Rank Testing Controls">
+          <button type="button" class="profile-ctrl-btn" id="btn-xp-add-500" title="Add 500 XP">+500 XP</button>
+          <button type="button" class="profile-ctrl-btn" id="btn-xp-add-2500" title="Add 2,500 XP">+2,500 XP</button>
+          <button type="button" class="profile-ctrl-btn" id="btn-level-prev" title="Level Down (-1)">LVL -1</button>
+          <button type="button" class="profile-ctrl-btn" id="btn-level-next" title="Level Up (+1)">LVL +1</button>
+          <button type="button" class="profile-ctrl-btn" id="btn-level-max" title="Jump to Rank 40 Global General">LVL 40 MAX</button>
+          <button type="button" class="profile-ctrl-btn" id="btn-claim-service-medal" title="Prestige at Level 40 to upgrade Service Medal">★ CLAIM SERVICE MEDAL</button>
+          <button type="button" class="profile-ctrl-btn" id="btn-rank-prev" title="Previous Competitive Skill Group">RANK -1</button>
+          <button type="button" class="profile-ctrl-btn" id="btn-rank-next" title="Next Competitive Skill Group">RANK +1</button>
+          <button type="button" class="profile-ctrl-btn" id="btn-rank-style-toggle" title="Toggle Classic SVG vs CS2 Remastered Skill Group Badge">STYLE: CLASSIC SVG</button>
+        </div>
+      </div>
+
+      <div class="lobby-drawer-tabs" id="profile-rank-category-tabs">
+        <button type="button" class="lobby-cat-btn active" data-rank-cat="competitive">COMPETITIVE (18)</button>
+        <button type="button" class="lobby-cat-btn" data-rank-cat="levels">XP LEVELS (1–40)</button>
+        <button type="button" class="lobby-cat-btn" data-rank-cat="medals">SERVICE MEDALS (70)</button>
+        <button type="button" class="lobby-cat-btn" data-rank-cat="premier">PREMIER &amp; FACEIT</button>
+        <button type="button" class="lobby-cat-btn" data-rank-cat="wingman">WINGMAN &amp; DZ</button>
+        <button type="button" class="lobby-cat-btn" data-rank-cat="collectibles">PINS &amp; TROPHIES</button>
+      </div>
+
+      <div class="lobby-drawer-body">
+        <div class="cs2-rank-catalog-grid" id="lobby-profile-ranks-grid"></div>
+      </div>
+    </aside>
+
+    <!-- SETTINGS Drawer (Display & Performance + Audio & Aim + Callsign + CS2 Rank & XP Controls) -->
     <aside class="lobby-drawer" id="lobby-drawer-settings" aria-label="System Settings">
       <div class="lobby-drawer-header">
         <div>
@@ -3944,6 +4259,16 @@
         <button type="button" class="lobby-drawer-back" data-return-play="true">[ESC] PLAY</button>
       </div>
       <div class="lobby-drawer-body">
+        <div class="settings-section">
+          <div class="settings-section-title">CS2 PROFILE XP LEVEL &amp; COMPETITIVE SKILL RANK</div>
+          <div class="lobby-row" style="gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="lobby-btn" id="settings-xp-boost-btn">+2,500 XP</button>
+            <button type="button" class="lobby-btn" id="settings-level-up-btn">LEVEL +1</button>
+            <button type="button" class="lobby-btn" id="settings-rank-up-btn">SKILL GROUP +1</button>
+            <button type="button" class="lobby-btn active" id="open-profile-ranks-btn">OPEN RANK &amp; MEDAL CATALOG</button>
+          </div>
+        </div>
+
         <div class="settings-section">
           <div class="settings-section-title">DISPLAY &amp; PERFORMANCE</div>
           <div class="lobby-section-label">GRAPHICS QUALITY</div>

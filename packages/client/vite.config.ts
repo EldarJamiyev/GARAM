@@ -275,6 +275,7 @@ function attachCs2goMiddleware(server: ViteDevServer | PreviewServer): void {
     }
 
     const isExplicitCs2go = normalized.startsWith('/cs2go-assets/');
+    const isCsgoRankIcons = normalized.startsWith('/csgo-rank-icons/');
     const isAssetNamespace = /^\/(models|audio|skins|ui|icons|fonts|maps|textures|effects|licenses|brand|basis)\//.test(
       normalized
     );
@@ -283,7 +284,60 @@ function attachCs2goMiddleware(server: ViteDevServer | PreviewServer): void {
     let candidate: string | null = null;
     let existsInClientPublic = false;
 
-    if (isExplicitCs2go) {
+    if (isCsgoRankIcons) {
+      const rankRel = normalized.slice(1); // starts with csgo-rank-icons/...
+      const clientRankAbs = path.join(CLIENT_PUBLIC_DIR, rankRel);
+      const repoRootRankDir = path.resolve(__dirname, '../../csgo-rank-icons');
+      const repoRankAbs = path.resolve(__dirname, '../..', rankRel);
+      if (
+        clientRankAbs.startsWith(CLIENT_PUBLIC_DIR) &&
+        fs.existsSync(clientRankAbs) &&
+        fs.statSync(clientRankAbs).isFile()
+      ) {
+        candidate = clientRankAbs;
+      } else if (
+        repoRankAbs.startsWith(repoRootRankDir) &&
+        fs.existsSync(repoRankAbs) &&
+        fs.statSync(repoRankAbs).isFile()
+      ) {
+        candidate = repoRankAbs;
+      } else {
+        // On-demand fallback from EldarJamiyev/GARAM main branch
+        const rawRankUrl = `https://raw.githubusercontent.com/EldarJamiyev/GARAM/main/${rankRel
+          .split('/')
+          .map(encodeURIComponent)
+          .join('/')}`;
+        const ext = path.extname(rankRel).toLowerCase();
+        const mime = MIME_TYPES[ext] ?? 'application/octet-stream';
+        void fetch(rawRankUrl, { redirect: 'follow' })
+          .then(async (resp) => {
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (repoRankAbs.startsWith(repoRootRankDir)) {
+              try {
+                fs.mkdirSync(path.dirname(repoRankAbs), { recursive: true });
+                fs.writeFileSync(repoRankAbs, buf);
+              } catch {
+                // Ignore disk cache errors
+              }
+            }
+            if (!res.writableEnded) {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', mime);
+              res.setHeader('Content-Length', String(buf.length));
+              res.setHeader('Cache-Control', 'public, max-age=3600');
+              res.end(buf);
+            }
+          })
+          .catch(() => {
+            if (!res.writableEnded) {
+              res.statusCode = 404;
+              res.end('Rank icon not found');
+            }
+          });
+        return;
+      }
+    } else if (isExplicitCs2go) {
       rel = normalized.slice('/cs2go-assets/'.length).replace(/^\/+/, '');
       const abs = path.join(CS2GO_ASSETS_DIR, rel);
       if (abs.startsWith(CS2GO_ASSETS_DIR) && fs.existsSync(abs) && fs.statSync(abs).isFile()) {
