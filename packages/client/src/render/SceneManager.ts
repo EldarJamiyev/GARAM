@@ -915,6 +915,142 @@ export class SceneManager {
     this.setBombsiteStencilsVisible(true);
   }
 
+  private collisionDebugGroup: THREE.Group | null = null;
+  public collisionDebugVisible = false;
+
+  /**
+   * Visual Collision Debugger Overlay:
+   * Highlights all map object/wall/door AABB collision boundaries in red wireframe
+   * (with translucent crimson fill on door/wood colliders) to inspect and verify clipping.
+   */
+  public setCollisionDebugVisible(
+    visible: boolean,
+    blocks: ReadonlyArray<{
+      minX: number;
+      maxX: number;
+      minY: number;
+      maxY: number;
+      minZ: number;
+      maxZ: number;
+      material?: string;
+    }> = []
+  ): boolean {
+    this.collisionDebugVisible = visible;
+    if (this.collisionDebugGroup) {
+      this.worldScene.remove(this.collisionDebugGroup);
+      this.collisionDebugGroup.traverse((obj) => {
+        if (obj instanceof THREE.LineSegments || obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+      this.collisionDebugGroup = null;
+    }
+
+    if (!visible || blocks.length === 0) {
+      return false;
+    }
+
+    const group = new THREE.Group();
+    group.name = 'collision_debug_overlay_red';
+    group.userData.isCollisionDebugOverlay = true;
+
+    const linePositions: number[] = [];
+    const doorLinePositions: number[] = [];
+    const doorFillMat = new THREE.MeshBasicMaterial({
+      color: 0xff1e1e,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    const pushBoxEdges = (
+      out: number[],
+      x0: number,
+      x1: number,
+      y0: number,
+      y1: number,
+      z0: number,
+      z1: number
+    ) => {
+      // Bottom 4 edges
+      out.push(x0, y0, z0, x1, y0, z0, x1, y0, z0, x1, y0, z1, x1, y0, z1, x0, y0, z1, x0, y0, z1, x0, y0, z0);
+      // Top 4 edges
+      out.push(x0, y1, z0, x1, y1, z0, x1, y1, z0, x1, y1, z1, x1, y1, z1, x0, y1, z1, x0, y1, z1, x0, y1, z0);
+      // Vertical 4 pillars
+      out.push(x0, y0, z0, x0, y1, z0, x1, y0, z0, x1, y1, z0, x1, y0, z1, x1, y1, z1, x0, y0, z1, x0, y1, z1);
+    };
+
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      const sx = b.maxX - b.minX;
+      const sy = b.maxY - b.minY;
+      const sz = b.maxZ - b.minZ;
+      if (sx <= 0.01 || sy <= 0.01 || sz <= 0.01) continue;
+
+      const isWoodOrDoor = b.material === 'WOOD_THIN' || b.material === 'WOOD_THICK';
+      if (isWoodOrDoor) {
+        pushBoxEdges(doorLinePositions, b.minX, b.maxX, b.minY, b.maxY, b.minZ, b.maxZ);
+        const boxGeo = new THREE.BoxGeometry(sx, sy, sz);
+        const mesh = new THREE.Mesh(boxGeo, doorFillMat.clone());
+        mesh.position.set((b.minX + b.maxX) * 0.5, (b.minY + b.maxY) * 0.5, (b.minZ + b.maxZ) * 0.5);
+        mesh.renderOrder = 998;
+        group.add(mesh);
+      } else {
+        pushBoxEdges(linePositions, b.minX, b.maxX, b.minY, b.maxY, b.minZ, b.maxZ);
+      }
+    }
+
+    doorFillMat.dispose();
+
+    if (linePositions.length > 0) {
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0xff2a2a,
+        transparent: true,
+        opacity: 0.72,
+        depthTest: true,
+      });
+      const lines = new THREE.LineSegments(lineGeo, lineMat);
+      lines.renderOrder = 999;
+      group.add(lines);
+    }
+
+    if (doorLinePositions.length > 0) {
+      const doorGeo = new THREE.BufferGeometry();
+      doorGeo.setAttribute('position', new THREE.Float32BufferAttribute(doorLinePositions, 3));
+      const doorMat = new THREE.LineBasicMaterial({
+        color: 0xff0000,
+        transparent: false,
+        depthTest: false,
+      });
+      const doorLines = new THREE.LineSegments(doorGeo, doorMat);
+      doorLines.renderOrder = 1000;
+      group.add(doorLines);
+    }
+
+    this.collisionDebugGroup = group;
+    this.worldScene.add(group);
+    return true;
+  }
+
+  public toggleCollisionDebug(
+    blocks: ReadonlyArray<{
+      minX: number;
+      maxX: number;
+      minY: number;
+      maxY: number;
+      minZ: number;
+      maxZ: number;
+      material?: string;
+    }> = []
+  ): boolean {
+    return this.setCollisionDebugVisible(!this.collisionDebugVisible, blocks);
+  }
+
   public renderLobbyShowcase(frameDelta: number, faction: 'Vanguard' | 'Syndicate'): void {
     this.buyPreview.setMode('lobby');
     this.buyPreview.setActive(true);

@@ -129,6 +129,11 @@ export interface LobbyUICallbacks {
   onMusicKitEquipped?: (kitId: string) => void;
   onOperatorChanged?: (faction: PlayerFaction, operatorId: string) => void;
   onRotateOperator?: (deltaPixelsX: number) => void;
+  onPointerParallax?: (normX: number, normY: number) => void;
+  onPlay?: () => void;
+  onTabChange?: (tabName: string) => void;
+  onOpenSettings?: () => void;
+  onQuit?: () => void;
   onUiClick?: () => void;
   musicPlayer?: KitMusicPlayer;
 }
@@ -284,6 +289,10 @@ export class LobbyUI {
 
     if (!silent) {
       this.callbacks.onUiClick?.();
+      this.callbacks.onTabChange?.(tab);
+      if (tab === 'settings') {
+        this.callbacks.onOpenSettings?.();
+      }
     }
   }
 
@@ -387,7 +396,7 @@ export class LobbyUI {
   }
 
   private syncCallsignUI(callsign: string): void {
-    const clean = callsign.trim() || 'SOVEREIGN-1';
+    const clean = callsign.trim() || 'GHOST_04';
     const headerCallsign = document.getElementById('lobby-header-callsign');
     if (headerCallsign) headerCallsign.textContent = clean.toUpperCase();
     const mpInput = document.getElementById('player-callsign-input') as HTMLInputElement | null;
@@ -729,15 +738,69 @@ export class LobbyUI {
   }
 
   private bindEvents(): void {
-    // Top Navigation Tabs
+    // Left Vertical Main Menu Navigation Buttons (PLAY, INVENTORY, LOADOUT, SETTINGS, QUIT)
     const navTabs = document.querySelectorAll('#lobby-nav-tabs .lobby-nav-tab');
     navTabs.forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const tab = btn.getAttribute('data-tab') as LobbyTab | null;
-        if (tab) this.setActiveTab(tab);
+        const rawTab = btn.getAttribute('data-tab');
+        if (rawTab === 'quit' || btn.id === 'lobby-quit-btn') {
+          this.callbacks.onUiClick?.();
+          this.callbacks.onQuit?.();
+          return;
+        }
+        const tab = rawTab as LobbyTab | null;
+        if (!tab) return;
+        if (tab === 'play') {
+          this.callbacks.onPlay?.();
+          const playStack = document.getElementById('lobby-play-stack');
+          if (this.activeTab === 'play' && playStack) {
+            playStack.classList.toggle('is-open');
+          }
+        }
+        this.setActiveTab(tab);
       });
     });
+
+    // PATCH 1.04 Card: READ MORE modal trigger & MATCH SETUP drawer toggle
+    const patchReadMoreBtn = document.getElementById('patch-read-more-btn');
+    const closePatchNotesBtn = document.getElementById('close-patch-notes-btn');
+    const patchNotesModal = document.getElementById('patch-notes-modal');
+    if (patchReadMoreBtn && patchNotesModal) {
+      patchReadMoreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onUiClick?.();
+        patchNotesModal.style.display = 'flex';
+      });
+    }
+    if (closePatchNotesBtn && patchNotesModal) {
+      closePatchNotesBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onUiClick?.();
+        patchNotesModal.style.display = 'none';
+      });
+    }
+    if (patchNotesModal) {
+      patchNotesModal.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.target === patchNotesModal) {
+          patchNotesModal.style.display = 'none';
+        }
+      });
+    }
+
+    const patchDeployToggleBtn = document.getElementById('patch-deploy-toggle-btn');
+    if (patchDeployToggleBtn) {
+      patchDeployToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const playStack = document.getElementById('lobby-play-stack');
+        if (playStack) {
+          const nextOpen = !playStack.classList.contains('is-open');
+          playStack.classList.toggle('is-open', nextOpen);
+        }
+        this.setActiveTab('play');
+      });
+    }
 
     // Drawer [ESC] PLAY Return Buttons
     document.querySelectorAll('[data-return-play="true"]').forEach((btn) => {
@@ -815,6 +878,11 @@ export class LobbyUI {
       });
 
       const onPointerMove = (e: PointerEvent) => {
+        if (typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
+          const normX = (e.clientX / window.innerWidth) * 2 - 1;
+          const normY = (e.clientY / window.innerHeight) * 2 - 1;
+          this.callbacks.onPointerParallax?.(normX, normY);
+        }
         if (!dragging) return;
         const dx = e.clientX - lastX;
         lastX = e.clientX;
@@ -841,14 +909,26 @@ export class LobbyUI {
       stage.addEventListener('pointercancel', endDrag);
     }
 
-    // ESC closes Controls Modal or returns from any sub-tab to PLAY
+    // ESC closes Patch Notes / Controls Modal or returns from any sub-tab to PLAY
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       const blocker = document.getElementById('blocker');
       if (!blocker || blocker.style.display === 'none') return;
+      const patchModal = document.getElementById('patch-notes-modal');
+      if (patchModal && patchModal.style.display !== 'none') {
+        patchModal.style.display = 'none';
+        e.preventDefault();
+        return;
+      }
       const controlsModal = document.getElementById('controls-modal');
       if (controlsModal && controlsModal.style.display !== 'none') {
         controlsModal.style.display = 'none';
+        e.preventDefault();
+        return;
+      }
+      const playStack = document.getElementById('lobby-play-stack');
+      if (playStack && playStack.classList.contains('is-open')) {
+        playStack.classList.remove('is-open');
         e.preventDefault();
         return;
       }

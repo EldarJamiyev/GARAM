@@ -1154,7 +1154,11 @@ export function buildCustomizerCallbacks(ctx: GameContext): CustomizerCallbacks 
     onToggleInfiniteAmmo: (en: boolean) => ctx.hud.addRadioMessage(`Infinite Ammo: ${en ? 'ON' : 'OFF'}`),
     onToggleShowImpacts: (en: boolean) => ctx.hud.addRadioMessage(`Show Impacts: ${en ? 'ON' : 'OFF'}`),
     onToggleFreezeBots: (fr: boolean) => ctx.hud.addRadioMessage(`Freeze Bots: ${fr ? 'FROZEN' : 'ACTIVE'}`),
-    onToggleHitboxes: (sh: boolean) => ctx.bots.forEach((b) => b.rig?.setWireframesVisible(sh)),
+    onToggleHitboxes: (sh: boolean) => {
+      ctx.bots.forEach((b) => b.rig?.setWireframesVisible(sh));
+      ctx.sceneManager?.setCollisionDebugVisible(sh, ctx.blocks);
+      ctx.hud.addRadioMessage(`Collision & Hitbox Wireframes (Red AABB): ${sh ? 'ON' : 'OFF'}`);
+    },
     onToggleFollowRecoil: (en: boolean) => ctx.hud.addRadioMessage(`Follow Recoil: ${en ? 'ON' : 'OFF'}`),
     onKnifeChanged: (knifeId: string) => {
       void ctx.viewmodel.setKnifeModel(knifeId);
@@ -1700,6 +1704,26 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
     },
     onRotateOperator: (deltaPixelsX: number) => {
       ctx.sceneManager?.buyPreview.addTurntableDelta(deltaPixelsX);
+    },
+    onPointerParallax: (normX: number, normY: number) => {
+      ctx.sceneManager?.buyPreview.setPointerParallax(normX, normY);
+    },
+    onPlay: () => {
+      deployToArena();
+    },
+    onTabChange: (_tabName: string) => {
+      // Handled via LobbyUI drawer transitions
+    },
+    onOpenSettings: () => {
+      // Settings drawer opened
+    },
+    onQuit: () => {
+      if (ctx.hasMatchStarted.value) {
+        ctx.networkClient?.disconnect();
+        ctx.hasMatchStarted.value = false;
+        resetMatchStatsAndLoadout(ctx);
+        document.body.dataset.state = 'title';
+      }
     },
     onUiClick: () => {
       ctx.audio.playFireModeSwitch();
