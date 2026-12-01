@@ -1709,7 +1709,7 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
       ctx.sceneManager?.buyPreview.setPointerParallax(normX, normY);
     },
     onPlay: () => {
-      deployToArena();
+      // Slides open/toggles #lobby-play-stack Match Setup drawer via LobbyUI
     },
     onTabChange: (_tabName: string) => {
       // Handled via LobbyUI drawer transitions

@@ -266,21 +266,27 @@ export class BuyOperatorPreview {
     this.previewCamera.position.set(0, 1.0, 3.35);
     this.previewCamera.lookAt(0, 0.94, 0);
 
-    // Dimly lit military warehouse lighting + warm high-window key beam & cool rim
-    this.fillLight = new THREE.HemisphereLight(0x8899ad, 0x26282b, 0.95);
+    // Dimly lit military warehouse lighting: low ambient (0.25), strong high-window key light, and warm amber rim light
+    this.fillLight = new THREE.HemisphereLight(0x7d8fa6, 0x111317, 0.25);
     this.previewScene.add(this.fillLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff0d4, 2.85);
-    this.keyLight.position.set(3.2, 4.4, 2.4);
+    // Suppress bright desert PMREM environment map washout so warehouse shadows stay deep and moody
+    (this.previewScene as unknown as { environmentIntensity?: number }).environmentIntensity = 0.16;
+
+    // Strong cool-white / warm-overcast directional light streaming from the high right-side industrial windows
+    this.keyLight = new THREE.DirectionalLight(0xeef4ff, 3.25);
+    this.keyLight.position.set(5.4, 5.2, 1.8);
+    this.keyLight.castShadow = true;
     this.previewScene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x7aa4d4, 1.35);
-    this.rimLight.position.set(-2.6, 2.4, -2.2);
+    // Warm amber rim light on the character and weapon stand so they pop off the dark background
+    this.rimLight = new THREE.DirectionalLight(0xf29b38, 2.15);
+    this.rimLight.position.set(-2.8, 2.3, -2.0);
     this.previewScene.add(this.rimLight);
 
-    // Warm overhead warehouse spotlight cone focused onto the concrete pedestal
-    this.spotLight = new THREE.SpotLight(0xffeed2, 3.4, 16, Math.PI * 0.24, 0.65, 1.2);
-    this.spotLight.position.set(2.4, 4.8, 1.2);
+    // Overhead warehouse window beam cone focused onto the rectangular concrete pedestal top
+    this.spotLight = new THREE.SpotLight(0xfff1dc, 3.8, 18, Math.PI * 0.22, 0.68, 1.25);
+    this.spotLight.position.set(3.4, 5.2, 1.4);
     this.previewScene.add(this.spotLight);
     this.previewScene.add(this.spotLight.target);
 
@@ -288,7 +294,7 @@ export class BuyOperatorPreview {
     this.warehouseGroup = this.buildWarehouseEnvironment();
     this.previewScene.add(this.warehouseGroup);
 
-    // 2. Weathered Chamfered Concrete Slab Pedestal (top surface strictly at y = this.slabTopY = 0)
+    // 2. Thick Rectangular Beveled Concrete Slab Pedestal (2.6m wide x 0.28m tall x 2.2m deep, top surface at y = slabTopY = 0)
     this.pedestalSlabGroup = this.buildConcretePedestalSlab();
     this.previewScene.add(this.pedestalSlabGroup);
 
@@ -298,17 +304,17 @@ export class BuyOperatorPreview {
     this.pedestalGroup.position.set(0.83, this.slabTopY, 0);
     this.previewScene.add(this.pedestalGroup);
 
-    // Grounded contact shadow on top of the concrete slab
-    const shadowGeo = new THREE.CircleGeometry(0.88, 32);
+    // Subtle rectangular boot-level contact shadow (NO circular disc)
+    const shadowGeo = new THREE.PlaneGeometry(0.68, 0.44);
     const shadowMat = new THREE.MeshBasicMaterial({
-      color: 0x05070a,
+      color: 0x050608,
       transparent: true,
-      opacity: 0.46,
+      opacity: 0.34,
       depthWrite: false,
     });
     this.contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
     this.contactShadow.rotation.x = -Math.PI / 2;
-    this.contactShadow.position.set(0, 0.003, 0.02);
+    this.contactShadow.position.set(-0.14, 0.002, 0.04);
     this.pedestalGroup.add(this.contactShadow);
 
     // Tactical Operators (Vanguard CT & Syndicate T) anchored on pedestalGroup at y = 0 (slabTopY)
@@ -330,8 +336,8 @@ export class BuyOperatorPreview {
     this.syndicateRig.setShowcaseMode(true);
     this.syndicateRig.setBillboardEnabled(false);
 
-    this.vanguardRig.root.position.set(-0.14, 0, 0.04);
-    this.syndicateRig.root.position.set(-0.14, 0, 0.04);
+    this.vanguardRig.root.position.set(-0.18, 0, 0.04);
+    this.syndicateRig.root.position.set(-0.18, 0, 0.04);
     this.syndicateRig.root.visible = false;
 
     this.pedestalGroup.add(this.vanguardRig.root);
@@ -340,7 +346,7 @@ export class BuyOperatorPreview {
     // Custom GLB Character Slot (used when setShowcaseCharacter(glbUrl) is called)
     this.customCharacterSlot = new THREE.Group();
     this.customCharacterSlot.name = 'customCharacterSlot';
-    this.customCharacterSlot.position.set(-0.14, 0, 0.04);
+    this.customCharacterSlot.position.set(-0.18, 0, 0.04);
     this.pedestalGroup.add(this.customCharacterSlot);
 
     // 4. Adjacent 3D Weapon Showcase Stand & Weapon Model on the right side of the concrete slab
@@ -375,84 +381,105 @@ export class BuyOperatorPreview {
     group.name = 'weatheredConcretePedestal';
     const concreteTex = createWeatheredConcreteTexture();
 
-    // Top surface sits flush at y = 0 (slabTopY)
+    // Top surface sits flush at y = 0 (slabTopY) — weathered lighter concrete top caught by window light
     const topCapMat = new THREE.MeshStandardMaterial({
-      color: concreteTex ? 0xd8d2c7 : 0x8b867c,
+      color: concreteTex ? 0xc8c2b6 : 0x969086,
       map: concreteTex,
-      roughness: 0.78,
-      metalness: 0.06,
+      roughness: 0.76,
+      metalness: 0.05,
+      envMapIntensity: 0.18,
     });
+    // Dark concrete vertical side faces & chamfered rim for high-contrast 3D slab thickness
     const sideSlabMat = new THREE.MeshStandardMaterial({
-      color: 0x3b3d3f,
+      color: 0x22252a,
       map: concreteTex,
-      roughness: 0.88,
+      roughness: 0.9,
       metalness: 0.08,
+      envMapIntensity: 0.12,
+    });
+    const lowerPlinthMat = new THREE.MeshStandardMaterial({
+      color: 0x16181c,
+      roughness: 0.94,
+      metalness: 0.08,
+      envMapIntensity: 0.1,
     });
 
-    // Upper cantilevered chamfered concrete cap (y: -0.044 .. 0.000)
-    const capH = 0.044;
-    const capGeo = new THREE.BoxGeometry(2.26, capH, 2.26);
+    // Upper beveled rectangular concrete slab cap (2.60m wide x 0.05m tall x 2.20m deep, y: -0.05 .. 0.00)
+    const capH = 0.05;
+    const capGeo = new THREE.BoxGeometry(2.6, capH, 2.2);
     const capMesh = new THREE.Mesh(capGeo, [
       sideSlabMat,
       sideSlabMat,
       topCapMat,
-      sideSlabMat,
+      lowerPlinthMat,
       sideSlabMat,
       sideSlabMat,
     ]);
     capMesh.position.set(0, -capH * 0.5, 0);
+    capMesh.castShadow = true;
     capMesh.receiveShadow = true;
     group.add(capMesh);
 
-    // Main heavy concrete pedestal block (y: -0.260 .. -0.044)
-    const bodyH = 0.216;
-    const bodyGeo = new THREE.BoxGeometry(2.19, bodyH, 2.19);
-    const bodyMesh = new THREE.Mesh(bodyGeo, sideSlabMat);
+    // Main thick rectangular concrete slab block (2.54m wide x 0.23m tall x 2.14m deep, y: -0.28 .. -0.05)
+    const bodyH = 0.23;
+    const bodyGeo = new THREE.BoxGeometry(2.54, bodyH, 2.14);
+    const bodyMesh = new THREE.Mesh(bodyGeo, [
+      sideSlabMat,
+      sideSlabMat,
+      sideSlabMat,
+      lowerPlinthMat,
+      sideSlabMat,
+      sideSlabMat,
+    ]);
     bodyMesh.position.set(0, -capH - bodyH * 0.5, 0);
+    bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
     group.add(bodyMesh);
 
-    // Dark recessed shadow skirt on the warehouse floor (y = -0.262)
-    const skirtGeo = new THREE.PlaneGeometry(2.52, 2.52);
+    // Dark recessed rectangular shadow skirt on the warehouse floor (y = -0.278)
+    const skirtGeo = new THREE.PlaneGeometry(2.92, 2.52);
     const skirtMat = new THREE.MeshBasicMaterial({
-      color: 0x050608,
+      color: 0x030406,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.84,
       depthWrite: false,
     });
     const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
     skirtMesh.rotation.x = -Math.PI / 2;
-    skirtMesh.position.set(0, -0.258, 0);
+    skirtMesh.position.set(0, -0.278, 0);
     group.add(skirtMesh);
 
-    // Match the 3/4 angled perspective of the concrete pedestal in the reference screenshot
-    group.rotation.y = -0.54;
+    // Match the 3/4 angled perspective of the rectangular concrete slab in the reference screenshot
+    group.rotation.y = -0.52;
     return group;
   }
 
   private buildWarehouseEnvironment(): THREE.Group {
     const group = new THREE.Group();
     group.name = 'militaryWarehouseBackdrop';
-    const floorY = -0.26;
+    const floorY = -0.28;
 
-    // 1. Expansive concrete warehouse floor
+    // 1. Dark weathered concrete warehouse floor
     const floorTex = createWarehouseFloorTexture();
     const floorMat = new THREE.MeshStandardMaterial({
-      color: floorTex ? 0x6c6e72 : 0x35383c,
+      color: floorTex ? 0x35383e : 0x22252a,
       map: floorTex,
-      roughness: 0.84,
+      roughness: 0.88,
       metalness: 0.08,
+      envMapIntensity: 0.12,
     });
-    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(42, 42), floorMat);
+    const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 46), floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.set(0, floorY, -8);
+    floorMesh.receiveShadow = true;
     group.add(floorMesh);
 
-    // 2. Back and side dark concrete warehouse walls & ceiling
+    // 2. Deep charcoal concrete warehouse walls & ceiling
     const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1e24,
-      roughness: 0.92,
-      metalness: 0.12,
+      color: 0x101318,
+      roughness: 0.94,
+      metalness: 0.1,
+      envMapIntensity: 0.1,
     });
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(44, 16), wallMat);
     backWall.position.set(0, floorY + 8, -18.5);
@@ -470,9 +497,10 @@ export class BuyOperatorPreview {
 
     // 3. Industrial steel vertical columns & roof trusses
     const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x14171c,
-      roughness: 0.65,
-      metalness: 0.55,
+      color: 0x0c0e12,
+      roughness: 0.68,
+      metalness: 0.52,
+      envMapIntensity: 0.14,
     });
     for (const colX of [-8.5, -1.2, 6.2]) {
       const col = new THREE.Mesh(new THREE.BoxGeometry(0.42, 14, 0.42), steelMat);
@@ -487,10 +515,10 @@ export class BuyOperatorPreview {
 
     // 4. Glowing high clerestory factory windows on upper-right wall (matching screenshot light source)
     const windowGlowMat = new THREE.MeshBasicMaterial({
-      color: 0xfff5e4,
+      color: 0xf4f7ff,
     });
     const mullionMat = new THREE.MeshBasicMaterial({
-      color: 0x262a30,
+      color: 0x1c2026,
     });
     const buildWindowBank = (zCenter: number, width: number) => {
       const bank = new THREE.Group();
@@ -514,12 +542,12 @@ export class BuyOperatorPreview {
     group.add(buildWindowBank(-11.8, 5.2));
     group.add(buildWindowBank(-6.0, 4.6));
 
-    // 5. Volumetric warm sunbeam shaft slanting from upper-right windows onto the concrete pedestal
+    // 5. Volumetric sunbeam shaft slanting from upper-right windows onto the concrete pedestal
     const beamGeo = new THREE.ConeGeometry(3.4, 9.5, 24, 1, true);
     const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xffe8c2,
+      color: 0xffe9c8,
       transparent: true,
-      opacity: 0.045,
+      opacity: 0.042,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -530,11 +558,12 @@ export class BuyOperatorPreview {
     lightBeam.rotation.x = 0.22;
     group.add(lightBeam);
 
-    // 6. Stacked olive-drab military supply crates on the left midground
+    // 6. Stacked dark olive-drab military supply crates on the left midground
     const crateMat = new THREE.MeshStandardMaterial({
-      color: 0x2a3025,
-      roughness: 0.85,
-      metalness: 0.15,
+      color: 0x1d221a,
+      roughness: 0.88,
+      metalness: 0.12,
+      envMapIntensity: 0.12,
     });
     const crateSpecs: Array<[number, number, number, number, number, number, number]> = [
       [-4.2, floorY + 0.38, -6.2, 1.15, 0.76, 0.82, 0.12],
@@ -553,12 +582,15 @@ export class BuyOperatorPreview {
     // 7. Firing-range bullseye target boards in the center-back (matching screenshot background)
     const targetTex = createTargetSheetTexture();
     const woodFrameMat = new THREE.MeshStandardMaterial({
-      color: 0x5c432c,
-      roughness: 0.86,
+      color: 0x3b2a1c,
+      roughness: 0.88,
+      envMapIntensity: 0.12,
     });
-    const sheetMat = new THREE.MeshBasicMaterial({
-      color: 0xd0cdc4,
+    const sheetMat = new THREE.MeshStandardMaterial({
+      color: 0x9e9b93,
       map: targetTex,
+      roughness: 0.85,
+      envMapIntensity: 0.1,
     });
     for (const tx of [-1.45, 0.35]) {
       const stand = new THREE.Group();
@@ -583,13 +615,15 @@ export class BuyOperatorPreview {
 
     // 8. Military tactical Humvee silhouettes on the right midground
     const vehicleMat = new THREE.MeshStandardMaterial({
-      color: 0x2c3029,
-      roughness: 0.78,
-      metalness: 0.22,
+      color: 0x1c201a,
+      roughness: 0.82,
+      metalness: 0.18,
+      envMapIntensity: 0.12,
     });
     const wheelMat = new THREE.MeshStandardMaterial({
-      color: 0x141618,
-      roughness: 0.9,
+      color: 0x0d0f12,
+      roughness: 0.92,
+      envMapIntensity: 0.08,
     });
     const buildTacticalVehicle = (vx: number, vz: number, vyaw: number) => {
       const veh = new THREE.Group();
@@ -907,6 +941,8 @@ export class BuyOperatorPreview {
     this.pedestalSlabGroup.visible = isLobby;
     this.weaponShowcaseGroup.visible = isLobby;
     this.dustMotesPoints.visible = isLobby;
+    this.previewScene.background = isLobby ? new THREE.Color(0x090b0f) : null;
+    this.previewScene.fog = isLobby ? new THREE.FogExp2(0x0a0d12, 0.042) : null;
   }
 
   public getMode(): BuyPreviewMode {
@@ -1038,30 +1074,34 @@ export class BuyOperatorPreview {
     if (this.mode === 'lobby') {
       const aspect = viewportWidth / Math.max(1, viewportHeight);
       const framing = computeLobbyStageFraming(aspect);
+      const lobbyCamY = 1.46;
+      const lobbyCamZ = 4.35;
+      const lobbyTargetY = 0.72;
+      const pedestalX = +(framing.rightX * (lobbyCamZ / framing.cameraPos.z)).toFixed(4);
 
       this.previewCamera.fov = framing.fov;
       this.previewCamera.aspect = aspect;
       this.previewCamera.position.set(
         framing.cameraPos.x + this.parallaxCurrentX * 0.09,
-        framing.cameraPos.y + this.parallaxCurrentY * 0.05,
-        framing.cameraPos.z
+        lobbyCamY + this.parallaxCurrentY * 0.05,
+        lobbyCamZ
       );
       this.previewCamera.lookAt(
         framing.cameraTarget.x + this.parallaxCurrentX * 0.04,
-        framing.cameraTarget.y + this.parallaxCurrentY * 0.03,
+        lobbyTargetY + this.parallaxCurrentY * 0.03,
         framing.cameraTarget.z
       );
       this.previewCamera.updateProjectionMatrix();
 
-      // Anchor both the concrete slab pedestal and pedestalGroup at (framing.rightX, slabTopY, 0)
-      this.pedestalSlabGroup.position.set(framing.rightX, this.slabTopY, 0);
-      this.pedestalGroup.position.set(framing.rightX, this.slabTopY, 0);
-      this.spotLight.target.position.set(framing.rightX, this.slabTopY + 0.8, 0);
+      // Anchor both the rectangular concrete slab pedestal and pedestalGroup at (pedestalX, slabTopY, 0)
+      this.pedestalSlabGroup.position.set(pedestalX, this.slabTopY, 0);
+      this.pedestalGroup.position.set(pedestalX, this.slabTopY, 0);
+      this.spotLight.target.position.set(pedestalX, this.slabTopY + 0.65, 0);
       this.spotLight.target.updateMatrixWorld(true);
 
-      this.vanguardRig.root.position.set(-0.14, 0, 0.04);
-      this.syndicateRig.root.position.set(-0.14, 0, 0.04);
-      this.customCharacterSlot.position.set(-0.14, 0, 0.04);
+      this.vanguardRig.root.position.set(-0.18, 0, 0.04);
+      this.syndicateRig.root.position.set(-0.18, 0, 0.04);
+      this.customCharacterSlot.position.set(-0.18, 0, 0.04);
 
       renderer.setViewport(0, 0, viewportWidth, viewportHeight);
       renderer.setScissorTest(false);

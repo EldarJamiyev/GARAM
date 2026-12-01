@@ -261,6 +261,9 @@ export class LobbyUI {
     const playStack = document.getElementById('lobby-play-stack');
     if (playStack) {
       playStack.classList.toggle('is-hidden', tab !== 'play');
+      if (tab !== 'play') {
+        playStack.classList.remove('is-open');
+      }
     }
 
     const drawerMap: Record<Exclude<LobbyTab, 'play'>, string> = {
@@ -754,15 +757,31 @@ export class LobbyUI {
         if (tab === 'play') {
           this.callbacks.onPlay?.();
           const playStack = document.getElementById('lobby-play-stack');
-          if (this.activeTab === 'play' && playStack) {
-            playStack.classList.toggle('is-open');
+          const wasPlay = this.activeTab === 'play';
+          this.setActiveTab('play');
+          if (playStack) {
+            if (wasPlay) {
+              playStack.classList.toggle('is-open');
+            } else {
+              playStack.classList.add('is-open');
+            }
           }
+          return;
         }
         this.setActiveTab(tab);
       });
     });
 
-    // PATCH 1.04 Card: READ MORE modal trigger & MATCH SETUP drawer toggle
+    const closePlayStackBtn = document.getElementById('close-play-stack-btn');
+    if (closePlayStackBtn) {
+      closePlayStackBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onUiClick?.();
+        document.getElementById('lobby-play-stack')?.classList.remove('is-open');
+      });
+    }
+
+    // PATCH 1.04 Card: READ MORE modal trigger
     const patchReadMoreBtn = document.getElementById('patch-read-more-btn');
     const closePatchNotesBtn = document.getElementById('close-patch-notes-btn');
     const patchNotesModal = document.getElementById('patch-notes-modal');
@@ -786,19 +805,6 @@ export class LobbyUI {
         if (e.target === patchNotesModal) {
           patchNotesModal.style.display = 'none';
         }
-      });
-    }
-
-    const patchDeployToggleBtn = document.getElementById('patch-deploy-toggle-btn');
-    if (patchDeployToggleBtn) {
-      patchDeployToggleBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const playStack = document.getElementById('lobby-play-stack');
-        if (playStack) {
-          const nextOpen = !playStack.classList.contains('is-open');
-          playStack.classList.toggle('is-open', nextOpen);
-        }
-        this.setActiveTab('play');
       });
     }
 
