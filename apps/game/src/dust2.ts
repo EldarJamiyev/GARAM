@@ -29,7 +29,8 @@ import { loadSourceSky, bindSourceSky } from "./source-sky";
 import { addSourceDynamicSun, applySourceSunShadows, fitSourceSunShadow } from "./source-sun";
 import * as T from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { loadGzipped } from "./gltf";
+import { loadGzipped, loadModel } from "./gltf";
+import { MapCollision } from "@cs2go/simulation/map-collision";
 import { dustCollision } from "@cs2go/simulation/dust-map";
 import { Navigation } from "./navigation";
 import { loadNativeMapSky } from "./native-map-sky";
@@ -116,7 +117,9 @@ export function loadDust2(scene: T.Scene, renderer: T.WebGLRenderer) {
 export async function loadNativeMap(scene: T.Scene, renderer: T.WebGLRenderer, id: MapId) {
   const resources = new MapResources();
   try {
-    return await buildNativeMap(scene, renderer, id, resources);
+    return await (id === "assault" || id === "italy" || id === "office"
+      ? buildImportedGlbMap(scene, renderer, id, resources)
+      : buildNativeMap(scene, renderer, id, resources));
   } catch (error) {
     resources.dispose();
     throw error;
@@ -772,4 +775,382 @@ async function buildNativeMap(
     },
     dispose: () => resources.dispose(),
   };
+}
+
+
+/** Load the three imported GLBs with collision and a runtime NAV grid derived
+ * from their actual upward-facing geometry. Multiplayer remains on native maps
+ * until the matching authoritative server assets are supplied. */
+async function buildImportedGlbMap(
+  scene: T.Scene,
+  renderer: T.WebGLRenderer,
+  id: MapId,
+  resources: MapResources,
+): Promise<Awaited<ReturnType<typeof buildNativeMap>>> {
+  const importedId = id as "assault" | "italy" | "office";
+  const file = {
+    assault: "cs_assault_with_real_light.glb",
+    italy: "cs_italy_with_real_light.glb",
+    office: "cs_office_with_real_light.glb",
+  }[importedId];
+  const gltf = await loadModel("/models/maps/" + file, 1);
+  const root = new T.Group();
+  root.name = MAPS[id].name + " imported GLB map";
+  root.userData.isMapRoot = true;
+  root.add(gltf.scene);
+  gltf.scene.updateMatrixWorld(true);
+
+  const bounds = new T.Box3().setFromObject(gltf.scene);
+  if (
+    bounds.isEmpty() ||
+    !Number.isFinite(
+      bounds.min.x + bounds.min.y + bounds.min.z + bounds.max.x + bounds.max.y + bounds.max.z,
+    )
+  )
+    throw new Error(MAPS[id].name + " GLB has no usable scene bounds");
+
+  const solidPositions: number[] = [];
+  const walkablePositions: number[] = [];
+  const a = new T.Vector3();
+  const b = new T.Vector3();
+  const c = new T.Vector3();
+  const ab = new T.Vector3();
+  const ac = new T.Vector3();
+  const normal = new T.Vector3();
+  const addTriangle = (target: number[], p: T.Vector3, q: T.Vector3, r: T.Vector3) => {
+    target.push(p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z);
+  };
+
+  gltf.scene.traverse((object) => {
+    if (!(object instanceof T.Mesh)) return;
+    const position = object.geometry.getAttribute("position");
+    if (!position) return;
+    const index = object.geometry.index;
+    const count = index ? index.count : position.count;
+    object.updateWorldMatrix(true, false);
+    for (let offset = 0; offset + 2 < count; offset += 3) {
+      const ia = index ? index.getX(offset) : offset;
+      const ib = index ? index.getX(offset + 1) : offset + 1;
+      const ic = index ? index.getX(offset + 2) : offset + 2;
+      a.fromBufferAttribute(position, ia).applyMatrix4(object.matrixWorld);
+      b.fromBufferAttribute(position, ib).applyMatrix4(object.matrixWorld);
+      c.fromBufferAttribute(position, ic).applyMatrix4(object.matrixWorld);
+      ab.subVectors(b, a);
+      ac.subVectors(c, a);
+      normal.crossVectors(ab, ac);
+      const length = normal.length();
+      if (length < 1e-8) continue;
+      normal.multiplyScalar(1 / length);
+      // Keep walls and upward faces solid; omit downward-facing horizontal
+      // faces from floor support so interior ceilings cannot become spawn floors.
+      if (normal.y >= -0.65) addTriangle(solidPositions, a, b, c);
+      if (normal.y >= 0.65) addTriangle(walkablePositions, a, b, c);
+    }
+  });
+
+  const makeCollisionMesh = (positions: number[], name: string) => {
+    if (positions.length < 9) return undefined;
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+    geometry.computeBoundingBox();
+    const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({ visible: false }));
+    mesh.name = name;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrixWorld(true);
+    resources.capture(mesh);
+    return mesh;
+  };
+  const solid = makeCollisionMesh(solidPositions, id + "_solid_collision");
+  const walkable = makeCollisionMesh(walkablePositions, id + "_walkable_collision");
+  if (!solid || !walkable)
+    throw new Error(MAPS[id].name + " GLB has no usable solid and upward-facing walkable geometry");
+
+  // The base collision mesh handles walls and shot intersections; the extra
+  // upward-only mesh gives the movement solver unambiguous floor support.
+  const collision = new MapCollision([solid], [walkable]);
+
+  type ImportedNavArea = {
+    id: number;
+    flags: number;
+    center: number[];
+    rect: number[];
+    corners: number[][];
+    links: number[];
+    cover: number[][];
+    place: string;
+  };
+  const gridStep = 2.8;
+  const minX = bounds.min.x + gridStep * 0.5;
+  const maxX = bounds.max.x - gridStep * 0.5;
+  const minZ = bounds.min.z + gridStep * 0.5;
+  const maxZ = bounds.max.z - gridStep * 0.5;
+  const columns = new Map<string, ImportedNavArea[]>();
+  const areas: ImportedNavArea[] = [];
+  let nextAreaId = 1;
+  const maxLevels = 8;
+
+  for (let xIndex = 0, x = minX; x <= maxX; xIndex++, x += gridStep) {
+    for (let zIndex = 0, z = minZ; z <= maxZ; zIndex++, z += gridStep) {
+      const cell: ImportedNavArea[] = [];
+      let ceiling = bounds.max.y + 0.25;
+      for (let level = 0; level < maxLevels && ceiling > bounds.min.y + 0.25; level++) {
+        const floor = collision.floor(x, z, ceiling, bounds.min.y - 0.5);
+        if (!Number.isFinite(floor) || floor < bounds.min.y - 0.25) break;
+        if (
+          floor <= bounds.max.y + 0.25 &&
+          !collision.blocked(x, z, floor + 0.025, 0.27, 1.65)
+        ) {
+          const half = gridStep * 0.5;
+          cell.push({
+            id: nextAreaId++,
+            flags: 0,
+            center: [x, floor, z],
+            rect: [x - half, z - half, x + half, z + half],
+            corners: [
+              [x - half, floor, z - half],
+              [x + half, floor, z - half],
+              [x + half, floor, z + half],
+              [x - half, floor, z + half],
+            ],
+            links: [],
+            cover: [],
+            place: MAPS[id].name.toUpperCase(),
+          });
+        }
+        ceiling = floor - 0.65;
+      }
+      if (cell.length) columns.set(xIndex + ":" + zIndex, cell);
+      areas.push(...cell);
+    }
+  }
+
+  if (areas.length < 2)
+    throw new Error(MAPS[id].name + " GLB did not yield enough walkable navigation samples");
+
+  const lineFrom = new T.Vector3();
+  const lineTo = new T.Vector3();
+  const maxStepHeight = 0.62;
+  for (const [key, cell] of columns) {
+    const indices = key.split(":").map(Number);
+    const xIndex = indices[0];
+    const zIndex = indices[1];
+    for (const direction of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const neighbours = columns.get((xIndex + direction[0]) + ":" + (zIndex + direction[1]));
+      if (!neighbours) continue;
+      for (const area of cell) {
+        let best: ImportedNavArea | undefined;
+        let bestDelta = Infinity;
+        for (const candidate of neighbours) {
+          const delta = Math.abs(candidate.center[1] - area.center[1]);
+          if (delta > maxStepHeight || delta >= bestDelta) continue;
+          lineFrom.set(area.center[0], area.center[1] + 0.9, area.center[2]);
+          lineTo.set(candidate.center[0], candidate.center[1] + 0.9, candidate.center[2]);
+          if (!collision.visible(lineFrom, lineTo)) continue;
+          best = candidate;
+          bestDelta = delta;
+        }
+        if (best && !area.links.includes(best.id)) area.links.push(best.id);
+      }
+    }
+  }
+
+  // Exclude isolated rooftops and props from navigation and spawn selection.
+  const byId = new Map(areas.map((area) => [area.id, area]));
+  const visited = new Set<number>();
+  let component: ImportedNavArea[] = [];
+  for (const start of areas) {
+    if (visited.has(start.id)) continue;
+    const found: ImportedNavArea[] = [];
+    const queue = [start];
+    visited.add(start.id);
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      const current = queue[cursor];
+      found.push(current);
+      for (const link of current.links) {
+        const next = byId.get(link);
+        if (next && !visited.has(next.id)) {
+          visited.add(next.id);
+          queue.push(next);
+        }
+      }
+    }
+    if (found.length > component.length) component = found;
+  }
+  if (component.length < 2)
+    throw new Error(MAPS[id].name + " GLB walkable geometry has no connected navigation route");
+  const componentIds = new Set(component.map((area) => area.id));
+  const playableAreas = component.map((area) => ({
+    ...area,
+    links: area.links.filter((link) => componentIds.has(link)),
+  }));
+
+  const extreme = (axis: number, sign: number) =>
+    playableAreas.reduce((best, current) =>
+      (current.center[axis] - best.center[axis]) * sign > 0 ? current : best,
+    playableAreas[0]);
+  const candidates = [extreme(0, -1), extreme(0, 1), extreme(2, -1), extreme(2, 1)];
+  let spawnA = candidates[0];
+  let spawnB = candidates[1];
+  let farthest = -1;
+  for (let i = 0; i < candidates.length; i++)
+    for (let j = i + 1; j < candidates.length; j++) {
+      const dx = candidates[i].center[0] - candidates[j].center[0];
+      const dz = candidates[i].center[2] - candidates[j].center[2];
+      const distance = dx * dx + dz * dz;
+      if (distance > farthest) {
+        farthest = distance;
+        spawnA = candidates[i];
+        spawnB = candidates[j];
+      }
+    }
+  if (farthest < 36)
+    throw new Error(MAPS[id].name + " GLB does not provide two separated team-spawn regions");
+
+  const spawnPoints = (seed: ImportedNavArea) => {
+    const ordered = [...playableAreas].sort((left, right) => {
+      const lx = left.center[0] - seed.center[0];
+      const lz = left.center[2] - seed.center[2];
+      const rx = right.center[0] - seed.center[0];
+      const rz = right.center[2] - seed.center[2];
+      return lx * lx + lz * lz - (rx * rx + rz * rz);
+    });
+    const picked: number[][] = [];
+    for (const area of ordered) {
+      if (
+        picked.every((point) => {
+          const dx = point[0] - area.center[0];
+          const dz = point[2] - area.center[2];
+          return dx * dx + dz * dz >= 2.25;
+        })
+      )
+        picked.push([...area.center]);
+      if (picked.length === 5) break;
+    }
+    while (picked.length < 5) picked.push([...seed.center]);
+    return picked;
+  };
+  const yawToward = (from: number[], to: number[]) =>
+    Math.atan2(to[0] - from[0], to[2] - from[2]);
+  const spawns = { ct: spawnPoints(spawnA), t: spawnPoints(spawnB) };
+  const spawnAngles = {
+    ct: spawns.ct.map(() => yawToward(spawnA.center, spawnB.center)),
+    t: spawns.t.map(() => yawToward(spawnB.center, spawnA.center)),
+  };
+  const navigationData: MapNavigation = {
+    mapId: id,
+    areas: playableAreas,
+    spawns,
+    spawnAngles,
+    sites: [[...spawnA.center], [...spawnB.center]],
+    bounds: [bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z],
+    polygons: true,
+    ladders: [],
+  };
+  const navigation = new Navigation(navigationData, collision);
+
+  const config: NativeMapConfig = {
+    sun: { pitch: 45, yaw: 35, color: 0xffead1, intensity: 2 },
+    fog: { color: 0x657785, near: 90, far: 220 },
+    backgroundIntensity: 0.85,
+    environmentIntensity: 0.25,
+    ambient: { skyColor: 0xc8d6e2, groundColor: 0x58636a, intensity: 1.6 },
+  };
+  const skyMaterial = new T.MeshBasicMaterial({
+    color: 0x667d8c,
+    side: T.BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+  const skybox = new T.Mesh(new T.SphereGeometry(180, 32, 16), skyMaterial);
+  skybox.name = id + " imported sky";
+  skybox.frustumCulled = false;
+  skybox.renderOrder = -1000;
+  skybox.onBeforeRender = (_renderer, _scene, camera) => {
+    skybox.position.setFromMatrixPosition(camera.matrixWorld);
+    skybox.updateMatrixWorld(true);
+  };
+  root.add(skybox);
+  const hemisphere = new T.HemisphereLight(
+    config.ambient!.skyColor,
+    config.ambient!.groundColor,
+    config.ambient!.intensity,
+  );
+  const sun = new T.DirectionalLight(config.sun.color, config.sun.intensity);
+  sun.position.set(-0.45, 0.82, 0.35).normalize().multiplyScalar(110);
+  sun.target.position.set(0, 0, 0);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 240;
+  sun.shadow.camera.left = -90;
+  sun.shadow.camera.right = 90;
+  sun.shadow.camera.top = 90;
+  sun.shadow.camera.bottom = -90;
+  sun.shadow.bias = -0.0001;
+  sun.shadow.normalBias = 0.02;
+  root.add(hemisphere, sun, sun.target);
+
+  const breakables = new BreakableWorld(collision, []);
+  const doors = new DoorWorld(collision, [], []);
+  const breakableView = new NativeMapBreakableView(
+    root,
+    gltf.scene,
+    { version: 1, mapId: id, breakables: [] },
+    collision,
+  );
+  const doorView = new NativeMapDoorView(gltf.scene, []);
+  const ball = new WorldBall(root, collision, false);
+  const solids: T.Mesh[] = [];
+  gltf.scene.traverse((object) => {
+    if (object instanceof T.Mesh) solids.push(object);
+  });
+  resources.capture(root);
+  resources.onDispose(() => root.removeFromParent());
+  scene.add(root);
+  root.visible = false;
+
+  return {
+    id,
+    config,
+    triggers: undefined,
+    ladders: [],
+    sourceLighting: false,
+    nativeProbes: undefined,
+    nativeReflections: undefined,
+    nativeParallaxSamplerBudget: undefined,
+    grade: undefined,
+    root,
+    scenery: gltf.scene,
+    ball,
+    walls: [] as Wall[],
+    solids,
+    collision,
+    grenadeCollision: collision,
+    navigation,
+    sky: undefined as unknown as T.Texture,
+    skybox,
+    nativeSky: undefined,
+    nativeEffects: undefined,
+    nativeWater: undefined,
+    nativeEnvironment: undefined,
+    nativeFog: undefined,
+    nativeFoliage: undefined,
+    nativeCoverage: undefined,
+    nativeLocalLights: undefined,
+    nativeCables: undefined,
+    localLightAdmission: undefined,
+    frameComposite: undefined,
+    breakables,
+    doors,
+    doorDefinitions: [],
+    doorPhysics: [],
+    doorView,
+    breakableView,
+    visibility: undefined,
+    sun,
+    bombDamage: undefined,
+    releaseGpuTextures: (retainArrays = false) =>
+      resources.releaseGpuTextures(renderer, retainArrays),
+    dispose: () => resources.dispose(),
+  } as Awaited<ReturnType<typeof buildNativeMap>>;
 }
