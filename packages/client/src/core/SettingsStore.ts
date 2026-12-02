@@ -70,6 +70,17 @@ export interface UserSettings {
   radarRotate: boolean;
   autoBunnyhop: boolean;
   keyBindings: Record<string, string>;
+  profileLevel: number;
+  profileXp: number;
+  competitiveRank: number;
+  competitiveIconStyle: 'svg' | 'cs2-new';
+  wingmanRank: number;
+  dangerZoneRank: number;
+  premierRating: number;
+  faceitLevel: number;
+  serviceMedalYear: number;
+  serviceMedalTier: number;
+  equippedPinId: string;
 }
 
 export const DEFAULT_KEY_BINDINGS: Readonly<Record<string, string>> = {
@@ -130,6 +141,17 @@ const DEFAULT_SETTINGS: UserSettings = {
   radarRotate: true,
   autoBunnyhop: false,
   keyBindings: { ...DEFAULT_KEY_BINDINGS },
+  profileLevel: 13,
+  profileXp: 2250,
+  competitiveRank: 13,
+  competitiveIconStyle: 'svg',
+  wingmanRank: 13,
+  dangerZoneRank: 12,
+  premierRating: 16450,
+  faceitLevel: 8,
+  serviceMedalYear: 2026,
+  serviceMedalTier: 1,
+  equippedPinId: 'dust-ii-pin',
   crosshair: {
     thickness: 2,
     length: 8,
@@ -195,12 +217,30 @@ export class SettingsStore {
           const rawMapId = parsed.mapId;
           const mapId: ActiveMapId =
             rawMapId && VALID_MAP_IDS.has(rawMapId) ? rawMapId : 'de_dust2';
+          const profileLevel =
+            typeof parsed.profileLevel === 'number' && Number.isFinite(parsed.profileLevel)
+              ? Math.max(1, Math.min(40, Math.floor(parsed.profileLevel)))
+              : DEFAULT_SETTINGS.profileLevel;
+          const profileXp =
+            typeof parsed.profileXp === 'number' && Number.isFinite(parsed.profileXp)
+              ? Math.max(0, Math.min(5000, Math.floor(parsed.profileXp)))
+              : DEFAULT_SETTINGS.profileXp;
+          const competitiveRank =
+            typeof parsed.competitiveRank === 'number' && Number.isFinite(parsed.competitiveRank)
+              ? Math.max(-1, Math.min(18, Math.floor(parsed.competitiveRank)))
+              : DEFAULT_SETTINGS.competitiveRank;
+          const competitiveIconStyle: 'svg' | 'cs2-new' =
+            parsed.competitiveIconStyle === 'cs2-new' ? 'cs2-new' : 'svg';
           return {
             ...DEFAULT_SETTINGS,
             ...parsed,
             mapId,
             graphicsQuality,
             fpsLimit,
+            profileLevel,
+            profileXp,
+            competitiveRank,
+            competitiveIconStyle,
             crosshair: { ...DEFAULT_SETTINGS.crosshair, ...(parsed.crosshair ?? {}) },
             keyBindings: { ...DEFAULT_KEY_BINDINGS, ...(parsed.keyBindings ?? {}) },
             equippedSkins: { ...(parsed.equippedSkins ?? {}) },

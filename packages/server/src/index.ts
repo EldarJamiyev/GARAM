@@ -47,6 +47,9 @@ export function isOriginAllowed(originHeader?: string): boolean {
   try {
     const originUrl = new URL(originHeader);
     if (ALLOWED_ORIGINS.has(originUrl.origin)) return true;
+    if (originUrl.hostname.endsWith('.run.app') && originUrl.protocol === 'https:') {
+      return true;
+    }
     if (isPrivateOrLocalHost(originUrl.hostname) && ALLOWED_DEV_PORTS.has(originUrl.port)) {
       return true;
     }

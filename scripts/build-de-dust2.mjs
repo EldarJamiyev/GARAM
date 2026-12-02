@@ -406,10 +406,13 @@ for (let iy = 0; iy < NY; iy++) {
 }
 
 // Perimeter player-clip AABBs preventing crouch-jump climbs onto skybox rooftops/ledges while preserving overhead utility arcs
+// + Thick, robust WOOD_THIN (2) door-leaf colliders wrapping the South & North B Doors leaves
 boxes.push(
-  [-33.5, -22.0, 6.0, 11.5, -70.0, -66.8, 1],  // Mid-to-B rock slope north perimeter clip
-  [-46.8, -44.2, 8.85, 11.5, 6.0, 17.5, 1],    // T-Outside ramp east parapet clip
-  [-57.0, -51.4, 8.85, 11.5, 6.0, 17.5, 1],    // T-Outside ramp west parapet clip
+  [-33.5, -22.0, 6.0, 11.5, -70.0, -66.8, 1],    // Mid-to-B rock slope north perimeter clip
+  [-46.8, -44.2, 8.85, 11.5, 6.0, 17.5, 1],      // T-Outside ramp east parapet clip
+  [-57.0, -51.4, 8.85, 11.5, 6.0, 17.5, 1],      // T-Outside ramp west parapet clip
+  [-34.68, -32.65, 4.875, 6.75, -57.85, -56.55, 2], // B Doors South wooden leaf (2.03m thick solid blocker)
+  [-34.15, -32.12, 4.875, 6.75, -55.18, -52.90, 2], // B Doors North wooden leaf (2.03m thick solid blocker)
 );
 
 console.log(`[DE_DUST2] Exact SAT voxelized ${triCount} tris -> ${boxes.length} watertight greedy AABB colliders`);

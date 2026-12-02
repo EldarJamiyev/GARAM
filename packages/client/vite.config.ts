@@ -7,10 +7,108 @@ const CLIENT_PUBLIC_DIR = path.resolve(__dirname, 'public');
 const CS2GO_ASSETS_DIR = path.resolve(__dirname, '../../packages/assets/public');
 const CS2GO_ZIP_INDEX_PATH = path.resolve(__dirname, '../../packages/assets/cs2go-zip-index.json');
 const CS2GO_INDEXER_MODULE = path.resolve(__dirname, '../../scripts/cs2go-zip-indexer.mjs');
+const EXPORT_MANIFEST_PATH = path.resolve(__dirname, '../../EXPORT_MANIFEST.json');
+const GITHUB_CLIENT_PUBLIC_RAW_BASE =
+  process.env.GARAM_ASSET_RAW_BASE ||
+  'https://raw.githubusercontent.com/EldarJamiyev/GARAM/main/packages/client/public';
+const GITHUB_CLIENT_PUBLIC_MEDIA_BASE =
+  process.env.GARAM_ASSET_MEDIA_BASE ||
+  'https://media.githubusercontent.com/media/EldarJamiyev/GARAM/main/packages/client/public';
 
 type ZipIndexEntry = [number, number, number, number, number];
 interface ZipIndexFile {
   files: Record<string, ZipIndexEntry>;
+}
+
+let cachedClientPublicManifest: Map<string, number> | null | undefined;
+function getClientPublicManifest(): Map<string, number> | null {
+  if (cachedClientPublicManifest !== undefined) return cachedClientPublicManifest;
+  try {
+    if (fs.existsSync(EXPORT_MANIFEST_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(EXPORT_MANIFEST_PATH, 'utf8')) as {
+        files?: Array<{ path?: string; sizeBytes?: number }>;
+      };
+      const map = new Map<string, number>();
+      const prefix = 'packages/client/public/';
+      for (const entry of parsed.files ?? []) {
+        if (entry?.path && entry.path.startsWith(prefix)) {
+          map.set(entry.path.slice(prefix.length), Number(entry.sizeBytes) || 0);
+        }
+      }
+      cachedClientPublicManifest = map;
+      return cachedClientPublicManifest;
+    }
+  } catch (err) {
+    console.warn('[garam-assets] Failed to parse EXPORT_MANIFEST.json:', err);
+  }
+  cachedClientPublicManifest = null;
+  return null;
+}
+
+const inflightClientFetches = new Map<string, Promise<Buffer>>();
+async function fetchFromGitHubRawOrLfs(rel: string): Promise<Buffer> {
+  const encodedRel = rel.split('/').map(encodeURIComponent).join('/');
+  const rawUrl = `${GITHUB_CLIENT_PUBLIC_RAW_BASE}/${encodedRel}`;
+  let resp = await fetch(rawUrl, { redirect: 'follow' });
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status} for ${rawUrl}`);
+  }
+  let buf = Buffer.from(await resp.arrayBuffer());
+  if (
+    buf.length < 512 &&
+    buf.subarray(0, 40).toString('utf8').startsWith('version https://git-lfs.github.com/')
+  ) {
+    const mediaUrl = `${GITHUB_CLIENT_PUBLIC_MEDIA_BASE}/${encodedRel}`;
+    resp = await fetch(mediaUrl, { redirect: 'follow' });
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} for ${mediaUrl}`);
+    }
+    buf = Buffer.from(await resp.arrayBuffer());
+  }
+  return buf;
+}
+
+async function materializeClientPublicAsset(rel: string): Promise<Buffer> {
+  const existing = inflightClientFetches.get(rel);
+  if (existing) return existing;
+
+  const task = (async () => {
+    await acquireExtractionSlot();
+    let data: Buffer;
+    try {
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          data = await fetchFromGitHubRawOrLfs(rel);
+          lastErr = undefined;
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (attempt === 0) await new Promise((r) => setTimeout(r, 250));
+        }
+      }
+      if (lastErr !== undefined) throw lastErr;
+    } finally {
+      releaseExtractionSlot();
+    }
+    const abs = path.join(CLIENT_PUBLIC_DIR, rel);
+    if (abs.startsWith(CLIENT_PUBLIC_DIR)) {
+      try {
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        const tmp = `${abs}.${process.pid}.${Date.now()}.tmp`;
+        fs.writeFileSync(tmp, data!);
+        fs.renameSync(tmp, abs);
+      } catch {
+        // Non-fatal if disk write races; still serve from memory
+      }
+    }
+    return data!;
+  })().finally(() => {
+    inflightClientFetches.delete(rel);
+  });
+
+  inflightClientFetches.set(rel, task);
+  return task;
 }
 
 let cachedZipIndex: ZipIndexFile | null | undefined;
@@ -177,24 +275,89 @@ function attachCs2goMiddleware(server: ViteDevServer | PreviewServer): void {
     }
 
     const isExplicitCs2go = normalized.startsWith('/cs2go-assets/');
+    const isCsgoRankIcons = normalized.startsWith('/csgo-rank-icons/');
+    const isAssetNamespace = /^\/(models|audio|skins|ui|icons|fonts|maps|textures|effects|licenses|brand|basis)\//.test(
+      normalized
+    );
     let rel: string | null = null;
+    let clientPublicRel: string | null = null;
     let candidate: string | null = null;
+    let existsInClientPublic = false;
 
-    if (isExplicitCs2go) {
+    if (isCsgoRankIcons) {
+      const rankRel = normalized.slice(1); // starts with csgo-rank-icons/...
+      const clientRankAbs = path.join(CLIENT_PUBLIC_DIR, rankRel);
+      const repoRootRankDir = path.resolve(__dirname, '../../csgo-rank-icons');
+      const repoRankAbs = path.resolve(__dirname, '../..', rankRel);
+      if (
+        clientRankAbs.startsWith(CLIENT_PUBLIC_DIR) &&
+        fs.existsSync(clientRankAbs) &&
+        fs.statSync(clientRankAbs).isFile()
+      ) {
+        candidate = clientRankAbs;
+      } else if (
+        repoRankAbs.startsWith(repoRootRankDir) &&
+        fs.existsSync(repoRankAbs) &&
+        fs.statSync(repoRankAbs).isFile()
+      ) {
+        candidate = repoRankAbs;
+      } else {
+        // On-demand fallback from EldarJamiyev/GARAM main branch
+        const rawRankUrl = `https://raw.githubusercontent.com/EldarJamiyev/GARAM/main/${rankRel
+          .split('/')
+          .map(encodeURIComponent)
+          .join('/')}`;
+        const ext = path.extname(rankRel).toLowerCase();
+        const mime = MIME_TYPES[ext] ?? 'application/octet-stream';
+        void fetch(rawRankUrl, { redirect: 'follow' })
+          .then(async (resp) => {
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (repoRankAbs.startsWith(repoRootRankDir)) {
+              try {
+                fs.mkdirSync(path.dirname(repoRankAbs), { recursive: true });
+                fs.writeFileSync(repoRankAbs, buf);
+              } catch {
+                // Ignore disk cache errors
+              }
+            }
+            if (!res.writableEnded) {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', mime);
+              res.setHeader('Content-Length', String(buf.length));
+              res.setHeader('Cache-Control', 'public, max-age=3600');
+              res.end(buf);
+            }
+          })
+          .catch(() => {
+            if (!res.writableEnded) {
+              res.statusCode = 404;
+              res.end('Rank icon not found');
+            }
+          });
+        return;
+      }
+    } else if (isExplicitCs2go) {
       rel = normalized.slice('/cs2go-assets/'.length).replace(/^\/+/, '');
       const abs = path.join(CS2GO_ASSETS_DIR, rel);
       if (abs.startsWith(CS2GO_ASSETS_DIR) && fs.existsSync(abs) && fs.statSync(abs).isFile()) {
         candidate = abs;
       }
-    } else if (
-      /^\/(models|audio|skins|ui|icons|fonts|maps|textures|effects|licenses)\//.test(normalized)
-    ) {
+    } else if (isAssetNamespace) {
       const bareRel = normalized.slice(1);
       const clientAbs = path.join(CLIENT_PUBLIC_DIR, bareRel);
-      if (!fs.existsSync(clientAbs)) {
+      if (
+        clientAbs.startsWith(CLIENT_PUBLIC_DIR) &&
+        fs.existsSync(clientAbs) &&
+        fs.statSync(clientAbs).isFile()
+      ) {
+        existsInClientPublic = true;
+      } else {
         const assetAbs = path.join(CS2GO_ASSETS_DIR, bareRel);
         if (assetAbs.startsWith(CS2GO_ASSETS_DIR) && fs.existsSync(assetAbs) && fs.statSync(assetAbs).isFile()) {
           candidate = assetAbs;
+        } else if (getClientPublicManifest()?.has(bareRel)) {
+          clientPublicRel = bareRel;
         } else if (getZipIndex()?.files[bareRel]) {
           rel = bareRel;
         }
@@ -214,6 +377,40 @@ function attachCs2goMiddleware(server: ViteDevServer | PreviewServer): void {
         return;
       }
       fs.createReadStream(candidate).pipe(res);
+      return;
+    }
+
+    if (clientPublicRel) {
+      const ext = path.extname(clientPublicRel).toLowerCase();
+      const mime = MIME_TYPES[ext] ?? 'application/octet-stream';
+      const expectedSize = getClientPublicManifest()?.get(clientPublicRel) ?? 0;
+      if (req.method === 'HEAD') {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', mime);
+        if (expectedSize > 0) res.setHeader('Content-Length', String(expectedSize));
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        res.end();
+        return;
+      }
+      void materializeClientPublicAsset(clientPublicRel)
+        .then((buf) => {
+          if (res.writableEnded) return;
+          res.statusCode = 200;
+          res.setHeader('Content-Type', mime);
+          res.setHeader('Content-Length', String(buf.length));
+          res.setHeader('Cache-Control', 'public, max-age=3600');
+          res.end(buf);
+        })
+        .catch((err) => {
+          console.warn(
+            `[garam-assets] Failed to fetch ${clientPublicRel}:`,
+            err instanceof Error ? err.message : err
+          );
+          if (!res.writableEnded) {
+            res.statusCode = 502;
+            res.end('Upstream client asset fetch failed');
+          }
+        });
       return;
     }
 
@@ -250,10 +447,10 @@ function attachCs2goMiddleware(server: ViteDevServer | PreviewServer): void {
       }
     }
 
-    if (isExplicitCs2go) {
+    if (isExplicitCs2go || (isAssetNamespace && !existsInClientPublic)) {
       res.statusCode = 404;
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.end('CS2GO asset not found');
+      res.end('Asset not found');
       return;
     }
 
@@ -322,6 +519,23 @@ const API_PROXY = {
       });
     },
   },
+  '/ws': {
+    target: API_TARGET,
+    ws: true,
+    changeOrigin: true,
+  },
+  '/lobbies': {
+    target: API_TARGET,
+    changeOrigin: true,
+  },
+  '/health': {
+    target: API_TARGET,
+    changeOrigin: true,
+  },
+  '/healthz': {
+    target: API_TARGET,
+    changeOrigin: true,
+  },
 };
 
 export default defineConfig({
@@ -331,7 +545,8 @@ export default defineConfig({
   plugins: [serveCs2goAssetsPlugin()],
   server: {
     port: 3000,
-    host: true,
+    host: '0.0.0.0',
+    allowedHosts: true,
     proxy: API_PROXY,
     fs: {
       allow: [path.resolve(__dirname, '../..')],
@@ -339,7 +554,8 @@ export default defineConfig({
   },
   preview: {
     port: 3000,
-    host: true,
+    host: '0.0.0.0',
+    allowedHosts: true,
     proxy: API_PROXY,
   },
   resolve: {

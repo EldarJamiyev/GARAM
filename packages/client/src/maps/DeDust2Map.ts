@@ -142,7 +142,40 @@ export function buildDeDust2Map(scene: THREE.Scene, onGlbReady?: () => void): Ma
 
       mapRoot.add(root);
       mapRoot.updateMatrixWorld(true);
+      const _vWorld = new THREE.Vector3();
+      const _invWorld = new THREE.Matrix4();
       root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.geometry?.attributes?.position) {
+          const posAttr = obj.geometry.attributes.position as THREE.BufferAttribute;
+          let modified = false;
+          _invWorld.copy(obj.matrixWorld).invert();
+          for (let i = 0; i < posAttr.count; i++) {
+            _vWorld.fromBufferAttribute(posAttr, i).applyMatrix4(obj.matrixWorld);
+            if (
+              _vWorld.x >= -34.8 &&
+              _vWorld.x <= -32.0 &&
+              _vWorld.y >= 2.5 &&
+              _vWorld.y <= 6.71
+            ) {
+              if (_vWorld.z > -56.58 && _vWorld.z < -55.45) {
+                _vWorld.z = -56.58;
+                _vWorld.applyMatrix4(_invWorld);
+                posAttr.setXYZ(i, _vWorld.x, _vWorld.y, _vWorld.z);
+                modified = true;
+              } else if (_vWorld.z >= -55.25 && _vWorld.z < -55.15) {
+                _vWorld.z = -55.15;
+                _vWorld.applyMatrix4(_invWorld);
+                posAttr.setXYZ(i, _vWorld.x, _vWorld.y, _vWorld.z);
+                modified = true;
+              }
+            }
+          }
+          if (modified) {
+            posAttr.needsUpdate = true;
+            obj.geometry.computeBoundingBox();
+            obj.geometry.computeBoundingSphere();
+          }
+        }
         obj.matrixAutoUpdate = false;
       });
       assetMgr.reportProgress(100, 'DE_DUST2 ARENA READY');

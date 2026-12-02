@@ -101,12 +101,13 @@ geoShadow.rotateX(-Math.PI / 2);
 let sharedShadowTexture: THREE.Texture | null = null;
 function getSharedShadowTexture(): THREE.Texture {
   if (!sharedShadowTexture) {
-    if (typeof document === 'undefined') {
+    const shadowCanvas =
+      typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (!shadowCanvas || typeof shadowCanvas.getContext !== 'function') {
       sharedShadowTexture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 128]), 1, 1);
       sharedShadowTexture.needsUpdate = true;
       return sharedShadowTexture;
     }
-    const shadowCanvas = document.createElement('canvas');
     shadowCanvas.width = 128;
     shadowCanvas.height = 128;
     const sCtx = shadowCanvas.getContext('2d')!;
@@ -125,12 +126,12 @@ function getSharedShadowTexture(): THREE.Texture {
 let sharedBotFlashTexture: THREE.Texture | null = null;
 function getSharedBotFlashTexture(): THREE.Texture {
   if (!sharedBotFlashTexture) {
-    if (typeof document === 'undefined') {
+    const c = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (!c || typeof c.getContext !== 'function') {
       sharedBotFlashTexture = new THREE.DataTexture(new Uint8Array([255, 220, 120, 200]), 1, 1);
       sharedBotFlashTexture.needsUpdate = true;
       return sharedBotFlashTexture;
     }
-    const c = document.createElement('canvas');
     c.width = 128;
     c.height = 128;
     const ctx = c.getContext('2d')!;
@@ -362,8 +363,10 @@ export class OperatorRig {
     this.root.add(this.wireframeGroup);
 
     // 8. Overhead Tactical Health & Nameplate Billboard
-    if (typeof document !== 'undefined') {
-      this.uiCanvas = document.createElement('canvas');
+    const rawUiCanvas =
+      typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (rawUiCanvas && typeof rawUiCanvas.getContext === 'function') {
+      this.uiCanvas = rawUiCanvas;
       this.uiCanvas.width = 256;
       this.uiCanvas.height = 80;
       this.uiCtx = this.uiCanvas.getContext('2d');
@@ -706,6 +709,15 @@ export class OperatorRig {
     this.showcaseMode = enabled;
     this.contactShadow.visible = !enabled;
     this.glbRig?.armIK.setShowcaseMode(enabled);
+  }
+
+  public setPreferredAgent(team: 'Vanguard' | 'Syndicate', preferredKutuzaId: string): void {
+    if (this.isDisposed) return;
+    if (this.glbRig) {
+      this.root.remove(this.glbRig.root);
+      this.glbRig = null;
+    }
+    void this.loadCharacterGLB(team, `${team}-Preview`, preferredKutuzaId);
   }
 
   /**

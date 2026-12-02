@@ -1,4 +1,5 @@
 import { WEAPONS, ECONOMY } from '@garam/shared';
+import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export type BuyColumnId = 'equipment' | 'pistols' | 'mid-tier' | 'rifles' | 'grenades';
 
@@ -599,6 +600,10 @@ export function getRefundArrowSvg(): string {
 }
 
 export function getBuyItemSilhouetteSvg(itemId: string): string {
+  if (hasCsgoWeaponIcon(itemId)) {
+    return renderCsgoWeaponIconHtml(itemId, 'buy-csgo-icon');
+  }
+
   switch (itemId) {
     case 'kevlar':
       return (
@@ -642,206 +647,6 @@ export function getBuyItemSilhouetteSvg(itemId: string): string {
         '<svg viewBox="0 0 64 44" fill="currentColor" aria-hidden="true">' +
         '<path d="M18 16l3-9 3 9v20h-6V16zm11 0l3-9 3 9v20h-6V16zm11 0l3-9 3 9v20h-6V16z"/>' +
         '<rect x="16" y="34" width="32" height="4" rx="1"/>' +
-        '</svg>'
-      );
-    case 'flashbang':
-      return (
-        '<svg viewBox="0 0 48 44" fill="currentColor" aria-hidden="true">' +
-        '<rect x="18" y="13" width="12" height="22" rx="2.5"/>' +
-        '<path d="M21 8h6v5h-6zM27 9l5 3v6h-2v-4l-3-2z"/>' +
-        '<path d="M11 19l4 2-4 2m26-4l-4 2 4 2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>' +
-        '</svg>'
-      );
-    case 'smoke-grenade':
-      return (
-        '<svg viewBox="0 0 48 44" fill="currentColor" aria-hidden="true">' +
-        '<rect x="17" y="14" width="14" height="23" rx="2"/>' +
-        '<rect x="20" y="9" width="8" height="5" rx="1"/>' +
-        '<path d="M27 10l6 2v9h-2.4v-7.2L27 12.2z"/>' +
-        '<rect x="17" y="21" width="14" height="3" fill="#0d1117" opacity="0.45"/>' +
-        '</svg>'
-      );
-    case 'he-grenade':
-      return (
-        '<svg viewBox="0 0 48 44" fill="currentColor" aria-hidden="true">' +
-        '<ellipse cx="24" cy="26" rx="9.5" ry="11"/>' +
-        '<rect x="21" y="9" width="6" height="6" rx="1"/>' +
-        '<path d="M27 10l6 3v7h-2.5v-5.3L27 12.4z"/>' +
-        '<circle cx="17" cy="14" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/>' +
-        '</svg>'
-      );
-    case 'molotov':
-      return (
-        '<svg viewBox="0 0 48 44" fill="currentColor" aria-hidden="true">' +
-        '<path d="M21 12h6v5l4 6v14H17V23l4-6v-5z"/>' +
-        '<path d="M24 5c2.5 2.4 2.8 4.8.4 7-2.2-1.8-2.2-4.6-.4-7z"/>' +
-        '</svg>'
-      );
-    case 'usp-s':
-      return (
-        '<svg viewBox="0 0 92 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M10 11h34v2h34v5.5H44v3H32l-4.5 11H19l4-12.5H10V11z"/>' +
-        '<path d="M30 19h7v3.5h-7z" fill="#0d1117" opacity="0.5"/>' +
-        '</svg>'
-      );
-    case 'glock-18':
-      return (
-        '<svg viewBox="0 0 76 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M16 10h42v6.5H36l-4.5 14h-8.5l4-14.5H16V10z"/>' +
-        '<path d="M35 17h7v3.2h-7z" fill="#0d1117" opacity="0.5"/>' +
-        '</svg>'
-      );
-    case 'dual-elites':
-      return (
-        '<svg viewBox="0 0 94 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M8 7h32v5H25l-3 10h-6l2.6-10H8V7z"/>' +
-        '<path d="M48 13h36v5H66l-3.2 11h-6.2l2.8-11H48v-5z"/>' +
-        '</svg>'
-      );
-    case 'desert-eagle':
-      return (
-        '<svg viewBox="0 0 84 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M12 9h54v6.8H44l-3.5 3H32l-4.8 12.2h-8.4l4.4-13.6H12V9z"/>' +
-        '<path d="M33 17.5h7v3.2h-7z" fill="#0d1117" opacity="0.5"/>' +
-        '</svg>'
-      );
-    case 'leone-m3':
-      return (
-        '<svg viewBox="0 0 120 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M6 20l18-5h22v-2h68v3.5H76v3H52l-3.5 2.5H31l-12 6.5H6V20z"/>' +
-        '</svg>'
-      );
-    case 'xm1014':
-      return (
-        '<svg viewBox="0 0 120 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M6 19l18-5h28v-1.5h60v3.8H74v3H49l-3.2 2.4h-8.2l-2.4 6.5h-6.6l2-6.5H19L8 27V19z"/>' +
-        '</svg>'
-      );
-    case 'mp9':
-      return (
-        '<svg viewBox="0 0 98 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M12 13h14V9.5h36v3.5h22v4.2H62v3h-6.5l2 10.5h-6.4l-2.5-10.5H36l-2.4 8h-6.4l1.5-8H12V13z"/>' +
-        '</svg>'
-      );
-    case 'mp5-navy':
-      return (
-        '<svg viewBox="0 0 108 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M8 14h16V10h42v4h28v4.2H66v2.8h-6.4l3 10.2h-6.6l-3.5-10.2H40l-2.4 7.8h-6l1.5-7.8H8V14z"/>' +
-        '</svg>'
-      );
-    case 'p90':
-      return (
-        '<svg viewBox="0 0 102 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M12 13h64v3.4h16v4.6H74l-4.5 9.5H56l2.4-7H43l-2.6 7H27l3.5-7H12V13zm12-4h44v2.6H24V9z"/>' +
-        '</svg>'
-      );
-    case 'clarion-famas':
-      return (
-        '<svg viewBox="0 0 116 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M8 16h28V8h38v8h34v4H78l-1.8 6H64l-1.8 5.2h-6.6l1.2-8H36l-2 8h-7l1.2-8H8V16zm34-5.2V16h26v-5.2H42z"/>' +
-        '</svg>'
-      );
-    case 'defender-galil':
-      return (
-        '<svg viewBox="0 0 120 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M6 18l18-5h34v3h54v3.6H72l-2.2 4H64l2.4 7.6h-6.5l-3.2-8.4H41l-2.4 7.4h-6.5l1.2-7.4H22L10 27H6V18z"/>' +
-        '</svg>'
-      );
-    case 'garam-47':
-      return (
-        '<svg viewBox="0 0 122 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M6 19l19-5.2h31l4 2.8h54v3.4H76l-2.8 3.6h-6.4l2.4 8.2h-6.8l-3.6-9.2H42l-2.4 7.8h-6.4l1.2-7.8H23L10 28H6v-9zm38-8.4h15v2.6H44v-2.6z"/>' +
-        '</svg>'
-      );
-    case 'vanguard-m4':
-      return (
-        '<svg viewBox="0 0 128 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M6 16h20l4.5-3.8h32v2.8h18v-1.2h42v5.4H80.5V18H67l-2.4 10.2h-6l1.5-9.2H47l-2.2 7.8h-6l1.4-7.8H27.5L12 26.5H6V16zm29-6.6h18v2.8H35V9.4z"/>' +
-        '</svg>'
-      );
-    case 'm4a4':
-      return (
-        '<svg viewBox="0 0 118 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M6 16h21l4.6-4h34v2.8h42v4.4H71l-2.4 10h-6l1.4-9H50l-2.2 7.6h-6l1.4-7.6H28L12 26.5H6V16zm30-6.6h17.5v2.8H36V9.4z"/>' +
-        '</svg>'
-      );
-    case 'schmidt-scout':
-      return (
-        '<svg viewBox="0 0 130 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M6 19l22-4.8h38v2h58v3.2H68l-4 3.8H43l-1.8 5h-6l1.2-5H26L11 27.5H6V19zm37-10.2h22v3.8H43V8.8z"/>' +
-        '</svg>'
-      );
-    case 'sovereign-awp':
-    case 'scar20':
-    case 'g3sg1':
-      return (
-        '<svg viewBox="0 0 132 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M6 18.5l22-5h35v2.2h63v3.8H68l-3.4 4.2H48l-2.6 6.8h-6.6l1.8-6.8H26L11 28H6v-9.5zm32-11h27v4.6H38V7.5z"/>' +
-        '</svg>'
-      );
-    case 'aug':
-    case 'sg553':
-      return (
-        '<svg viewBox="0 0 120 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M8 17h26l5-4h32v3h40v3.8H75l-2.2 5H62l1.8 6.5h-6.2l-2.4-7.2H40l-2 7.2h-6.6l1.4-7.2H22L10 27H8V17zm34-8.2h22v3.6H42V8.8z"/>' +
-        '</svg>'
-      );
-    case 'm249':
-    case 'negev':
-      return (
-        '<svg viewBox="0 0 128 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M6 17h22l4-4h40v3h48v4H78l-2 9H54l-2-8H38l-2 7h-6.5l1.5-7H18L8 26v-9zm30-7h26v2.6H36V10z"/>' +
-        '</svg>'
-      );
-    case 'mac10':
-    case 'mp7':
-    case 'ump45':
-    case 'pp-bizon':
-      return (
-        '<svg viewBox="0 0 98 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M14 12h48v4h22v4H62v3h-6l2 10h-6.5l-2.4-10H36l-2 7h-6l1.5-7H14V12z"/>' +
-        '</svg>'
-      );
-    case 'mag7':
-    case 'sawedoff':
-      return (
-        '<svg viewBox="0 0 110 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M12 18l16-4h68v4.5H68v3.5H44l-3 8.5h-7l2.5-8.5H24l-8 5h-4v-9z"/>' +
-        '</svg>'
-      );
-    case 'p2000':
-    case 'p250':
-    case 'fiveseven':
-    case 'tec9':
-    case 'cz75a':
-    case 'r8-revolver':
-      return (
-        '<svg viewBox="0 0 80 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M14 10h48v6.2H38l-4.5 14h-8.2l4.2-14.2H14V10z"/>' +
-        '<path d="M36 17h7v3.2h-7z" fill="#0d1117" opacity="0.5"/>' +
-        '</svg>'
-      );
-    case 'zeus-x27':
-      return (
-        '<svg viewBox="0 0 80 36" fill="currentColor" aria-hidden="true">' +
-        '<path d="M16 10h40l6 4-6 4H36l-4 12h-8l3.5-12H16V10z"/>' +
-        '<path d="M62 10l-4 5h5l-4 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>' +
-        '</svg>'
-      );
-    case 'incendiary':
-      return (
-        '<svg viewBox="0 0 48 44" fill="currentColor" aria-hidden="true">' +
-        '<rect x="17" y="13" width="14" height="24" rx="2"/>' +
-        '<rect x="20" y="8" width="8" height="5" rx="1"/>' +
-        '<path d="M24 18c2.6 2.5 2.8 5.2 0 7.4-2.8-2.2-2.6-4.9 0-7.4z" fill="#0d1117" opacity="0.6"/>' +
-        '</svg>'
-      );
-    case 'decoy':
-      return (
-        '<svg viewBox="0 0 48 44" fill="currentColor" aria-hidden="true">' +
-        '<rect x="18" y="14" width="12" height="22" rx="2"/>' +
-        '<rect x="21" y="9" width="6" height="5" rx="1"/>' +
-        '<path d="M12 18l3 2-3 2m24-4l-3 2 3 2M12 27l3 2-3 2m24-4l-3 2 3 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
         '</svg>'
       );
     case 'healthshot':

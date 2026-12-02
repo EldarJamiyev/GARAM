@@ -1154,7 +1154,11 @@ export function buildCustomizerCallbacks(ctx: GameContext): CustomizerCallbacks 
     onToggleInfiniteAmmo: (en: boolean) => ctx.hud.addRadioMessage(`Infinite Ammo: ${en ? 'ON' : 'OFF'}`),
     onToggleShowImpacts: (en: boolean) => ctx.hud.addRadioMessage(`Show Impacts: ${en ? 'ON' : 'OFF'}`),
     onToggleFreezeBots: (fr: boolean) => ctx.hud.addRadioMessage(`Freeze Bots: ${fr ? 'FROZEN' : 'ACTIVE'}`),
-    onToggleHitboxes: (sh: boolean) => ctx.bots.forEach((b) => b.rig?.setWireframesVisible(sh)),
+    onToggleHitboxes: (sh: boolean) => {
+      ctx.bots.forEach((b) => b.rig?.setWireframesVisible(sh));
+      ctx.sceneManager?.setCollisionDebugVisible(sh, ctx.blocks);
+      ctx.hud.addRadioMessage(`Collision & Hitbox Wireframes (Red AABB): ${sh ? 'ON' : 'OFF'}`);
+    },
     onToggleFollowRecoil: (en: boolean) => ctx.hud.addRadioMessage(`Follow Recoil: ${en ? 'ON' : 'OFF'}`),
     onKnifeChanged: (knifeId: string) => {
       void ctx.viewmodel.setKnifeModel(knifeId);
@@ -1577,7 +1581,9 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
       if (ctx.networkClient && !ctx.networkClient.isConnected) {
         const host = window.location.hostname || 'localhost';
         const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        const defaultWs = `${wsProto}://${host}:2567`;
+        const defaultWs = host.endsWith('.run.app')
+          ? `${wsProto}://${window.location.host}/ws`
+          : `${wsProto}://${host}:2567`;
         const urlInput = document.getElementById('server-url-input') as HTMLInputElement | null;
         const nameInput = document.getElementById('player-callsign-input') as HTMLInputElement | null;
         let wsUrl = urlInput?.value?.trim() || defaultWs;
@@ -1698,6 +1704,26 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
     },
     onRotateOperator: (deltaPixelsX: number) => {
       ctx.sceneManager?.buyPreview.addTurntableDelta(deltaPixelsX);
+    },
+    onPointerParallax: (normX: number, normY: number) => {
+      ctx.sceneManager?.buyPreview.setPointerParallax(normX, normY);
+    },
+    onPlay: () => {
+      // Slides open/toggles #lobby-play-stack Match Setup drawer via LobbyUI
+    },
+    onTabChange: (_tabName: string) => {
+      // Handled via LobbyUI drawer transitions
+    },
+    onOpenSettings: () => {
+      // Settings drawer opened
+    },
+    onQuit: () => {
+      if (ctx.hasMatchStarted.value) {
+        ctx.networkClient?.disconnect();
+        ctx.hasMatchStarted.value = false;
+        resetMatchStatsAndLoadout(ctx);
+        document.body.dataset.state = 'title';
+      }
     },
     onUiClick: () => {
       ctx.audio.playFireModeSwitch();
@@ -1867,6 +1893,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   inputMgr.mouseDeltaY = 0;
 
   const isPinpoint = hozSpeed <= 0.38 && ctx.player.state.isGrounded;
+  const localFaction = settingsStore.settings.faction;
   ctx.hud.updatePlayerStats(
     ctx.playerManager.playerHealth,
     ctx.economy.armor,
@@ -1878,6 +1905,23 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     activeSlotState.reserveAmmo,
     ctx.inventory.activeSlot
   );
+  ctx.hud.updateEquipmentSlots?.({
+    activeSlot: ctx.inventory.activeSlot,
+    activeWeaponName: activeWp.name,
+    activeFireMode: activeWp.fireMode,
+    primaryWeaponId: ctx.inventory.slots[1]?.weaponId ?? null,
+    secondaryWeaponId: ctx.inventory.slots[2]?.weaponId ?? null,
+    knifeWeaponId:
+      ctx.inventory.slots[3]?.weaponId === 'zeus-x27'
+        ? 'zeus-x27'
+        : settingsStore.settings.preferredKnifeId || 'karambit',
+    activeUtilityId: ctx.inventory.slots[4]?.weaponId ?? null,
+    c4WeaponId: ctx.inventory.slots[5]?.weaponId ?? null,
+    hasHelmet: ctx.economy.armor > 0 && ctx.economy.hasHelmet,
+    hasDefuseKit: ctx.economy.hasDefuseKit,
+    ownedUtilities: ctx.economy.ownedUtilities,
+    faction: localFaction,
+  });
   ctx.hud.updateCrosshair(
     hozSpeed,
     wc.consecutiveShots,
@@ -1886,7 +1930,6 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     wc.aimPunchPitch,
     settingsStore.settings.followRecoil
   );
-  const localFaction = settingsStore.settings.faction;
   let ctAlive = localFaction === 'Vanguard' && ctx.playerManager.playerHealth > 0 ? 1 : 0;
   let tAlive = localFaction === 'Syndicate' && ctx.playerManager.playerHealth > 0 ? 1 : 0;
   for (let i = 0; i < ctx.bots.length; i++) {
@@ -1902,6 +1945,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
       name: settingsStore.settings.callsign || 'Operator',
       faction: localFaction,
       isAlive: ctx.playerManager.playerHealth > 0,
+      hp: ctx.playerManager.playerHealth,
       cash: ctx.economy.cash,
       primaryWeaponId: ctx.inventory.slots[1]?.weaponId ?? null,
       secondaryWeaponId: ctx.inventory.slots[2]?.weaponId ?? null,

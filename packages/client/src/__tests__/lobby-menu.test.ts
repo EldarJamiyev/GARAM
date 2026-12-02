@@ -3,6 +3,21 @@ import * as THREE from 'three';
 import { DE_DUST2_COLLIDERS, AABBCollider } from '@garam/shared';
 import { LobbyUI, LOADOUT_CATEGORY_WEAPON_IDS } from '../ui/LobbyUI.js';
 import {
+  CS2_COMPETITIVE_RANKS,
+  CS2_DANGERZONE_RANKS,
+  CS2_FACEIT_LEVELS,
+  CS2_PREMIER_TIERS,
+  CS2_PROFILE_LEVELS,
+  CS2_SERVICE_MEDALS,
+  XP_PER_PROFILE_LEVEL,
+  applyXpGain,
+  buildRankFallbackSvgDataUri,
+  claimServiceMedalPrestige,
+  computeXpProgress,
+  getCompetitiveRankDef,
+  getProfileLevelDef,
+} from '../ui/CS2RankSystem.js';
+import {
   BuyOperatorPreview,
   computeLobbyStageFraming,
   resolvePreviewWeaponId,
@@ -63,12 +78,15 @@ class MockEl {
   public tagName: string;
   public type = '';
   public value = '';
+  public src = '';
+  public alt = '';
   public textContent = '';
   public dataset: Record<string, string> = {};
   public style: Record<string, string> = {};
   public attrs: Record<string, string> = {};
   public children: MockEl[] = [];
   public classList: MockClassList;
+  public onerror: (() => void) | null = null;
   private listeners = new Map<string, Array<(e: Record<string, unknown>) => void>>();
 
   constructor(tagName = 'div', id = '', className = '', attrs: Record<string, string> = {}) {
@@ -132,6 +150,7 @@ interface MockLobbyEnv {
   navTabs: MockEl[];
   loadoutCatTabs: MockEl[];
   opFactionTabs: MockEl[];
+  profileRankCatTabs: MockEl[];
   factionBtns: MockEl[];
   windowListeners: Map<string, Array<(e: Record<string, unknown>) => void>>;
 }
@@ -148,12 +167,46 @@ function createMockLobbyEnv(): MockLobbyEnv {
   reg(new MockEl('section', 'lobby-play-stack'));
   reg(new MockEl('aside', 'lobby-drawer-loadout', 'lobby-drawer'));
   reg(new MockEl('aside', 'lobby-drawer-operators', 'lobby-drawer'));
+  reg(new MockEl('aside', 'lobby-drawer-profile', 'lobby-drawer'));
   reg(new MockEl('aside', 'lobby-drawer-settings', 'lobby-drawer'));
   reg(new MockEl('div', 'lobby-loadout-grid'));
   reg(new MockEl('div', 'lobby-operators-grid'));
+  reg(new MockEl('div', 'lobby-profile-ranks-grid'));
   reg(new MockEl('div', 'loadout-active-summary'));
   reg(new MockEl('div', 'operators-active-summary'));
+  reg(new MockEl('div', 'profile-drawer-summary'));
   reg(new MockEl('span', 'lobby-header-callsign'));
+  reg(new MockEl('div', 'lobby-rank-plaque-btn'));
+  reg(new MockEl('img', 'lobby-competitive-rank-img'));
+  reg(new MockEl('div', 'lobby-profile-emblem-btn'));
+  reg(new MockEl('img', 'lobby-profile-level-img'));
+  reg(new MockEl('img', 'lobby-service-medal-img'));
+  reg(new MockEl('div', 'lobby-profile-trigger-btn'));
+  reg(new MockEl('div', 'lobby-rank-title'));
+  reg(new MockEl('span', 'lobby-profile-level-label'));
+  reg(new MockEl('div', 'lobby-xp-bar-fill'));
+  reg(new MockEl('span', 'lobby-xp-bar-text'));
+  reg(new MockEl('span', 'lobby-notif-count'));
+  reg(new MockEl('button', 'lobby-notif-btn'));
+  reg(new MockEl('img', 'profile-drawer-rank-img'));
+  reg(new MockEl('span', 'profile-drawer-rank-title'));
+  reg(new MockEl('span', 'profile-drawer-rank-sub'));
+  reg(new MockEl('img', 'profile-drawer-level-img'));
+  reg(new MockEl('span', 'profile-drawer-level-title'));
+  reg(new MockEl('span', 'profile-drawer-xp-sub'));
+  reg(new MockEl('button', 'btn-xp-add-500'));
+  reg(new MockEl('button', 'btn-xp-add-2500'));
+  reg(new MockEl('button', 'btn-level-prev'));
+  reg(new MockEl('button', 'btn-level-next'));
+  reg(new MockEl('button', 'btn-level-max'));
+  reg(new MockEl('button', 'btn-claim-service-medal'));
+  reg(new MockEl('button', 'btn-rank-prev'));
+  reg(new MockEl('button', 'btn-rank-next'));
+  reg(new MockEl('button', 'btn-rank-style-toggle'));
+  reg(new MockEl('button', 'open-profile-ranks-btn'));
+  reg(new MockEl('button', 'settings-xp-boost-btn'));
+  reg(new MockEl('button', 'settings-level-up-btn'));
+  reg(new MockEl('button', 'settings-rank-up-btn'));
   reg(new MockEl('button', 'top-settings-btn'));
   reg(new MockEl('button', 'top-sandbox-btn'));
   reg(new MockEl('button', 'topbar-controls-btn'));
@@ -181,6 +234,14 @@ function createMockLobbyEnv(): MockLobbyEnv {
   const opFactionTabs = ['Vanguard', 'Syndicate'].map(
     (f) => new MockEl('button', '', 'lobby-cat-btn', { 'data-op-faction': f })
   );
+  const profileRankCatTabs = [
+    'competitive',
+    'levels',
+    'medals',
+    'premier',
+    'wingman',
+    'collectibles',
+  ].map((cat) => new MockEl('button', '', 'lobby-cat-btn', { 'data-rank-cat': cat }));
   const factionBtns = ['Vanguard', 'Syndicate'].map(
     (f) => new MockEl('button', '', 'lobby-btn', { 'data-faction': f })
   );
@@ -195,6 +256,7 @@ function createMockLobbyEnv(): MockLobbyEnv {
       if (sel === '#lobby-nav-tabs .lobby-nav-tab') return navTabs;
       if (sel === '#loadout-category-tabs .lobby-cat-btn') return loadoutCatTabs;
       if (sel === '#operators-faction-tabs .lobby-cat-btn') return opFactionTabs;
+      if (sel === '#profile-rank-category-tabs .lobby-cat-btn') return profileRankCatTabs;
       if (sel === '#faction-selector .lobby-btn') return factionBtns;
       if (sel === '[data-return-play="true"]') return returnPlayBtns;
       return [];
@@ -213,7 +275,15 @@ function createMockLobbyEnv(): MockLobbyEnv {
     },
   };
 
-  return { byId, navTabs, loadoutCatTabs, opFactionTabs, factionBtns, windowListeners };
+  return {
+    byId,
+    navTabs,
+    loadoutCatTabs,
+    opFactionTabs,
+    profileRankCatTabs,
+    factionBtns,
+    windowListeners,
+  };
 }
 
 describe('GARAM Main Menu / Brand Identity Redesign', () => {
@@ -228,6 +298,12 @@ describe('GARAM Main Menu / Brand Identity Redesign', () => {
     settingsStore.update('preferredOperatorId', 'ct_sas_ctm_sas');
     settingsStore.update('callsign', 'SOVEREIGN-1');
     settingsStore.update('gameMode', 'offline');
+    settingsStore.update('profileLevel', 13);
+    settingsStore.update('profileXp', 2250);
+    settingsStore.update('competitiveRank', 13);
+    settingsStore.update('competitiveIconStyle', 'svg');
+    settingsStore.update('serviceMedalYear', 2026);
+    settingsStore.update('serviceMedalTier', 1);
   });
 
   afterEach(() => {
@@ -517,5 +593,121 @@ describe('GARAM Main Menu / Brand Identity Redesign', () => {
       const projectedCenter = new THREE.Vector3(framing.rightX, 0.91, 0).project(cam);
       expect(projectedCenter.x).toBeCloseTo(0.31, 2);
     }
+  });
+
+  it('implements exact CS2 Profile XP Levels 1-40 (Recruit to Global General) and Competitive Skill Groups 1-18 with verified csgo-rank-icons-main assets', () => {
+    expect(CS2_PROFILE_LEVELS.length).toBe(40);
+    expect(CS2_PROFILE_LEVELS[0].level).toBe(1);
+    expect(CS2_PROFILE_LEVELS[0].title).toBe('Recruit');
+    expect(CS2_PROFILE_LEVELS[39].level).toBe(40);
+    expect(CS2_PROFILE_LEVELS[39].title).toBe('Global General');
+    expect(CS2_PROFILE_LEVELS[39].serviceMedalReady).toBe(true);
+
+    for (const lvl of CS2_PROFILE_LEVELS) {
+      const publicPath = `${CLIENT_ROOT}public/csgo-rank-icons/csgo-rank-icons-main/main/${lvl.iconPath}`;
+      expect(fsMod.existsSync(publicPath), `Missing Profile Rank icon ${publicPath}`).toBe(true);
+    }
+
+    const expectedCompetitiveTitles: ReadonlyArray<[number, string]> = [
+      [1, 'Silver I'],
+      [2, 'Silver II'],
+      [3, 'Silver III'],
+      [4, 'Silver IV'],
+      [5, 'Silver Elite'],
+      [6, 'Silver Elite Master'],
+      [7, 'Gold Nova I'],
+      [8, 'Gold Nova II'],
+      [9, 'Gold Nova III'],
+      [10, 'Gold Nova Master'],
+      [11, 'Master Guardian I'],
+      [12, 'Master Guardian II'],
+      [13, 'Master Guardian Elite'],
+      [14, 'Distinguished Master Guardian'],
+      [15, 'Legendary Eagle'],
+      [16, 'Legendary Eagle Master'],
+      [17, 'Supreme Master First Class'],
+      [18, 'The Global Elite'],
+    ];
+
+    for (const [id, title] of expectedCompetitiveTitles) {
+      const def = getCompetitiveRankDef(id);
+      expect(def.id).toBe(id);
+      expect(def.title).toBe(title);
+      const svgDiskPath = `${CLIENT_ROOT}public/csgo-rank-icons/csgo-rank-icons-main/main/${def.svgPath}`;
+      const cs2PngDiskPath = `${CLIENT_ROOT}public/csgo-rank-icons/csgo-rank-icons-main/main/${def.cs2NewPngPath}`;
+      const wingmanDiskPath = `${CLIENT_ROOT}public/csgo-rank-icons/csgo-rank-icons-main/main/${def.wingmanSvgPath}`;
+      expect(fsMod.existsSync(svgDiskPath), `Missing Competitive SVG ${svgDiskPath}`).toBe(true);
+      expect(fsMod.existsSync(cs2PngDiskPath), `Missing CS2 Competitive PNG ${cs2PngDiskPath}`).toBe(true);
+      expect(fsMod.existsSync(wingmanDiskPath), `Missing Wingman SVG ${wingmanDiskPath}`).toBe(true);
+    }
+
+    expect(CS2_DANGERZONE_RANKS.length).toBe(17);
+    expect(CS2_FACEIT_LEVELS.length).toBe(11);
+    expect(CS2_PREMIER_TIERS.length).toBe(8);
+    expect(CS2_SERVICE_MEDALS.length).toBe(70);
+    expect(buildRankFallbackSvgDataUri('MGE')).toContain('data:image/svg+xml;utf8,');
+  });
+
+  it('progresses XP across Levels 1-40, claims Service Medal prestige at Level 40, and updates LobbyUI & SettingsStore', () => {
+    const step1 = applyXpGain(1, 0, 5500);
+    expect(step1.level).toBe(2);
+    expect(step1.xp).toBe(500);
+    expect(step1.leveledUp).toBe(true);
+    expect(getProfileLevelDef(step1.level).title).toBe('Private');
+
+    const atMax = applyXpGain(39, 4000, 7500);
+    expect(atMax.level).toBe(40);
+    expect(atMax.xp).toBe(XP_PER_PROFILE_LEVEL);
+    expect(atMax.serviceMedalReady).toBe(true);
+    expect(computeXpProgress(40, XP_PER_PROFILE_LEVEL).progressPct).toBe(100);
+
+    const prestige = claimServiceMedalPrestige(40, 2026, 1);
+    expect(prestige.claimed).toBe(true);
+    expect(prestige.newLevel).toBe(1);
+    expect(prestige.newXp).toBe(0);
+    expect(prestige.newMedalTier).toBe(2);
+
+    const env = createMockLobbyEnv();
+    const lobby = new LobbyUI({
+      onDeploy: vi.fn(),
+      onCustomizer: vi.fn(),
+      onSensitivityChanged: vi.fn(),
+      onFovChanged: vi.fn(),
+      onVolumeChanged: vi.fn(),
+      onDifficultyChanged: vi.fn(),
+      onUiClick: vi.fn(),
+    });
+
+    expect(env.byId.get('lobby-rank-title')?.textContent).toBe('MASTER GUARDIAN ELITE');
+    expect(env.byId.get('lobby-profile-level-label')?.textContent).toBe('LVL 13 · MASTER SERGEANT');
+    expect(env.byId.get('lobby-xp-bar-fill')?.style.width).toBe('45%');
+
+    // Open Profile & Ranks drawer by clicking the top-right rank plaque
+    env.byId.get('lobby-rank-plaque-btn')!.click();
+    expect(lobby.getActiveTab()).toBe('profile');
+    expect(env.byId.get('lobby-drawer-profile')?.classList.contains('is-open')).toBe(true);
+    expect(env.byId.get('lobby-profile-ranks-grid')?.children.length).toBe(20);
+
+    // Switch to The Global Elite (18)
+    lobby.setCompetitiveRank(18);
+    expect(settingsStore.settings.competitiveRank).toBe(18);
+    expect(env.byId.get('lobby-rank-title')?.textContent).toBe('THE GLOBAL ELITE');
+    expect(env.byId.get('lobby-competitive-rank-img')?.src).toContain('/matchmaking/18.svg');
+
+    // Toggle to CS2 Remastered Skill Group PNG style
+    env.byId.get('btn-rank-style-toggle')!.click();
+    expect(settingsStore.settings.competitiveIconStyle).toBe('cs2-new');
+    expect(env.byId.get('lobby-competitive-rank-img')?.src).toContain('skillgroup18-new.png');
+
+    // Jump to Level 40 Global General and claim Service Medal prestige
+    env.byId.get('btn-level-max')!.click();
+    expect(settingsStore.settings.profileLevel).toBe(40);
+    expect(env.byId.get('lobby-profile-level-label')?.textContent).toBe('LVL 40 · GLOBAL GENERAL');
+    expect(env.byId.get('lobby-xp-bar-text')?.textContent).toBe('LVL 40 · MEDAL READY');
+
+    env.byId.get('btn-claim-service-medal')!.click();
+    expect(settingsStore.settings.profileLevel).toBe(1);
+    expect(settingsStore.settings.serviceMedalTier).toBe(2);
+    expect(env.byId.get('lobby-profile-level-label')?.textContent).toBe('LVL 1 · RECRUIT');
   });
 });

@@ -276,8 +276,8 @@ export class RadarRenderer {
     ctx.arc(half, half, half - 2, 0, Math.PI * 2);
     ctx.clip();
 
-    // Deep tactical slate radar backdrop
-    ctx.fillStyle = 'rgba(10, 15, 24, 0.94)';
+    // CS2 muted slate tactical radar backdrop
+    ctx.fillStyle = 'rgba(22, 27, 34, 0.90)';
     ctx.fillRect(0, 0, this.size, this.size);
 
     // Rotate map relative to player facing direction unless overview/north-locked mode is enabled
@@ -377,15 +377,15 @@ export class RadarRenderer {
       }
     }
 
-    // 2. Active Bombsite Zones
+    // 2. Active Bombsite Zones (CS2 subtle amber site markers)
     const drawSite = (site: { center: { x: number; z: number }; radius: number }, label: string, hex: string) => {
       const sx = (site.center.x - playerX) * s;
       const sy = (site.center.z - playerZ) * s;
-      ctx.fillStyle = label === 'A' ? 'rgba(249, 115, 22, 0.22)' : 'rgba(56, 189, 248, 0.22)';
+      ctx.fillStyle = 'rgba(234, 152, 56, 0.16)';
       ctx.strokeStyle = hex;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.arc(sx, sy, site.radius * s, 0, Math.PI * 2);
+      ctx.arc(sx, sy, Math.max(8, site.radius * s * 0.85), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
@@ -393,15 +393,15 @@ export class RadarRenderer {
       ctx.translate(sx, sy);
       ctx.rotate(-radarRot);
       ctx.fillStyle = hex;
-      ctx.font = 'bold 11px sans-serif';
+      ctx.font = '700 10px "Barlow Condensed", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, 0);
+      ctx.fillText(label, 0, 0.5);
       ctx.restore();
     };
-    drawSite(this.bombsites.A, 'A', '#fb923c');
+    drawSite(this.bombsites.A, 'A', '#f5a642');
     if (this.bombsites.B) {
-      drawSite(this.bombsites.B, 'B', '#38bdf8');
+      drawSite(this.bombsites.B, 'B', '#f5a642');
     }
 
     // 3. Active Smoke Clouds on Radar
@@ -457,25 +457,31 @@ export class RadarRenderer {
 
     ctx.restore(); // End map rotation
 
-    // 6. Local Player Center Marker & 90° FOV Cone
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    // 6. Local Player Center Marker & Subtle CS2 FOV Cone
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.14)';
     ctx.beginPath();
     ctx.moveTo(half, half);
-    ctx.arc(half, half, 42, -Math.PI * 0.75, -Math.PI * 0.25);
+    ctx.arc(half, half, 38, -Math.PI * 0.72, -Math.PI * 0.28);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 1.5;
+    // Subtle directional chevron + cyan CS2 operator dot
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = 'rgba(10, 14, 20, 0.9)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(half, half - 6);
-    ctx.lineTo(half + 4.5, half + 4.5);
-    ctx.lineTo(half, half + 2.5);
-    ctx.lineTo(half - 4.5, half + 4.5);
+    ctx.moveTo(half, half - 6.5);
+    ctx.lineTo(half + 4.2, half + 3.2);
+    ctx.lineTo(half, half + 1.4);
+    ctx.lineTo(half - 4.2, half + 3.2);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.arc(half, half - 0.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }

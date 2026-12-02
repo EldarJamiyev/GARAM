@@ -380,6 +380,12 @@ describe('DE_DUST2 Real GLB Watertight Colliders & Tactical Navigation', () => {
     const upperBExitEast = ramWall({ x: -50.5, y: 5.75, z: -40.0 }, -Math.PI * 0.5, true, true);
     expect(upperBExitEast.x).toBeLessThan(-48.8);
     expect(upperBExitEast.minY).toBeGreaterThanOrEqual(5.7);
+
+    // 5. B Doors South and North wooden leaves strictly block standing/crouch clipping
+    const bDoorSouthFromInside = ramWall({ x: -35.8, y: 4.875, z: -57.1 }, -Math.PI * 0.5, false, false);
+    expect(bDoorSouthFromInside.x).toBeLessThan(-34.95);
+    const bDoorNorthFromOutside = ramWall({ x: -31.0, y: 4.875, z: -54.0 }, Math.PI * 0.5, false, false);
+    expect(bDoorNorthFromOutside.x).toBeGreaterThan(-31.85);
   });
 
   it('guarantees zero void-fall leaks or skybox rooftop climbs across all Walk, Crouch, and Jump-Tuck reachable space', () => {
