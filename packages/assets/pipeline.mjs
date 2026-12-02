@@ -266,6 +266,37 @@ const hashBlob = (directory, path) =>
 // `verify` remains the full wire-byte check. With `base`, read Git's HEAD tree:
 // every path is checked, and contents changed since `base` are hashed from
 // blobs, which suits a blobless CI checkout.
+export function releasePackIndexCoversManifest(index, manifest) {
+  if (
+    !index ||
+    index.tag !== "cs2go-assets-v1" ||
+    !Array.isArray(index.parts) ||
+    index.parts.length === 0
+  )
+    return false;
+
+  let packedFiles = 0;
+  for (let position = 0; position < index.parts.length; position++) {
+    const part = index.parts[position];
+    const expectedName = `cs2go-assets-part-${String(position + 1).padStart(2, "0")}.zip`;
+    if (
+      !part ||
+      part.name !== expectedName ||
+      !Number.isSafeInteger(part.files) ||
+      part.files <= 0 ||
+      !Number.isSafeInteger(part.bytes) ||
+      part.bytes <= 0
+    )
+      return false;
+    packedFiles += part.files;
+  }
+
+  const nonEmptyManifestFiles = Object.values(manifest.files).filter(
+    (entry) => Number.isSafeInteger(entry?.bytes) && entry.bytes > 0,
+  ).length;
+  return packedFiles === nonEmptyManifestFiles;
+}
+
 export async function staleSources(manifest, { directory = root, base } = {}) {
   const expected = new Map(
     Object.entries(manifest.files).map(([path, entry]) => [entry.input ?? path, entry]),
@@ -293,6 +324,20 @@ export async function staleSources(manifest, { directory = root, base } = {}) {
         ),
       )
     : undefined;
+  // In Git-tree preflight mode, large runtime assets may intentionally live in
+  // the cs2go-assets-v1 release archives rather than Git blobs. Only trust that
+  // omission when the checked-in pack index accounts for every non-empty
+  // manifest entry. The publishing host still runs full assets:verify against
+  // the extracted archive contents before anything can reach the CDN.
+  let releasePacksCoverAssets = false;
+  if (base) {
+    try {
+      const packIndex = JSON.parse(await readFile(join(directory, "release-packs.json"), "utf8"));
+      releasePacksCoverAssets = releasePackIndexCoversManifest(packIndex, manifest);
+    } catch {
+      // An absent or invalid pack index means missing sources remain errors.
+    }
+  }
   const memo = base ? undefined : await identities(directory, true);
   const problems = [];
   let cursor = 0;
@@ -330,7 +375,11 @@ export async function staleSources(manifest, { directory = root, base } = {}) {
     }),
   );
   await memo?.save(true);
-  for (const path of expected.keys()) problems.push(`missing: ${path}`);
+  for (const [path, entry] of expected) {
+    if (base && releasePacksCoverAssets && Number.isSafeInteger(entry.bytes) && entry.bytes > 0)
+      continue;
+    problems.push(`missing: ${path}`);
+  }
   return problems.sort();
 }
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "check") {

@@ -20,6 +20,7 @@ import {
   transportPath,
   sha256,
   BROTLI_QUALITY,
+  releasePackIndexCoversManifest,
 } from "./pipeline.mjs";
 import {
   assetBase,
@@ -27,6 +28,48 @@ import {
   rewriteAssetUrls,
   startupHints,
 } from "../../scripts/build-assets.mjs";
+
+test("release-pack index must cover every non-empty manifest asset before Git preflight can accept archived files", () => {
+  const manifest = {
+    files: {
+      "tracked.svg": { bytes: 120 },
+      "archived/model.glb.gz": { bytes: 2048 },
+      "archived/skin.webp": { bytes: 512 },
+      "empty.txt": { bytes: 0 },
+    },
+  };
+  const valid = {
+    tag: "cs2go-assets-v1",
+    parts: [
+      { name: "cs2go-assets-part-01.zip", files: 2, bytes: 4096 },
+      { name: "cs2go-assets-part-02.zip", files: 1, bytes: 2048 },
+    ],
+  };
+
+  assert.equal(releasePackIndexCoversManifest(valid, manifest), true);
+  assert.equal(releasePackIndexCoversManifest({ ...valid, tag: "other-release" }, manifest), false);
+  assert.equal(
+    releasePackIndexCoversManifest(
+      { ...valid, parts: [{ ...valid.parts[0], name: "wrong.zip" }, valid.parts[1]] },
+      manifest,
+    ),
+    false,
+  );
+  assert.equal(
+    releasePackIndexCoversManifest(
+      { ...valid, parts: [{ ...valid.parts[0], files: 1 }, valid.parts[1]] },
+      manifest,
+    ),
+    false,
+  );
+  assert.equal(
+    releasePackIndexCoversManifest(
+      { ...valid, parts: [{ ...valid.parts[0], bytes: 0 }, valid.parts[1]] },
+      manifest,
+    ),
+    false,
+  );
+});
 
 test("incremental preparation preserves cold output and rechecks changed and added files", async () => {
   const root = await mkdtemp(join(tmpdir(), "cs2go-incremental-assets-"));
