@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin, type ViteDevServer, type PreviewServer } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const CLIENT_PUBLIC_DIR = path.resolve(__dirname, 'public');
@@ -129,7 +130,7 @@ function getZipIndex(): ZipIndexFile | null {
 let indexerPromise: Promise<{ extractEntryFromRelease: (entry: ZipIndexEntry) => Promise<Buffer> }> | null = null;
 function loadIndexer() {
   if (!indexerPromise) {
-    indexerPromise = import(/* @vite-ignore */ CS2GO_INDEXER_MODULE) as Promise<{
+    indexerPromise = import(/* @vite-ignore */ pathToFileURL(CS2GO_INDEXER_MODULE).href) as Promise<{
       extractEntryFromRelease: (entry: ZipIndexEntry) => Promise<Buffer>;
     }>;
   }

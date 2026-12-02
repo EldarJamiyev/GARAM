@@ -629,11 +629,15 @@ export class SceneManager {
   }
 
   public configureMapAtmosphere(mapId: string): void {
-    if (mapId === 'cs_office') this.configureOfficeAtmosphere();
-    else if (mapId === 'de_nuke' || mapId === 'cs2_nuke') this.configureNukeAtmosphere();
-    else if (mapId === 'de_inferno' || mapId === 'cs2_inferno') this.configureInfernoAtmosphere();
-    else if (mapId === 'fy_snow') this.configureSnowAtmosphere();
-    else this.configureDust2Atmosphere();
+    if (mapId === 'cs_office' || mapId === 'cs_office_glb') {
+      this.configureOfficeAtmosphere();
+      this.horizonMesh.visible = false;
+    } else if (mapId === 'cs_assault' || mapId === 'cs_italy' || mapId === 'de_mirage') {
+      this.configureDust2Atmosphere();
+      this.horizonMesh.visible = false;
+    } else {
+      this.configureDust2Atmosphere();
+    }
   }
 
   /**

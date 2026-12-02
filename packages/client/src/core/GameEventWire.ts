@@ -135,7 +135,7 @@ const customizerPromises = new WeakMap<GameContext, Promise<CustomizerUI>>();
 
 export function getBotMapConfigForMap(mapId: ActiveMapId): BotMapConfig {
   switch (mapId) {
-    case 'cs_office':
+    case 'cs_office_glb':
     case 'cs_assault':
     case 'cs_italy':
       return CS_OFFICE_BOT_MAP_CONFIG;
@@ -146,11 +146,30 @@ export function getBotMapConfigForMap(mapId: ActiveMapId): BotMapConfig {
   }
 }
 
+export function applyUpdatedMapGeometry(
+  ctx: GameContext,
+  updated?: { blocks: MapBlockCollider[]; colliders: AABBCollider[] }
+): void {
+  if (!updated) return;
+  ctx.blocks = updated.blocks;
+  ctx.colliders = updated.colliders;
+  ctx.spatialGrid = new SpatialGrid(ctx.blocks, 6);
+  ctx.audio.setMapAcoustics(ctx.blocks, ctx.spatialGrid);
+  ctx.networkClient?.setMapColliders(ctx.colliders, ctx.spatialGrid);
+  for (const bot of ctx.bots) {
+    bot.rig?.setRagdollWorld(ctx.blocks, ctx.spatialGrid);
+  }
+}
+
 export function buildArenaMap(
   mapId: ActiveMapId,
   worldScene: THREE.Scene,
   droppedWeapons: DroppedWeaponManager,
-  onDust2Ready?: (culler?: MapVisibilityCuller | null, config?: Cs2goMapConfig | null) => void,
+  onDust2Ready?: (
+    culler?: MapVisibilityCuller | null,
+    config?: Cs2goMapConfig | null,
+    updatedGeometry?: { blocks: MapBlockCollider[]; colliders: AABBCollider[] }
+  ) => void,
   sceneManager?: SceneManager
 ): { blocks: MapBlockCollider[]; colliders: AABBCollider[]; bots: BotEntity[] } {
   switch (mapId) {
@@ -163,7 +182,7 @@ export function buildArenaMap(
               isSoftwareGl: sceneManager.isSoftwareGl,
             }
           : undefined,
-        onGlbReady: ({ culler, config }) => {
+        onGlbReady: ({ culler, config, blocks, colliders }) => {
           const desc = getMapDescriptor(mapId);
           const mapCenter = {
             x: (desc.bounds.minX + desc.bounds.maxX) * 0.5,
@@ -171,7 +190,11 @@ export function buildArenaMap(
             z: (desc.bounds.minZ + desc.bounds.maxZ) * 0.5,
           };
           sceneManager?.applyCs2goConfigAtmosphere(config, mapCenter);
-          onDust2Ready?.(culler ?? null, config ?? null);
+          onDust2Ready?.(
+            culler ?? null,
+            config ?? null,
+            blocks && colliders ? { blocks, colliders } : undefined
+          );
         },
         onTexturesHydrated: () => {
           sceneManager?.invalidateShadows();
@@ -179,8 +202,10 @@ export function buildArenaMap(
       });
     case 'cs_assault':
     case 'cs_italy':
-    case 'cs_office':
-      return buildImportedGlbMap(mapId, worldScene, () => onDust2Ready?.(null, null));
+    case 'cs_office_glb':
+      return buildImportedGlbMap(mapId, worldScene, (updated) =>
+        onDust2Ready?.(null, null, updated)
+      );
     default:
       return buildDeDust2Map(worldScene, () => onDust2Ready?.(null, null));
   }
@@ -555,7 +580,8 @@ export function switchActiveMap(ctx: GameContext, mapId: ActiveMapId): void {
     mapId,
     ctx.worldScene,
     ctx.droppedWeapons,
-    (culler) => {
+    (culler, _cfg, updated) => {
+      applyUpdatedMapGeometry(ctx, updated);
       ctx.sceneManager?.setMapVisibility(culler ?? null);
       if (ctx.renderer) {
         ctx.radar.bakeFromScene(ctx.renderer, ctx.worldScene);

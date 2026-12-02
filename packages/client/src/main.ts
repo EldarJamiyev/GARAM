@@ -27,7 +27,7 @@ import { PerfMonitor } from './core/PerfMonitor.js';
 import {
   GameContext, buildUtilityCallbacks, buildBotAICallbacks, buildWeaponControllerCallbacks,
   buildRoundCallbacks, buildInputManagerCallbacks, buildBuyMenuCallbacks, buildLobbyCallbacks,
-  buildNetworkCallbacks, stepMatchFrame, buildArenaMap, getBotMapConfigForMap, initCS16Systems,
+  buildNetworkCallbacks, stepMatchFrame, applyUpdatedMapGeometry, buildArenaMap, getBotMapConfigForMap, initCS16Systems,
 } from './core/GameEventWire.js';
 
 const _playerFeet = new THREE.Vector3();
@@ -113,15 +113,21 @@ export class GaramGame {
     const spawnPos = { x: baseSpawn.x, y: baseSpawn.y, z: baseSpawn.z };
     const player = new KinematicPlayerController(spawnPos.x, spawnPos.y, spawnPos.z);
 
-    const mapData = buildArenaMap(mapDesc.id as import('./core/SettingsStore.js').ActiveMapId, this.sceneManager.worldScene, droppedWeapons, (culler) => {
-      this.sceneManager.setMapVisibility(culler ?? null);
-      radar.bakeFromScene(this.renderer, this.sceneManager.worldScene);
-      this.sceneManager.invalidateShadows();
-    }, this.sceneManager);
+    let ctxRef!: GameContext;
+    const mapData = buildArenaMap(
+      mapDesc.id as import('./core/SettingsStore.js').ActiveMapId,
+      this.sceneManager.worldScene,
+      droppedWeapons,
+      (culler, _cfg, updated) => {
+        if (ctxRef) applyUpdatedMapGeometry(ctxRef, updated);
+        this.sceneManager.setMapVisibility(culler ?? null);
+        radar.bakeFromScene(this.renderer, this.sceneManager.worldScene);
+        this.sceneManager.invalidateShadows();
+      },
+      this.sceneManager
+    );
     if (mapDesc.id !== 'de_dust2') radar.bakeFromScene(this.renderer, this.sceneManager.worldScene);
     const spatialGrid = new SpatialGrid(mapData.blocks, 6);
-
-    let ctxRef!: GameContext;
     const utilityManager = new UtilityManager(
       this.sceneManager.worldScene,
       audio,

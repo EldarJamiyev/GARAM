@@ -61,6 +61,8 @@ export interface MapBounds {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** Optional fallback floor plane Y; set to `null` for maps whose playable floors are below y=0 (e.g. Mirage). */
+  floorY?: number | null;
 }
 
 export const DEFAULT_MAP_BOUNDS: MapBounds = {
@@ -813,10 +815,15 @@ export class KinematicPlayerController {
       }
     }
 
-    // Floor plane (y = 0) fallback or smooth step-down onto y = 0
-    if (newY <= 0 || (allowDownStepSnap && bestLandingY === -Infinity && newY <= KINEMATICS.STEP_HEIGHT)) {
-      if (0 > bestLandingY) {
-        bestLandingY = 0;
+    // Optional fallback floor plane (disabled when bounds.floorY === null, e.g. Mirage negative-Y geometry)
+    const fallbackFloorY = bounds.floorY === undefined ? 0 : bounds.floorY;
+    if (
+      fallbackFloorY !== null &&
+      (newY <= fallbackFloorY ||
+        (allowDownStepSnap && bestLandingY === -Infinity && newY <= fallbackFloorY + KINEMATICS.STEP_HEIGHT))
+    ) {
+      if (fallbackFloorY > bestLandingY) {
+        bestLandingY = fallbackFloorY;
       }
     }
 

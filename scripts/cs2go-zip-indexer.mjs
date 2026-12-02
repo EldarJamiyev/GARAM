@@ -35,20 +35,25 @@ export async function resolvePartUrl(partNum) {
 }
 
 async function fetchRange(url, start, end, retries = 3) {
+  let lastErr;
   for (let attempt = 0; attempt < retries; attempt++) {
-    const resp = await fetch(url, {
-      headers: { Range: `bytes=${start}-${end}` },
-      redirect: 'follow',
-    });
-    if (resp.status === 206 || resp.status === 200) {
-      return Buffer.from(await resp.arrayBuffer());
+    try {
+      const resp = await fetch(url, {
+        headers: { Range: `bytes=${start}-${end}` },
+        redirect: 'follow',
+      });
+      if (resp.status === 206 || resp.status === 200) {
+        return Buffer.from(await resp.arrayBuffer());
+      }
+      lastErr = new Error(`Range ${start}-${end} on ${url} failed: HTTP ${resp.status}`);
+    } catch (err) {
+      lastErr = err;
     }
-    if (attempt === retries - 1) {
-      throw new Error(`Range ${start}-${end} on ${url} failed: HTTP ${resp.status}`);
+    if (attempt < retries - 1) {
+      await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
     }
-    await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
   }
-  throw new Error('Unreachable');
+  throw lastErr ?? new Error('Range fetch failed');
 }
 
 function findEocdOffset(buf) {
@@ -164,16 +169,23 @@ export async function buildZipIndex(outPath) {
 
 export async function extractEntryFromRelease(entry) {
   const [partNum, localOffset, compSize, _uncompSize, method] = entry;
-  const info = await resolvePartUrl(partNum);
+  let info = await resolvePartUrl(partNum);
   // Fetch local header + extra padding + compressed data in one shot
   const probeExtra = 512;
   const fetchEnd = Math.min(info.size - 1, localOffset + 30 + probeExtra + compSize - 1);
-  let buf = await fetchRange(info.url, localOffset, fetchEnd);
+  let buf;
+  try {
+    buf = await fetchRange(info.url, localOffset, fetchEnd);
+  } catch {
+    resolvedPartUrls.delete(partNum);
+    info = await resolvePartUrl(partNum);
+    buf = await fetchRange(info.url, localOffset, fetchEnd);
+  }
   if (buf.readUInt32LE(0) !== LFH_SIG) {
     // URL signed token might have expired; refresh once
     resolvedPartUrls.delete(partNum);
-    const refreshed = await resolvePartUrl(partNum);
-    buf = await fetchRange(refreshed.url, localOffset, fetchEnd);
+    info = await resolvePartUrl(partNum);
+    buf = await fetchRange(info.url, localOffset, fetchEnd);
   }
   const nameLen = buf.readUInt16LE(26);
   const extraLen = buf.readUInt16LE(28);

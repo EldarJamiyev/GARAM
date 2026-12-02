@@ -1098,7 +1098,11 @@ export class LobbyUI {
         image.alt = `${skin.name} finish`;
         image.onerror = () => {
           image.onerror = null;
-          image.src = `/icons/${this.selectedSkinWeaponId.replace(/_/g, '-')}.png`;
+          const iconSlug =
+            this.selectedSkinWeaponId === 'garam-47'
+              ? 'ak-47'
+              : this.selectedSkinWeaponId.replace(/_/g, '-');
+          image.src = `/icons/${iconSlug}.png`;
           image.style.opacity = '0.5';
         };
 

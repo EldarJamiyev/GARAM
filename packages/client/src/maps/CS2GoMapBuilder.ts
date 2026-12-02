@@ -9,6 +9,7 @@ import { OperatorRig } from '../render/OperatorRig.js';
 import { AssetManager } from '../render/AssetManager.js';
 import { CS2GO_MAP_SLUG, resolveCs2goUrl } from '../render/CS2GoAssetCatalog.js';
 import { MapVisibilityCuller, type MapVisibilityData } from '../render/MapVisibilityCuller.js';
+import { extractGlbMeshColliders } from './GlbColliderBuilder.js';
 import {
   extractMaterialManifestUrls,
   hydrateCs2goMapMaterials,
@@ -79,6 +80,8 @@ export interface Cs2goMapReadyPayload {
   srcSlug: string;
   culler: MapVisibilityCuller | null;
   config: Cs2goMapConfig | null;
+  blocks?: MapBlockCollider[];
+  colliders?: AABBCollider[];
 }
 
 export interface Cs2goArenaBuildOptions {
@@ -168,6 +171,21 @@ export function buildCs2goArenaMap(
     glbRoot.name = `${mapId}_cs2go_glb`;
     root.add(glbRoot);
 
+    // Supplement any missing floor tiles on Mirage (e.g. A-site / B-site courtyards)
+    let updatedBlocks: MapBlockCollider[] | undefined;
+    let updatedColliders: AABBCollider[] | undefined;
+    if (mapId === 'de_mirage') {
+      const extraFloors = extractGlbMeshColliders(glbRoot, {
+        cellSize: 1.0,
+        floorsOnly: true,
+        existingBlocks: desc.blocks as MapBlockCollider[],
+      });
+      if (extraFloors.blocks.length > 0) {
+        updatedBlocks = [...(desc.blocks as MapBlockCollider[]), ...extraFloors.blocks];
+        updatedColliders = [...(desc.colliders as AABBCollider[]), ...extraFloors.colliders];
+      }
+    }
+
     let culler: MapVisibilityCuller | null = null;
     const visJson = await fetchJsonOptional<MapVisibilityData>(`/models/maps/${srcSlug}-visibility.json`, signal);
     if (visJson && !signal.aborted && root.parent) {
@@ -180,7 +198,14 @@ export function buildCs2goArenaMap(
       mainManifests.length > 0 ? `STREAMING ${desc.displayName} TEXTURES` : `${desc.displayName} READY`
     );
 
-    options?.onGlbReady?.({ root, srcSlug, culler, config });
+    options?.onGlbReady?.({
+      root,
+      srcSlug,
+      culler,
+      config,
+      blocks: updatedBlocks,
+      colliders: updatedColliders,
+    });
 
     const transferHydratedTextures = (subRoot: THREE.Object3D) => {
       const subTex = subRoot.userData.hydratedTextures as THREE.Texture[] | undefined;

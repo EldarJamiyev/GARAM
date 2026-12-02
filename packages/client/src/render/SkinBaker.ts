@@ -119,6 +119,75 @@ interface OriginalMaterialMaps {
 
 const originalMaterialCache = new WeakMap<THREE.MeshStandardMaterial, OriginalMaterialMaps>();
 
+interface RawPaintPass {
+  textures?: Record<string, string>;
+  variables?: Record<string, unknown>;
+}
+interface RawPaintJson {
+  targets?: Array<{ passes?: RawPaintPass[] }>;
+}
+
+const paintJsonCache = new Map<string, RawPaintJson | null>();
+const rgbaTexCache = new Map<string, Promise<{ width: number; height: number; data: Uint8Array } | null>>();
+
+function rgbFloatToHex(arr: unknown): string | null {
+  if (!Array.isArray(arr) || arr.length < 3) return null;
+  const to255 = (v: number) => Math.max(0, Math.min(255, Math.round(Math.pow(Math.max(0, v), 1 / 2.2) * 255)));
+  const r = to255(Number(arr[0]) || 0);
+  const g = to255(Number(arr[1]) || 0);
+  const b = to255(Number(arr[2]) || 0);
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+async function fetchPaintJson(skinId: string): Promise<RawPaintJson | null> {
+  if (!skinId || skinId.startsWith('garam_')) return null;
+  if (paintJsonCache.has(skinId)) return paintJsonCache.get(skinId) ?? null;
+  if (typeof fetch !== 'function' || typeof window === 'undefined') return null;
+  try {
+    const resp = await fetchCs2goAsset(`/skins/paints/${skinId}.json`);
+    const data = resp.ok ? ((await resp.json()) as RawPaintJson) : null;
+    paintJsonCache.set(skinId, data);
+    return data;
+  } catch {
+    paintJsonCache.set(skinId, null);
+    return null;
+  }
+}
+
+function fetchDecodedRgbaGz(assetPath: string): Promise<{ width: number; height: number; data: Uint8Array } | null> {
+  if (!assetPath || typeof fetch !== 'function' || typeof window === 'undefined') return Promise.resolve(null);
+  const existing = rgbaTexCache.get(assetPath);
+  if (existing) return existing;
+  const task = (async () => {
+    try {
+      const resp = await fetchCs2goAsset(assetPath);
+      if (!resp.ok) return null;
+      let rawBytes: Uint8Array;
+      if (assetPath.endsWith('.gz') && typeof DecompressionStream !== 'undefined' && resp.body) {
+        const ds = new DecompressionStream('gzip');
+        const decompressed = await new Response(resp.body.pipeThrough(ds)).arrayBuffer();
+        rawBytes = new Uint8Array(decompressed);
+      } else {
+        rawBytes = new Uint8Array(await resp.arrayBuffer());
+      }
+      if (rawBytes.byteLength < 12) return null;
+      const view = new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength);
+      const width = view.getUint32(0, true);
+      const height = view.getUint32(4, true);
+      const expected = width * height * 4;
+      if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || rawBytes.byteLength < 8 + expected) {
+        return null;
+      }
+      return { width, height, data: rawBytes.subarray(8, 8 + expected) };
+    } catch {
+      return null;
+    }
+  })();
+  if (rgbaTexCache.size > 40) rgbaTexCache.clear();
+  rgbaTexCache.set(assetPath, task);
+  return task;
+}
+
 export class SkinBaker {
   private static instance: SkinBaker | null = null;
   private catalogPromise: Promise<SkinCatalogEntry[]> | null = null;
@@ -222,9 +291,29 @@ export class SkinBaker {
       if (hasGpu) backend = 'webgpu';
     }
 
-    const albedoMap = this.synthesizeFinishTexture(entry, sel.wear, sel.seed);
+    const paintData = await fetchPaintJson(entry.id);
+    const pass0 = paintData?.targets?.[0]?.passes?.[0];
+    const vars = pass0?.variables ?? {};
+    const texMap = pass0?.textures ?? {};
+
+    const realColors: [string, string, string, string] | null = (() => {
+      const c0 = rgbFloatToHex(vars['g_vColor0']);
+      const c1 = rgbFloatToHex(vars['g_vColor1']);
+      const c2 = rgbFloatToHex(vars['g_vColor2']);
+      const c3 = rgbFloatToHex(vars['g_vColor3']);
+      if (c0 && c1 && c2) return [c0, c1, c2, c3 ?? c0];
+      return null;
+    })();
+
+    let albedoMap = await this.bakeRealPaintTexture(texMap, vars, sel.wear);
+    if (!albedoMap) {
+      albedoMap = this.synthesizeFinishTexture(entry, sel.wear, sel.seed, realColors);
+    }
+
+    const paintRough = typeof vars['g_flPaintRoughness'] === 'number' ? vars['g_flPaintRoughness'] : 0.28;
+    const paintMetal = typeof vars['g_flPaintMetalness'] === 'number' ? vars['g_flPaintMetalness'] : 0.45;
     const condition = wearConditionLabel(sel.wear);
-    const accentHex = SKIN_RARITY_COLORS[entry.rarity] ?? '#3b9eff';
+    const accentHex = realColors?.[0] ?? SKIN_RARITY_COLORS[entry.rarity] ?? '#3b9eff';
 
     const baked: BakedSkinResult = {
       key: cacheKey,
@@ -236,8 +325,8 @@ export class SkinBaker {
       seed: sel.seed,
       backend,
       accentHex,
-      roughnessScalar: Math.min(0.95, 0.22 + sel.wear * 0.65),
-      metalnessScalar: Math.max(0.15, 0.86 - sel.wear * 0.55),
+      roughnessScalar: Math.min(0.95, Math.max(0.12, paintRough + sel.wear * 0.55)),
+      metalnessScalar: Math.max(0.05, Math.min(0.95, paintMetal - sel.wear * 0.25)),
       albedoMap,
       dispose: () => {
         albedoMap?.dispose();
@@ -255,10 +344,110 @@ export class SkinBaker {
     return baked;
   }
 
+  private async bakeRealPaintTexture(
+    texMap: Record<string, string>,
+    vars: Record<string, unknown>,
+    wear: number
+  ): Promise<THREE.Texture | null> {
+    if (typeof document === 'undefined') return null;
+    const patternPath = texMap['g_tPattern'];
+    const colorPath = texMap['g_tColor'];
+    const [patternImg, colorImg] = await Promise.all([
+      patternPath ? fetchDecodedRgbaGz(patternPath) : Promise.resolve(null),
+      colorPath ? fetchDecodedRgbaGz(colorPath) : Promise.resolve(null),
+    ]);
+    const src = patternImg ?? colorImg;
+    if (!src) return null;
+
+    const c0 = (vars['g_vColor0'] as number[] | undefined) ?? [1, 1, 1];
+    const c1 = (vars['g_vColor1'] as number[] | undefined) ?? c0;
+    const c2 = (vars['g_vColor2'] as number[] | undefined) ?? c0;
+    const c3 = (vars['g_vColor3'] as number[] | undefined) ?? c0;
+    const isPatternTint = Boolean(patternImg && vars['g_vColor0']);
+
+    const outSize = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = outSize;
+    canvas.height = outSize;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const imgData = ctx.createImageData(outSize, outSize);
+    const dst = imgData.data;
+
+    const scale = typeof vars['g_flPatternTexCoordScale'] === 'number' && vars['g_flPatternTexCoordScale'] > 0
+      ? vars['g_flPatternTexCoordScale']
+      : 1.0;
+
+    const to255 = (lin: number) => Math.max(0, Math.min(255, Math.round(Math.pow(Math.max(0, lin), 1 / 2.2) * 255)));
+    const pData = src.data;
+    const pw = src.width;
+    const ph = src.height;
+
+    for (let y = 0; y < outSize; y++) {
+      const sy = Math.floor(((y / outSize) * scale * ph) % ph);
+      for (let x = 0; x < outSize; x++) {
+        const sx = Math.floor(((x / outSize) * scale * pw) % pw);
+        const si = (sy * pw + sx) * 4;
+        const di = (y * outSize + x) * 4;
+
+        let r = pData[si];
+        let g = pData[si + 1];
+        let b = pData[si + 2];
+        const a = pData[si + 3];
+
+        if (isPatternTint) {
+          // CS2 pattern mask channels blend g_vColor0..3
+          const w0 = Math.max(0, 1 - (r + g + b) / 255);
+          const w1 = r / 255;
+          const w2 = g / 255;
+          const w3 = b / 255;
+          const linR = w0 * c0[0] + w1 * c1[0] + w2 * c2[0] + w3 * c3[0];
+          const linG = w0 * c0[1] + w1 * c1[1] + w2 * c2[1] + w3 * c3[1];
+          const linB = w0 * c0[2] + w1 * c1[2] + w2 * c2[2] + w3 * c3[2];
+          r = to255(linR);
+          g = to255(linG);
+          b = to255(linB);
+        }
+
+        // Blend subtle AO / base weapon shading from g_tColor if available
+        if (colorImg && isPatternTint) {
+          const cx = Math.floor((x / outSize) * colorImg.width);
+          const cy = Math.floor((y / outSize) * colorImg.height);
+          const ci = (cy * colorImg.width + cx) * 4;
+          const ao = 0.45 + 0.55 * ((colorImg.data[ci] + colorImg.data[ci + 1] + colorImg.data[ci + 2]) / 765);
+          r = Math.min(255, Math.round(r * ao));
+          g = Math.min(255, Math.round(g * ao));
+          b = Math.min(255, Math.round(b * ao));
+        }
+
+        if (wear > 0.05 && ((si ^ (di >> 2)) & 31) === 0 && Math.random() < wear * 0.25) {
+          r = Math.round(r * 0.72 + 70);
+          g = Math.round(g * 0.72 + 70);
+          b = Math.round(b * 0.72 + 72);
+        }
+
+        dst[di] = r;
+        dst[di + 1] = g;
+        dst[di + 2] = b;
+        dst[di + 3] = a > 0 ? a : 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.flipY = false;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
   private synthesizeFinishTexture(
     entry: SkinCatalogEntry,
     wear: number,
-    seed: number
+    seed: number,
+    realColors?: [string, string, string, string] | null
   ): THREE.CanvasTexture | null {
     if (typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
@@ -268,7 +457,9 @@ export class SkinBaker {
     if (!ctx) return null;
 
     const rand = parkMillerStream(seed + entry.paint * 17 + entry.weapon * 31);
-    const [primary, accent, dark] = RARITY_PALETTES[entry.rarity] ?? ['#2563eb', '#38bdf8', '#0f172a'];
+    const [primary, accent, dark] = realColors
+      ? [realColors[0], realColors[1], realColors[2]]
+      : (RARITY_PALETTES[entry.rarity] ?? ['#2563eb', '#38bdf8', '#0f172a']);
 
     const grad = ctx.createLinearGradient(0, 0, 512 * (0.5 + rand() * 0.5), 512);
     grad.addColorStop(0, dark);

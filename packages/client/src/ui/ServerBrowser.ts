@@ -139,7 +139,7 @@ export function mapDisplayLabel(mapId: string): string {
     de_mirage: 'Mirage',
     cs_assault: 'Assault',
     cs_italy: 'Italy',
-    cs_office: 'Office',
+    cs_office_glb: 'Office',
   };
   return mapLabels[mapId as ActiveMapId] ?? mapId.toUpperCase();
 }

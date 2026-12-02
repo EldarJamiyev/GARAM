@@ -8,7 +8,7 @@ export type ActiveMapId =
   | 'de_mirage'
   | 'cs_assault'
   | 'cs_italy'
-  | 'cs_office';
+  | 'cs_office_glb';
 export type GraphicsQuality = 'AUTO' | 'POTATO' | 'LOW' | 'MEDIUM' | 'HIGH';
 export type QualityTier = 'POTATO' | 'LOW' | 'MEDIUM' | 'HIGH';
 export type FpsLimit = 'VSYNC' | '120' | '240' | 'UNLIMITED';
@@ -177,7 +177,7 @@ const VALID_MAP_IDS: ReadonlySet<ActiveMapId> = new Set([
   'de_mirage',
   'cs_assault',
   'cs_italy',
-  'cs_office',
+  'cs_office_glb',
 ]);
 
 export class SettingsStore {
