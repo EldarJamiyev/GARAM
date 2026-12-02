@@ -145,7 +145,7 @@ export class WeaponController {
     this.effects = effects;
     this.audio = audio;
     this.callbacks = callbacks;
-    this.scopeEl = document.getElementById('sniper-scope');
+    this.scopeEl = typeof document !== 'undefined' ? document.getElementById('sniper-scope') : null;
   }
 
   public update(dt: number, currentSpeed: number, isCrouching: boolean, isGrounded = true): void {
@@ -210,7 +210,8 @@ export class WeaponController {
       weapon.id !== 'aug' &&
       weapon.id !== 'sg553'
     ) {
-      const scopeEl = this.scopeEl || document.getElementById('sniper-scope');
+      const scopeEl =
+        this.scopeEl || (typeof document !== 'undefined' ? document.getElementById('sniper-scope') : null);
       if (scopeEl) {
         const blurThreshold = weapon.id === 'schmidt-scout' ? 3.5 : 1.0;
         const nextFilter =
@@ -865,7 +866,8 @@ export class WeaponController {
       const baseSens = settingsStore.settings.mouseSensitivity;
       this.callbacks.onScopeChanged(0, baseFov, baseSens, 'none');
     }
-    const scopeEl = this.scopeEl || document.getElementById('sniper-scope');
+    const scopeEl =
+      this.scopeEl || (typeof document !== 'undefined' ? document.getElementById('sniper-scope') : null);
     if (scopeEl && this.lastScopeBlur !== 'none') {
       scopeEl.style.filter = 'none';
       this.lastScopeBlur = 'none';

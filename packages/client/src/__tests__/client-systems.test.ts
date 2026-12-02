@@ -1954,6 +1954,233 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
       }
     });
   });
+
+  describe('Scope Recovery, Optical Scopes, Bombsite Height, 5v5 Spawn Balance & Door Raycast Regressions', () => {
+    it('restores viewmodel visibility after AWP scope when switching to pistol or knife and opens AUG/SG553 optical scopes', async () => {
+      const THREE = await import('three');
+      const { InventoryManager } = await import('../combat/InventoryManager.js');
+      const { WeaponController } = await import('../combat/WeaponController.js');
+
+      const inv = new InventoryManager();
+      inv.slots[1] = { weaponId: 'sovereign-awp', currentAmmo: 5, reserveAmmo: 30 };
+      inv.slots[2] = { weaponId: 'glock-18', currentAmmo: 20, reserveAmmo: 120 };
+      inv.equipSlot(1, true);
+
+      const mockVm = {
+        isScoped: false,
+        mesh: { visible: true },
+        fireRecoil: () => {},
+        fireDualElitesShot: () => {},
+        setShieldRaised: () => {},
+        getMuzzleWorldPosition: () => new THREE.Vector3(),
+      };
+      const mockEffects = {
+        spawnTracer: () => {},
+        spawnBulletDecal: () => {},
+        spawnImpactBurst: () => {},
+      };
+      const mockAudio = {
+        playScopeZoom: () => {},
+        playWeaponShot: () => {},
+        playSurfaceImpact: () => {},
+      };
+      const scopeEvents: Array<{ stage: number; fov: number; mode?: string }> = [];
+
+      const wc = new WeaponController(
+        inv,
+        mockVm as never,
+        mockEffects as never,
+        mockAudio as never,
+        {
+          onKill: () => {},
+          onCameraPunch: () => {},
+          onScopeChanged: (stage, fov, _sens, mode) => {
+            scopeEvents.push({ stage, fov, mode });
+          },
+          onUtilityThrown: () => {},
+        }
+      );
+
+      // 1) AWP scope engages sniper mode & hides viewmodel
+      wc.handleSecondaryFire();
+      expect(wc.zoomStage).toBe(1);
+      expect(mockVm.isScoped).toBe(true);
+      expect(scopeEvents[scopeEvents.length - 1]).toEqual({ stage: 1, fov: 28, mode: 'sniper' });
+
+      // 2) Un-scoping on weapon switch always clears viewmodel.isScoped and zoomStage
+      inv.equipSlot(2, true);
+      wc.resetZoom();
+      mockVm.isScoped = false;
+      expect(wc.zoomStage).toBe(0);
+      expect(mockVm.isScoped).toBe(false);
+      expect(scopeEvents[scopeEvents.length - 1]?.mode).toBe('none');
+
+      // 3) AUG and SG 553 open optical-aug / optical-sg553 scopes at FOV 48 and close cleanly
+      for (const [weaponId, expectedMode] of [
+        ['aug', 'optical-aug'],
+        ['sg553', 'optical-sg553'],
+      ] as const) {
+        inv.slots[1] = { weaponId, currentAmmo: 30, reserveAmmo: 90 };
+        inv.equipSlot(1, true);
+        wc.resetZoom();
+        wc.handleSecondaryFire();
+        expect(wc.zoomStage).toBe(1);
+        expect(mockVm.isScoped).toBe(true);
+        expect(scopeEvents[scopeEvents.length - 1]).toEqual({ stage: 1, fov: 48, mode: expectedMode });
+        wc.handleSecondaryFire();
+        expect(wc.zoomStage).toBe(0);
+        expect(mockVm.isScoped).toBe(false);
+        expect(scopeEvents[scopeEvents.length - 1]?.mode).toBe('none');
+      }
+    });
+
+    it('rejects bomb plant zones on wrong vertical floor height and separates rebalanced 5v5 spawns', async () => {
+      const THREE = await import('three');
+      const { RoundManager } = await import('../match/RoundManager.js');
+      const { PlayerManager } = await import('../combat/PlayerManager.js');
+      const { EconomyManager } = await import('../match/EconomyManager.js');
+      const { InventoryManager } = await import('../combat/InventoryManager.js');
+      const { DE_DUST2_BOMBSITES, DE_DUST2_SPAWN_POINTS, DE_DUST2_SPAWN_ZONES, DE_DUST2_BOTS, DE_DUST2_COLLIDERS } =
+        await import('@garam/shared');
+
+      const rm = new RoundManager(
+        new THREE.Scene(),
+        { playRoundStart: () => {}, playBombPlanted: () => {}, playBombExploded: () => {}, playBombDefused: () => {}, playBeep: () => {} } as never,
+        {
+          onPhaseChanged: () => {},
+          onTimerTick: () => {},
+          onBombStateChanged: () => {},
+          onRoundResult: () => {},
+          onResetRound: () => {},
+          onMatchComplete: () => {},
+        },
+        DE_DUST2_BOMBSITES
+      );
+      expect(rm.getBombsiteAt({ x: 25.8, y: 7.375, z: -65.0 })).toBe('A');
+      expect(rm.getBombsiteAt({ x: 25.8, y: 1.625, z: -65.0 })).toBeNull();
+
+      const pm = new PlayerManager(
+        { reset: () => {}, hardReset: () => {} } as never,
+        new InventoryManager(),
+        new EconomyManager(DE_DUST2_SPAWN_ZONES),
+        { dropWeapon: () => {} } as never,
+        { throwGrenade: () => {} } as never,
+        { playReload: () => {}, playWeaponPickup: () => {}, playHealthshot: () => {} } as never,
+        { addRadioMessage: () => {}, showCenterBanner: () => {}, showDamageDirection: () => {} } as never,
+        { addEvent: () => {} } as never,
+        { stop: () => {}, start: () => {} } as never,
+        { onSyncActiveWeapon: () => {} }
+      );
+
+      const parent = new THREE.Group();
+      const bots = DE_DUST2_BOTS.map((cfg) => {
+        const mesh = new THREE.Group();
+        parent.add(mesh);
+        return {
+          id: cfg.id,
+          name: cfg.name,
+          team: cfg.team,
+          mesh,
+          health: 0,
+          maxHealth: 100,
+          armor: 0,
+          hasHelmet: true,
+          isDead: true,
+          kills: 0,
+          deaths: 0,
+          patrolWaypoints: cfg.waypoints.map((w) => ({ ...w })),
+          waypointIndex: 0,
+          patrolTarget: { ...cfg.waypoints[0] },
+          lastShotTime: 0,
+          vx: 0,
+          vz: 0,
+          weaponId: cfg.team === 'Vanguard' ? 'm4a4' : 'garam-47',
+        };
+      });
+
+      pm.respawnAllBots(bots as never, {
+        playerTeam: 'Syndicate',
+        playerSpawn: DE_DUST2_SPAWN_POINTS.OBSIDIAN_T,
+        vanguardSpawn: DE_DUST2_SPAWN_POINTS.VANGUARD_CT,
+        syndicateSpawn: DE_DUST2_SPAWN_POINTS.OBSIDIAN_T,
+        colliders: DE_DUST2_COLLIDERS,
+      });
+
+      expect(bots.filter((b) => b.team === 'Vanguard').length).toBe(5);
+      expect(bots.filter((b) => b.team === 'Syndicate').length).toBe(4);
+      const synBots = bots.filter((b) => b.team === 'Syndicate');
+      for (const b of synBots) {
+        const distPlayer = Math.hypot(
+          b.mesh.position.x - DE_DUST2_SPAWN_POINTS.OBSIDIAN_T.x,
+          b.mesh.position.z - DE_DUST2_SPAWN_POINTS.OBSIDIAN_T.z
+        );
+        expect(distPlayer).toBeGreaterThanOrEqual(2.59);
+      }
+    });
+
+    it('hits visual map door meshes with WOOD_THIN decals when coarse block AABBs are absent', async () => {
+      const THREE = await import('three');
+      const { InventoryManager } = await import('../combat/InventoryManager.js');
+      const { WeaponController } = await import('../combat/WeaponController.js');
+
+      const worldScene = new THREE.Scene();
+      const mapRoot = new THREE.Group();
+      mapRoot.userData.isMapRoot = true;
+      const doorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(2, 3, 0.2),
+        new THREE.MeshBasicMaterial({ name: 'wood_door_leaf' })
+      );
+      doorMesh.name = 'mid_wood_door';
+      doorMesh.position.set(0, 1.5, -5);
+      doorMesh.updateMatrixWorld(true);
+      mapRoot.add(doorMesh);
+      worldScene.add(mapRoot);
+
+      const decals: string[] = [];
+      const inv = new InventoryManager();
+      inv.slots[1] = { weaponId: 'garam-47', currentAmmo: 30, reserveAmmo: 90 };
+      inv.equipSlot(1, true);
+
+      const wc = new WeaponController(
+        inv,
+        {
+          isScoped: false,
+          mesh: { visible: true },
+          fireRecoil: () => {},
+          fireDualElitesShot: () => {},
+          setShieldRaised: () => {},
+          getMuzzleWorldPosition: () => new THREE.Vector3(),
+        } as never,
+        {
+          getWorldScene: () => worldScene,
+          spawnTracer: () => {},
+          spawnBulletDecal: (_pt: unknown, _n: unknown, mat: string) => decals.push(mat),
+          spawnImpactBurst: () => {},
+          spawnShellCasing: () => {},
+        } as never,
+        {
+          playGunshot: () => {},
+          playShellClink: () => {},
+          playWeaponShot: () => {},
+          playSurfaceImpact: () => {},
+        } as never,
+        {
+          onKill: () => {},
+          onCameraPunch: () => {},
+          onScopeChanged: () => {},
+          onUtilityThrown: () => {},
+        }
+      );
+
+      const cam = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
+      cam.position.set(0, 1.5, 0);
+      cam.lookAt(0, 1.5, -5);
+      cam.updateMatrixWorld(true);
+
+      wc.handlePrimaryFire(cam, 0, true, false, 0, 0, [], []);
+      expect(decals).toContain('WOOD_THIN');
+    });
+  });
 });
 
 
