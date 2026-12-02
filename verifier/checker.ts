@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadVaultConfig } from '../router/yaml_mini.ts';
+import { loadVaultConfig, resolveLocksDir, withTransientLockRetry } from '../router/yaml_mini.ts';
 
 export interface FileValidationCheck {
   path: string;
@@ -101,9 +101,11 @@ export function inspectReceiptBeforeRestart(
 
   const priorReceipt = readReceipt(jobId, repoRoot);
   const safeId = jobId.replace(/[^a-zA-Z0-9_.-]/g, '_');
-  const lockPath = path.join(repoRoot, cfg.paths.locksDir, `${safeId}.lock`);
+  const lockPath = path.join(resolveLocksDir(repoRoot, cfg), `${safeId}.lock`);
   const lockExists = fs.existsSync(lockPath);
-  const lockAgeMs = lockExists ? Date.now() - fs.statSync(lockPath).mtimeMs : null;
+  const lockAgeMs = lockExists
+    ? Date.now() - withTransientLockRetry(() => fs.statSync(lockPath)).mtimeMs
+    : null;
 
   if (priorReceipt?.status === 'passed') {
     return {
@@ -233,8 +235,12 @@ export function verifyRun(input: VerifyRunInput): {
   };
 
   const receiptPath = getReceiptPath(input.jobId, repoRoot);
+  const tmpPath = `${receiptPath}.${process.pid}.tmp`;
   fs.mkdirSync(path.dirname(receiptPath), { recursive: true });
-  fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n', 'utf8');
+  withTransientLockRetry(() => {
+    fs.writeFileSync(tmpPath, JSON.stringify(receipt, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmpPath, receiptPath);
+  });
 
   return { receipt, receiptPath };
 }

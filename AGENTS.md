@@ -84,3 +84,9 @@ Run `bun run check` and `bun run build` for code/toolchain changes. Run relevant
 Visually inspect meaningful rendering and animation changes in Chromium; passing numeric checks alone does not establish a convincing animation. Screenshots go in the ignored `artifacts/` directory. Check browser errors and external requests when changing asset loading. Avoid adding tests that merely repeat implementation details.
 
 Keep relevant folder-local README instructions, controls, toolchain commands, asset provenance, and limitations current, following the documentation rules above. Report the behavior changed, verification performed, and any material limitations. Do not commit generated `dist/`, `node_modules/`, test reports, or screenshots.
+
+## Zero-Idle Agent & Skill Router
+
+- Shared context & guardrails live in `vault/SOP.md` and `vault/CONFIG.yaml` (`MAX_STEPS=8`, `MAX_SEARCH_CALLS=3`, `MAX_RETRIES_PER_TOOL=2`, `REPEAT_ACTION_HASH_LIMIT=2`, `TOKEN_BUDGET_CEILING=12000`). Read them before duplicating rules across agent prompts.
+- `.agents/skills/` holds always-discovered domain skills; `skills/` holds the curated lazy-loaded catalog indexed in `skills/INDEX.json`. Select at most 1–2 skills per task via `router/skill_router.ts` (never bulk-load `skills/`).
+- Route tasks via `router/agent_router.ts` (`agents/{scout,maker,checker}.md`), dispatch events via `dispatcher/dispatcher.ts`, verify outputs with `verifier/checker.ts`, and run `node router/build_index.ts` (or `bun router/build_index.ts`) after adding/editing skills in either `.agents/skills/` or `skills/`.

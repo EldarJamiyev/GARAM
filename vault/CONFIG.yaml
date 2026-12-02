@@ -30,3 +30,4 @@ execution:
   stale_lock_ms: 300000
   default_timeout_ms: 120000
   max_job_restarts: 2
+  lock_outside_onedrive: true

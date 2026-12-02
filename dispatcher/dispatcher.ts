@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLoopGuardFromConfig, routeAgent } from '../router/agent_router.ts';
 import type { AgentRouteResult, GuardStopReason, LoopGuard } from '../router/agent_router.ts';
-import { loadVaultConfig } from '../router/yaml_mini.ts';
+import { loadVaultConfig, resolveLocksDir, withTransientLockRetry } from '../router/yaml_mini.ts';
 import { inspectReceiptBeforeRestart, verifyRun } from '../verifier/checker.ts';
 import type { VerificationReceipt } from '../verifier/checker.ts';
 
@@ -79,29 +79,32 @@ export function deriveJobId(event: DispatchEvent): string {
 function appendRunLog(repoRoot: string, runsLogRel: string, entry: RunLogEntry): void {
   const logPath = path.join(repoRoot, runsLogRel);
   fs.mkdirSync(path.dirname(logPath), { recursive: true });
-  fs.appendFileSync(logPath, JSON.stringify(entry) + '\n', 'utf8');
+  withTransientLockRetry(() => fs.appendFileSync(logPath, JSON.stringify(entry) + '\n', 'utf8'));
 }
 
 function acquireLock(lockPath: string, staleLockMs: number, jobId: string): boolean {
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
-  try {
-    const fd = fs.openSync(lockPath, 'wx');
-    fs.writeFileSync(fd, JSON.stringify({ job_id: jobId, pid: process.pid, started_at: new Date().toISOString() }), 'utf8');
-    fs.closeSync(fd);
-    return true;
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code !== 'EEXIST') throw err;
-    const ageMs = Date.now() - fs.statSync(lockPath).mtimeMs;
-    if (ageMs < staleLockMs) {
-      return false;
+  const payload = JSON.stringify({ job_id: jobId, pid: process.pid, started_at: new Date().toISOString() });
+  return withTransientLockRetry(() => {
+    try {
+      const fd = fs.openSync(lockPath, 'wx');
+      fs.writeFileSync(fd, payload, 'utf8');
+      fs.closeSync(fd);
+      return true;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'EEXIST') throw err;
+      const ageMs = Date.now() - fs.statSync(lockPath).mtimeMs;
+      if (ageMs < staleLockMs) {
+        return false;
+      }
+      fs.rmSync(lockPath, { force: true });
+      const fd = fs.openSync(lockPath, 'wx');
+      fs.writeFileSync(fd, payload, 'utf8');
+      fs.closeSync(fd);
+      return true;
     }
-    fs.rmSync(lockPath, { force: true });
-    const fd = fs.openSync(lockPath, 'wx');
-    fs.writeFileSync(fd, JSON.stringify({ job_id: jobId, pid: process.pid, recovered_at: new Date().toISOString() }), 'utf8');
-    fs.closeSync(fd);
-    return true;
-  }
+  });
 }
 
 function defaultBoundedExecutor(ctx: DispatchExecutionContext): DispatchExecutionOutcome {
@@ -174,7 +177,7 @@ export async function dispatchEvent(
     return { job_id: jobId, status: 'skipped', logEntry };
   }
 
-  const lockPath = path.join(repoRoot, cfg.paths.locksDir, `${jobId}.lock`);
+  const lockPath = path.join(resolveLocksDir(repoRoot, cfg), `${jobId}.lock`);
   if (!acquireLock(lockPath, staleLockMs, jobId)) {
     const logEntry: RunLogEntry = {
       job_id: jobId,
@@ -239,7 +242,7 @@ export async function dispatchEvent(
     };
   } finally {
     activeInMemoryJobs.delete(jobId);
-    fs.rmSync(lockPath, { force: true });
+    withTransientLockRetry(() => fs.rmSync(lockPath, { force: true }));
   }
 }
 

@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export type YamlScalar = string | number | boolean;
@@ -31,6 +33,7 @@ export interface VaultConfig {
     staleLockMs: number;
     defaultTimeoutMs: number;
     maxJobRestarts: number;
+    lockOutsideOneDrive: boolean;
   };
 }
 
@@ -128,6 +131,11 @@ export function readNum(obj: YamlObject | undefined, key: string, fallback: numb
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
+export function readBool(obj: YamlObject | undefined, key: string, fallback: boolean): boolean {
+  const v = obj?.[key];
+  return typeof v === 'boolean' ? v : fallback;
+}
+
 export function readStr(obj: YamlObject | undefined, key: string, fallback: string): string {
   const v = obj?.[key];
   return typeof v === 'string' && v.length > 0 ? v : fallback;
@@ -137,6 +145,38 @@ export function readStrArray(obj: YamlObject | undefined, key: string): string[]
   const v = obj?.[key];
   if (!Array.isArray(v)) return [];
   return v.filter((item): item is string => typeof item === 'string');
+}
+
+/** Routes ephemeral lockfiles outside OneDrive-synced folders to prevent EBUSY/sync-lock conflicts. */
+export function resolveLocksDir(repoRoot: string, cfg: VaultConfig): string {
+  const resolvedRoot = path.resolve(repoRoot);
+  const insideOneDrive = /[\\/]onedrive/i.test(resolvedRoot);
+  if (
+    cfg.execution.lockOutsideOneDrive &&
+    insideOneDrive &&
+    process.env.GARAM_LOCKS_IN_REPO !== '1'
+  ) {
+    const repoHash = crypto.createHash('sha256').update(resolvedRoot.toLowerCase()).digest('hex').slice(0, 10);
+    return path.join(os.tmpdir(), 'garam-zero-idle-locks', repoHash);
+  }
+  return path.join(resolvedRoot, cfg.paths.locksDir);
+}
+
+/** Retries synchronous fs operations briefly if Windows/OneDrive raises transient EBUSY or EPERM. */
+export function withTransientLockRetry<T>(fn: () => T, attempts = 3): T {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return fn();
+    } catch (err) {
+      lastError = err;
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'EBUSY' && code !== 'EPERM' && code !== 'EACCES') {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
 }
 
 /** Loads shared runtime guardrails and paths from vault/CONFIG.yaml. */
@@ -171,6 +211,7 @@ export function loadVaultConfig(repoRoot = process.cwd()): VaultConfig {
       staleLockMs: readNum(e, 'stale_lock_ms', 300000),
       defaultTimeoutMs: readNum(e, 'default_timeout_ms', 120000),
       maxJobRestarts: readNum(e, 'max_job_restarts', 2),
+      lockOutsideOneDrive: readBool(e, 'lock_outside_onedrive', true),
     },
   };
 }

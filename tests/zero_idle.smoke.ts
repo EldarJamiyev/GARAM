@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import { test } from 'node:test';
 import { dispatchEvent, startInboxWatcher, startWebhookServer } from '../dispatcher/dispatcher.ts';
 import { LoopGuard, routeAgent } from '../router/agent_router.ts';
+import { buildSkillsIndex } from '../router/build_index.ts';
 import { lazyLoadSkillPreview, selectTopSkills } from '../router/skill_router.ts';
+import { loadVaultConfig, resolveLocksDir } from '../router/yaml_mini.ts';
 import { inspectReceiptBeforeRestart, verifyRun } from '../verifier/checker.ts';
 
 const REPO_ROOT = process.cwd();
@@ -203,6 +205,27 @@ test('dispatcher: logs runs.jsonl, generates receipt, deduplicates duplicate job
     } finally {
       watcher.close();
     }
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test('yaml_mini & build_index: redirects OneDrive locks to tempdir and syncs both skill dirs', () => {
+  const cfg = loadVaultConfig(REPO_ROOT);
+  const oneDriveLocks = resolveLocksDir('C:\\Users\\test\\OneDrive\\Documenti\\GARAM', cfg);
+  assert.equal(/[\\/]onedrive/i.test(oneDriveLocks), false);
+  assert.ok(oneDriveLocks.startsWith(os.tmpdir()));
+
+  const ws = makeTempWorkspace();
+  try {
+    fs.mkdirSync(path.join(ws, '.agents', 'skills', 'demo-domain'), { recursive: true });
+    fs.writeFileSync(
+      path.join(ws, '.agents', 'skills', 'demo-domain', 'SKILL.md'),
+      '---\nname: demo-domain\ndescription: Demo GARAM domain skill\n---\n',
+      'utf8',
+    );
+    const { index } = buildSkillsIndex(ws);
+    assert.equal(index.skills.some((s) => s.name === 'demo-domain' && s.tier === 'domain'), true);
   } finally {
     fs.rmSync(ws, { recursive: true, force: true });
   }
