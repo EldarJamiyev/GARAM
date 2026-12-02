@@ -425,27 +425,71 @@ export const CS2GO_FIREARM_SLUGS: Readonly<Record<string, string>> = Object.from
   CS2GO_WEAPON_LIST.map((w) => [w.garamId, w.slug])
 );
 
+/**
+ * Accept both the current flat CS2 skin export and the older weapon-keyed catalog.
+ * The flat export stores the CS2GO weapon index in `weapon`; map it to the
+ * application slug used by the loadout selector.
+ */
+export function normalizeCs2goSkinCatalog(raw: unknown): Cs2goSkinCatalog {
+  if (!raw || typeof raw !== 'object') return { weapons: {} };
+
+  if (Array.isArray(raw)) {
+    const weapons: Record<string, { skins: Cs2goSkinEntry[] }> = {};
+    for (const candidate of raw) {
+      if (!candidate || typeof candidate !== 'object') continue;
+      const row = candidate as Record<string, unknown>;
+      const id = typeof row.id === 'string' ? row.id : '';
+      if (!id) continue;
+
+      const weaponIndex = Number(row.weapon);
+      const itemIdFromSkinId = Number(id.split('_')[0]);
+      const mapping =
+        CS2GO_WEAPON_LIST.find((weapon) => weapon.cs2goIndex === weaponIndex) ??
+        CS2GO_WEAPON_LIST.find(
+          (weapon) => weapon.cs2ItemId === weaponIndex || weapon.cs2ItemId === itemIdFromSkinId
+        );
+      if (!mapping) continue;
+
+      const skin: Cs2goSkinEntry = {
+        id,
+        name: typeof row.name === 'string' ? row.name : id,
+        ...(typeof row.icon === 'string' ? { icon: row.icon } : {}),
+        ...(typeof row.image === 'string' ? { image: row.image } : {}),
+        ...(typeof row.texture === 'string' ? { texture: row.texture } : {}),
+        ...(typeof row.rarity === 'string' ? { rarity: row.rarity } : {}),
+      };
+      (weapons[mapping.slug] ??= { skins: [] }).skins.push(skin);
+    }
+    return { weapons };
+  }
+
+  const source = raw as Record<string, unknown>;
+  const weaponsObj =
+    source.weapons && typeof source.weapons === 'object' && !Array.isArray(source.weapons)
+      ? (source.weapons as Record<string, unknown>)
+      : source;
+  const weapons: Record<string, { skins: Cs2goSkinEntry[] }> = {};
+  for (const [key, value] of Object.entries(weaponsObj)) {
+    if (Array.isArray(value)) {
+      weapons[key] = { skins: value as Cs2goSkinEntry[] };
+    } else if (
+      value &&
+      typeof value === 'object' &&
+      Array.isArray((value as { skins?: unknown }).skins)
+    ) {
+      weapons[key] = { skins: (value as { skins: Cs2goSkinEntry[] }).skins };
+    }
+  }
+  return { weapons };
+}
+
 let skinCatalogPromise: Promise<Cs2goSkinCatalog> | null = null;
 export function loadCs2goSkinCatalog(): Promise<Cs2goSkinCatalog> {
   if (!skinCatalogPromise) {
     skinCatalogPromise = fetchCs2goAsset('/skins/catalog.json')
       .then(async (res) => {
         if (!res.ok) return { weapons: {} };
-        const raw = (await res.json()) as Record<string, unknown>;
-        if (!raw || typeof raw !== 'object') return { weapons: {} };
-        const weaponsObj =
-          raw.weapons && typeof raw.weapons === 'object' && !Array.isArray(raw.weapons)
-            ? (raw.weapons as Record<string, unknown>)
-            : raw;
-        const weapons: Record<string, { skins: Cs2goSkinEntry[] }> = {};
-        for (const [k, v] of Object.entries(weaponsObj)) {
-          if (Array.isArray(v)) {
-            weapons[k] = { skins: v as Cs2goSkinEntry[] };
-          } else if (v && typeof v === 'object' && Array.isArray((v as { skins?: unknown }).skins)) {
-            weapons[k] = { skins: (v as { skins: Cs2goSkinEntry[] }).skins };
-          }
-        }
-        return { weapons };
+        return normalizeCs2goSkinCatalog(await res.json());
       })
       .catch(() => ({ weapons: {} }));
   }

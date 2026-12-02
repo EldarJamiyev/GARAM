@@ -185,6 +185,7 @@ export class LobbyUI {
   private selectedSkinWeaponId = 'garam-47';
   private selectedMusicCue: MusicCueName = 'mvp';
   private musicSearchQuery = '';
+  private skinSearchQuery = '';
 
   constructor(callbacks: LobbyUICallbacks) {
     this.callbacks = callbacks;
@@ -976,7 +977,7 @@ export class LobbyUI {
         const img = document.createElement('img');
         img.className = 'glove-card-thumb';
         img.loading = 'lazy';
-        img.src = resolveCs2goUrl(glove.icon || `/ui/gloves/${glove.id}.webp`);
+        img.src = resolveCs2goUrl(glove.image || glove.icon || `/ui/gloves/${glove.id}.webp`);
         img.alt = glove.name;
 
         const equipBtn = document.createElement('button');
@@ -1024,7 +1025,7 @@ export class LobbyUI {
       filterBar.style.gap = '4px';
       filterBar.style.marginBottom = '6px';
 
-      for (const wId of weaponIds.slice(0, 14)) {
+      for (const wId of weaponIds) {
         const wSlug = CS2GO_FIREARM_SLUGS[wId];
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -1038,6 +1039,31 @@ export class LobbyUI {
         });
         filterBar.appendChild(btn);
       }
+      const searchInput = document.createElement('input');
+      searchInput.type = 'search';
+      searchInput.className = 'skin-filter-search';
+      searchInput.placeholder = 'FILTER SKINS';
+      searchInput.setAttribute('aria-label', 'Filter skins by name or rarity');
+      searchInput.value = this.skinSearchQuery;
+      searchInput.style.minWidth = '140px';
+      searchInput.style.flex = '1 1 170px';
+      searchInput.style.height = '26px';
+      searchInput.style.padding = '0 8px';
+      searchInput.style.color = '#F2EFE9';
+      searchInput.style.background = 'rgba(255,255,255,0.06)';
+      searchInput.style.border = '1px solid rgba(255,255,255,0.15)';
+      searchInput.style.borderRadius = '2px';
+      searchInput.style.font = 'inherit';
+      searchInput.style.fontSize = '11px';
+      searchInput.addEventListener('input', () => {
+        this.skinSearchQuery = searchInput.value;
+        const query = this.skinSearchQuery.trim().toLowerCase();
+        grid.querySelectorAll<HTMLElement>('[data-skin-id]').forEach((card) => {
+          const searchable = `${card.dataset.skinName ?? ''} ${card.dataset.skinRarity ?? ''}`.toLowerCase();
+          card.style.display = !query || searchable.includes(query) ? '' : 'none';
+        });
+      });
+      filterBar.appendChild(searchInput);
       grid.appendChild(filterBar);
 
       for (const skin of skinsList) {
@@ -1045,6 +1071,11 @@ export class LobbyUI {
         const card = document.createElement('div');
         card.className = `loadout-card${isEquipped ? ' equipped selected' : ''}`;
         card.dataset.skinId = skin.id;
+        card.dataset.skinName = skin.name;
+        card.dataset.skinRarity = skin.rarity ?? '';
+        const activeQuery = this.skinSearchQuery.trim().toLowerCase();
+        const searchable = `${skin.name} ${skin.rarity ?? ''}`.toLowerCase();
+        card.style.display = !activeQuery || searchable.includes(activeQuery) ? '' : 'none';
 
         const top = document.createElement('div');
         top.className = 'loadout-card-top';
@@ -1055,6 +1086,13 @@ export class LobbyUI {
         rarEl.className = 'loadout-card-price';
         rarEl.textContent = (skin.rarity ?? 'FINISH').toUpperCase();
         top.append(nameEl, rarEl);
+
+        const image = document.createElement('img');
+        image.className = 'glove-card-thumb skin-card-thumb';
+        image.loading = 'lazy';
+        image.decoding = 'async';
+        image.src = resolveCs2goUrl(skin.image || skin.icon || `/skins/thumbs/${skin.id}.webp`);
+        image.alt = `${skin.name} finish`;
 
         const equipBtn = document.createElement('button');
         equipBtn.type = 'button';
@@ -1073,7 +1111,7 @@ export class LobbyUI {
           this.renderLoadoutGrid();
         });
 
-        card.append(top, equipBtn);
+        card.append(top, image, equipBtn);
         grid.appendChild(card);
       }
       return;
