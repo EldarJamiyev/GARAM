@@ -136,16 +136,10 @@ export async function fetchPublicLobbies(
 export function mapDisplayLabel(mapId: string): string {
   const mapLabels: Partial<Record<ActiveMapId, string>> = {
     de_dust2: 'Dust II',
+    de_mirage: 'Mirage',
+    cs_assault: 'Assault',
+    cs_italy: 'Italy',
     cs_office: 'Office',
-    de_nuke: 'Nuke',
-    de_inferno: 'Inferno',
-    fy_snow: 'Fy Snow',
-    de_mirage: 'Mirage (CS2)',
-    de_vertigo: 'Vertigo (CS2)',
-    de_cache: 'Cache (CS2)',
-    cs2_dust2: 'Dust II (CS2)',
-    cs2_inferno: 'Inferno (CS2)',
-    cs2_nuke: 'Nuke (CS2)',
   };
   return mapLabels[mapId as ActiveMapId] ?? mapId.toUpperCase();
 }

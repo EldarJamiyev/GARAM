@@ -113,7 +113,7 @@ export class GaramGame {
     const spawnPos = { x: baseSpawn.x, y: baseSpawn.y, z: baseSpawn.z };
     const player = new KinematicPlayerController(spawnPos.x, spawnPos.y, spawnPos.z);
 
-    const mapData = buildArenaMap(mapDesc.id, this.sceneManager.worldScene, droppedWeapons, (culler) => {
+    const mapData = buildArenaMap(mapDesc.id as import('./core/SettingsStore.js').ActiveMapId, this.sceneManager.worldScene, droppedWeapons, (culler) => {
       this.sceneManager.setMapVisibility(culler ?? null);
       radar.bakeFromScene(this.renderer, this.sceneManager.worldScene);
       this.sceneManager.invalidateShadows();
@@ -157,7 +157,7 @@ export class GaramGame {
     };
     this.ctx = ctxRef;
 
-    ctxRef.botAI = new BotAISystem(buildBotAICallbacks(ctxRef), settingsStore.settings.botDifficulty, getBotMapConfigForMap(mapDesc.id));
+    ctxRef.botAI = new BotAISystem(buildBotAICallbacks(ctxRef), settingsStore.settings.botDifficulty, getBotMapConfigForMap(mapDesc.id as import('./core/SettingsStore.js').ActiveMapId));
     ctxRef.weaponController = new WeaponController(inventory, viewmodel, effects, audio, buildWeaponControllerCallbacks(ctxRef));
     ctxRef.roundManager = new RoundManager(this.sceneManager.worldScene, audio, buildRoundCallbacks(ctxRef), mapDesc.bombsites);
 

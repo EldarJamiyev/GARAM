@@ -159,6 +159,8 @@ import type { BotStrategyRoutes, StrategyWaypoint } from '../simulation/BotRound
 export type MapId =
   | 'de_dust2'
   | 'cs_office'
+  | 'cs_assault'
+  | 'cs_italy'
   | 'de_nuke'
   | 'de_inferno'
   | 'fy_snow'
@@ -443,7 +445,85 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
         ctRotate: ['front_hall_mid', 'main_hall_north'],
       }),
     },
-    isGlbArena: false,
+    isGlbArena: true,
+    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+  },
+  cs_assault: {
+    id: 'cs_assault',
+    displayName: 'CS_ASSAULT',
+    objectiveType: 'hostage',
+    bounds: CS_OFFICE_BOUNDS,
+    blocks: CS_OFFICE_BLOCKS,
+    colliders: CS_OFFICE_COLLIDERS,
+    ladders: [],
+    breakables: [],
+    hostageSpawns: CS_OFFICE_HOSTAGE_SPAWNS,
+    rescueZones: CS_OFFICE_RESCUE_ZONES,
+    floorWeaponSpawns: [],
+    bombsites: CS_OFFICE_BOMBSITES,
+    spawnPoints: CS_OFFICE_SPAWN_POINTS,
+    spawnZones: CS_OFFICE_SPAWN_ZONES,
+    calloutZones: CS_OFFICE_CALLOUT_ZONES,
+    getCalloutName: getOfficeCalloutName,
+    tacticalBots: CS_OFFICE_BOTS,
+    aiConfig: {
+      navGraph: CS_OFFICE_NAV_GRAPH,
+      vanguardHolds: ['front_hall_mid', 'sniper_mezz_center', 'a_site_center', 'b_site_paper_center'],
+      syndicateExecutes: ['a_site_center', 'b_site_paper_center', 'main_hall_north'],
+      smokeChokes: ['front_main_door', 'long_hall_north'],
+      postPlantFallbackNode: 'a_site_east',
+      strategyRoutes: buildStrategyRoutes(CS_OFFICE_NAV_GRAPH, CS_OFFICE_BOMBSITES, {
+        lanes: {
+          longA: ['main_hall_north', 'a_site_west_door', 'a_site_center'],
+          shortA: ['front_hall_mid', 'a_site_north_door', 'a_site_center'],
+          tunnelsB: ['long_hall_mid_n', 'b_site_paper_south', 'b_site_paper_center'],
+          midB: ['front_main_door', 'b_site_paper_east', 'b_site_paper_center'],
+        },
+        anchorsA: ['front_hall_mid', 'a_site_center'],
+        anchorsB: ['long_hall_north', 'b_site_paper_center'],
+        ctRotate: ['front_hall_mid', 'main_hall_north'],
+      }),
+    },
+    isGlbArena: true,
+    initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
+  },
+  cs_italy: {
+    id: 'cs_italy',
+    displayName: 'CS_ITALY',
+    objectiveType: 'hostage',
+    bounds: CS_OFFICE_BOUNDS,
+    blocks: CS_OFFICE_BLOCKS,
+    colliders: CS_OFFICE_COLLIDERS,
+    ladders: [],
+    breakables: [],
+    hostageSpawns: CS_OFFICE_HOSTAGE_SPAWNS,
+    rescueZones: CS_OFFICE_RESCUE_ZONES,
+    floorWeaponSpawns: [],
+    bombsites: CS_OFFICE_BOMBSITES,
+    spawnPoints: CS_OFFICE_SPAWN_POINTS,
+    spawnZones: CS_OFFICE_SPAWN_ZONES,
+    calloutZones: CS_OFFICE_CALLOUT_ZONES,
+    getCalloutName: getOfficeCalloutName,
+    tacticalBots: CS_OFFICE_BOTS,
+    aiConfig: {
+      navGraph: CS_OFFICE_NAV_GRAPH,
+      vanguardHolds: ['front_hall_mid', 'sniper_mezz_center', 'a_site_center', 'b_site_paper_center'],
+      syndicateExecutes: ['a_site_center', 'b_site_paper_center', 'main_hall_north'],
+      smokeChokes: ['front_main_door', 'long_hall_north'],
+      postPlantFallbackNode: 'a_site_east',
+      strategyRoutes: buildStrategyRoutes(CS_OFFICE_NAV_GRAPH, CS_OFFICE_BOMBSITES, {
+        lanes: {
+          longA: ['main_hall_north', 'a_site_west_door', 'a_site_center'],
+          shortA: ['front_hall_mid', 'a_site_north_door', 'a_site_center'],
+          tunnelsB: ['long_hall_mid_n', 'b_site_paper_south', 'b_site_paper_center'],
+          midB: ['front_main_door', 'b_site_paper_east', 'b_site_paper_center'],
+        },
+        anchorsA: ['front_hall_mid', 'a_site_center'],
+        anchorsB: ['long_hall_north', 'b_site_paper_center'],
+        ctRotate: ['front_hall_mid', 'main_hall_north'],
+      }),
+    },
+    isGlbArena: true,
     initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
   },
   de_nuke: {
@@ -573,7 +653,7 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
         anchorsB: ['snow_e_lane', 'snow_mid'],
       }),
     },
-    isGlbArena: false,
+    isGlbArena: true,
     initialYaw: { Vanguard: Math.PI, Syndicate: 0 },
   },
   de_mirage: {
@@ -858,6 +938,8 @@ export function isValidMapId(value: unknown): value is MapId {
   return (
     value === 'de_dust2' ||
     value === 'cs_office' ||
+    value === 'cs_assault' ||
+    value === 'cs_italy' ||
     value === 'de_nuke' ||
     value === 'de_inferno' ||
     value === 'fy_snow' ||

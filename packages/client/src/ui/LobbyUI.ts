@@ -977,6 +977,11 @@ export class LobbyUI {
         img.loading = 'lazy';
         img.src = resolveCs2goUrl(glove.image || glove.icon || `/ui/gloves/${glove.id}.webp`);
         img.alt = glove.name;
+        img.onerror = () => {
+          img.onerror = null;
+          img.src = '/icons/knife-ct.png';
+          img.style.opacity = '0.45';
+        };
 
         const equipBtn = document.createElement('button');
         equipBtn.type = 'button';
@@ -1091,6 +1096,11 @@ export class LobbyUI {
         image.decoding = 'async';
         image.src = resolveCs2goUrl(skin.image || skin.icon || `/skins/thumbs/${skin.id}.webp`);
         image.alt = `${skin.name} finish`;
+        image.onerror = () => {
+          image.onerror = null;
+          image.src = `/icons/${this.selectedSkinWeaponId.replace(/_/g, '-')}.png`;
+          image.style.opacity = '0.5';
+        };
 
         const equipBtn = document.createElement('button');
         equipBtn.type = 'button';

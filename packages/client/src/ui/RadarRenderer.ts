@@ -297,9 +297,7 @@ export class RadarRenderer {
 
     // CS2GO radar map overlay (including lower-deck elevation switch on Nuke & Vertigo)
     const activeMapId = settingsStore.settings.mapId;
-    const isMultiDeckLower =
-      ((activeMapId === 'de_nuke' || activeMapId === 'cs2_nuke') && playerPos.y < -1.5) ||
-      (activeMapId === 'de_vertigo' && playerPos.y < -3.0);
+    const isMultiDeckLower = false;
     const cs2goRadarImg = this.getCs2goRadarImage(activeMapId, isMultiDeckLower);
     let drewCs2goRadar = false;
     if (cs2goRadarImg && cs2goRadarImg.complete && cs2goRadarImg.naturalWidth > 0) {

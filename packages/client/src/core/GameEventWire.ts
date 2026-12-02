@@ -43,6 +43,7 @@ import { buildDeDust2Map } from '../maps/DeDust2Map.js';
 import { buildCsOfficeMap } from '../maps/CsOfficeMap.js';
 import { buildFySnowMap } from '../maps/FySnowMap.js';
 import { buildCs2goArenaMap } from '../maps/CS2GoMapBuilder.js';
+import { buildImportedGlbMap } from '../maps/ImportedGlbMapBuilder.js';
 import type { Cs2goMapConfig } from '../maps/Cs2goMapMaterialHydrator.js';
 import { ChickenAmbientManager } from '../maps/ChickenAmbientManager.js';
 import { BreakablePropManager } from '../maps/BreakablePropManager.js';
@@ -135,9 +136,9 @@ const customizerPromises = new WeakMap<GameContext, Promise<CustomizerUI>>();
 export function getBotMapConfigForMap(mapId: ActiveMapId): BotMapConfig {
   switch (mapId) {
     case 'cs_office':
+    case 'cs_assault':
+    case 'cs_italy':
       return CS_OFFICE_BOT_MAP_CONFIG;
-    case 'fy_snow':
-      return FY_SNOW_BOT_MAP_CONFIG;
     case 'de_dust2':
       return DE_DUST2_BOT_MAP_CONFIG;
     default:
@@ -176,6 +177,10 @@ export function buildArenaMap(
           sceneManager?.invalidateShadows();
         },
       });
+    case 'cs_assault':
+    case 'cs_italy':
+    case 'cs_office':
+      return buildImportedGlbMap(mapId, worldScene, () => onDust2Ready?.(null, null));
     default:
       return buildDeDust2Map(worldScene, () => onDust2Ready?.(null, null));
   }
@@ -653,11 +658,12 @@ export function buildNetworkCallbacks(ctx: GameContext): NetworkClientCallbacks 
     onKillfeed: (text: string) => ctx.hud.addKillfeed(text),
     onScoresUpdated: (ct: number, t: number) => ctx.hud.updateScores(ct, t),
     onMapSync: (serverMapId: MapId) => {
-      if (serverMapId !== settingsStore.settings.mapId) {
-        settingsStore.update('mapId', serverMapId);
+      const nextId = serverMapId as ActiveMapId;
+      if (nextId !== settingsStore.settings.mapId) {
+        settingsStore.update('mapId', nextId);
         const sel = document.getElementById('map-selector') as HTMLSelectElement | null;
-        if (sel) sel.value = serverMapId;
-        switchActiveMap(ctx, serverMapId);
+        if (sel) sel.value = nextId;
+        switchActiveMap(ctx, nextId);
       }
     },
     onEconomySync: (payload) => {
