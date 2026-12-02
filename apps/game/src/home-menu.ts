@@ -4,6 +4,7 @@ import { setupHeaderParticles } from "./header-particles";
 import { equippedKnives } from "./equipped-knives";
 import type { Game } from "./game";
 import { assetUrl } from "./asset-url";
+import { mapArt } from "./map-art";
 import { readHomeWeapons } from "./home-weapons";
 import { skinCatalog, skinChoices, skinName, skinRarityColor } from "./skins";
 import { publicLobbiesMarkup } from "./public-lobbies";
@@ -47,7 +48,7 @@ export function homeMenuMarkup() {
                 <small id="match-status" role="status" aria-live="polite"></small>
               </div>
             </section>
-            <div class="match-maps" role="group" aria-label="Maps">${MAP_IDS.map((map) => `<button class="home-map-art" style="--map-art: url(${assetUrl(`/ui/home/${map}.webp`)})" data-map="${map}" type="button" aria-label="${MAPS[map].name}" aria-pressed="${map === "dust2"}"><img class="map-badge" src="${assetUrl(`/ui/home/${map}-emblem.svg`)}" alt=""><span class="map-card-caption">${MAPS[map].name}</span></button>`).join("")}</div>
+            <div class="match-maps" role="group" aria-label="Maps">${MAP_IDS.map((map) => `<button class="home-map-art" style="--map-art: ${mapArt(map)}" data-map="${map}" type="button" aria-label="${MAPS[map].name}" aria-pressed="${map === "dust2"}">${map === "dust2" || map === "mirage" ? `<img class="map-badge" src="${assetUrl(`/ui/home/${map}-emblem.svg`)}" alt="">` : `<span class="map-badge map-badge--text" aria-hidden="true">${map.slice(0, 2).toUpperCase()}</span>`}<span class="map-card-caption">${MAPS[map].name}</span></button>`).join("")}</div>
           </div>
           <footer class="match-footer"><p id="mode-description" role="status"></p><button class="deploy" id="play" disabled aria-label="Play casual"><span>GO</span></button></footer>
         </section>
