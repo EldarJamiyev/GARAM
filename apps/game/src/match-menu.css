@@ -98,6 +98,20 @@
   object-fit: contain;
   filter: drop-shadow(0 3px 5px #0006);
 }
+.map-badge--text {
+  display: grid;
+  place-items: center;
+  color: #e5edf2;
+  font: 800 clamp(48px, 8vw, 76px) "Stratum2 Condensed", sans-serif;
+  letter-spacing: 2px;
+  border: 1px solid #ffffff55;
+  background: #14202b55;
+  text-shadow: 0 3px 8px #000b;
+}
+#menu .match-maps .home-map-art:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.8) brightness(0.65);
+}
 .map-card-caption {
   position: absolute;
   inset: auto 8px 14px;
