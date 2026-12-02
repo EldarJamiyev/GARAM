@@ -2,8 +2,6 @@ import {
   PROTOCOL_VERSION,
   TICK_RATE,
   MAPS,
-  MAP_IDS,
-  isMapId,
   isMatchMode,
   type MapId,
   type MatchMode,
