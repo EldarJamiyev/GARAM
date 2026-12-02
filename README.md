@@ -1,348 +1,229 @@
 # GARAM: ZERO HOUR
 
 <p align="center">
-  <img src="public/assets/aistudio/cinematic_standalone_logo_of_GARAM__ZERO_HOUR__3D_beveled_edges__brushed_bone-whitecrimson_plating__slight_battle-worn_scuffing__and_industrial_backlighting_to_give_it_the_grit_and_polish_of_modern_tactical-gaming_titles._7253c152.jpg" alt="GARAM: ZERO HOUR — brushed bone-white and crimson tactical game identity" width="100%">
+  <img src="docs/assets/hero-banner.svg" alt="GARAM: ZERO HOUR project banner" width="100%">
 </p>
 
 <p align="center">
-  <strong>PRECISION UNDER PRESSURE.</strong><br>
-  A browser-first, competitive tactical FPS built around responsive movement, readable combat, and server-authoritative multiplayer simulation.
+  <strong>A work-in-progress browser-based tactical FPS project.</strong><br>
+  Three.js client · Bun multiplayer server · Shared simulation · Asset pipeline
 </p>
 
 <p align="center">
-  <a href="https://github.com/EldarJamiyev/GARAM/actions/workflows/ci.yml"><img src="https://github.com/EldarJamiyev/GARAM/actions/workflows/ci.yml/badge.svg?branch=main" alt="GitHub Actions CI"></a>
-  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" alt="Strict TypeScript">
-  <img src="https://img.shields.io/badge/Rendering-Three.js%20%2B%20WebGL2-000000?logo=threedotjs&logoColor=white" alt="Three.js and WebGL2">
-  <img src="https://img.shields.io/badge/Networking-WebSocket-7C3AED" alt="WebSocket networking">
-  <img src="https://img.shields.io/badge/License-MIT-2F855A" alt="MIT license for original project material">
+  <a href="https://github.com/EldarJamiyev/GARAM/actions/workflows/ci.yml"><img src="https://github.com/EldarJamiyev/GARAM/actions/workflows/ci.yml/badge.svg?branch=main" alt="GARAM CI"></a>
+  <a href="https://github.com/EldarJamiyev/GARAM/actions/workflows/deploy.yml"><img src="https://github.com/EldarJamiyev/GARAM/actions/workflows/deploy.yml/badge.svg?branch=main" alt="Deployment workflow"></a>
+  <img src="https://img.shields.io/badge/Client-Three.js-black?logo=threedotjs" alt="Three.js">
+  <img src="https://img.shields.io/badge/Server-Bun-000000?logo=bun" alt="Bun">
+  <img src="https://img.shields.io/badge/Status-Work%20in%20progress-orange" alt="Work in progress">
 </p>
 
-<p align="center">
-  <a href="public/assets/aistudio/PNG_cutout_style_on_a_checkerboard_background__of_your_GARAM__ZERO_HOUR_branding_62d51fba.jpg">Alternate cut-out branding study</a>
-  ·
-  <a href="public/assets/aistudio/AAA-quality__cinematic_Main_Menu_UI_Concept_for_GARAM_60524b67.jpg">Main-menu visual concept</a>
-</p>
+GARAM: ZERO HOUR is an independent game-development repository focused on a competitive, Counter-Strike-inspired tactical FPS. The codebase contains a browser game, an online match server, reusable gameplay and protocol packages, and a substantial runtime asset collection.
 
----
+**This is not presented as a finished commercial game or a production-verified multiplayer service.** The repository is still being integrated: an earlier GARAM workspace and a newer CS2GO-branded runtime currently coexist. This README distinguishes those parts and reports the verification state visible on the default branch rather than treating planned or partially integrated work as completed.
 
-## The project
+> **Repository review snapshot:** 2 December 2026  
+> **Default branch:** main  
+> **Inspected source revision:** [9aa62b2](https://github.com/EldarJamiyev/GARAM/commit/9aa62b2b671f923536fb0b2c25f0ece237e0cfcd)
 
-**GARAM: ZERO HOUR** is an independently developed, Counter-Strike-inspired 3D tactical FPS. The repository contains a TypeScript monorepo with a browser client, a shared simulation kernel, and a Node.js multiplayer server. The engineering focus is on fixed-step movement, consistent gameplay rules, authoritative match state, tactical bots, weapon handling, and a responsive 3D presentation.
+## Project structure
 
-This is an actively developed game project, not a claim of a completed commercial release, public matchmaking service, or independently benchmarked esports platform. The figures below describe committed source, manifests, and the latest inspected CI evidence.
+The newer browser/multiplayer path is primarily organised as follows:
 
-## At a glance
+| Area | Location | Responsibility |
+|---|---|---|
+| Browser game | [apps/game](apps/game) | Vite application using Three.js for the 3D client, UI, weapons, agents, maps, effects and audio |
+| Multiplayer service | [apps/server](apps/server) | Bun-based WebSocket server, match rooms, lobby lifecycle and server-side bot inputs |
+| Gameplay simulation | [packages/simulation](packages/simulation) | Match rules, movement, collision, combat, damage, economy, utility, doors, breakables and map interactions |
+| Network protocol | [packages/protocol](packages/protocol) | Shared message types, validation, map identifiers and binary snapshot encoding |
+| Runtime assets | [packages/assets](packages/assets) | Runtime asset tree, manifest and asset integrity/publication pipeline |
+| Earlier GARAM workspaces | [packages/client](packages/client), [packages/server](packages/server), [packages/shared](packages/shared) | The earlier GARAM client/server/shared implementation still referenced by the root package scripts and current root CI |
 
-| System | Current repository facts |
-| :--- | :--- |
-| Runtime architecture | 3 TypeScript workspaces: `@garam/shared`, `@garam/client`, `@garam/server` |
-| Movement simulation | 128 Hz fixed-step client/shared movement |
-| Authoritative match loop | 64 ticks per second |
-| Registered arenas | 11 in the shared `MapRegistry` (5 classic GARAM + 6 CS2 Source 2 GLB arenas) |
-| First-person hands & gloves | Native CS2 `/models/agents/view-hands.glb` + 64 agent sleeves + 10 glove models (`587` finishes) |
-| Firearms & knives | All 34 CS2 firearms + Healthshot + all 22 CS2 knives with native clips |
-| Operators & music kits | 80 CS2 agents (`roster/*.glb`) + 115 CS2 music kits (`music-kits/catalog.json`) |
-| Shared weapon/equipment catalog | 44 definitions |
-| Kutuza 3D catalog | 163 web-ready GLBs from 86 Blender archives; 566.02 MB on the separate `assets-glb` branch |
-| Audio manifest | 1,106 files; 141.06 MB (+ 115 CS2 music kits in `packages/assets/public`) |
-| Weapon skin catalog | 2,005 entries |
-| Baseline automated verification | 39 test files; 245 tests passing in the latest inspected main CI run |
+### Important integration distinction
 
-The latest inspected baseline workflow completed successfully on commit [`8a7df06`](https://github.com/EldarJamiyev/GARAM/commit/8a7df062123cecb68564ea0badd9be81c27c70db): TypeScript checks, all 245 tests, and production workspace builds passed. [Open that CI run](https://github.com/EldarJamiyev/GARAM/actions/runs/46188656358). This is the pre-README-update baseline; the documentation change itself does not modify runtime code.
+The root package.json, root TypeScript project references, and root Vitest configuration still describe the earlier workspaces: packages/shared, packages/client, and packages/server.
 
-## Architecture
+The newer application is in apps/game and apps/server, and those packages refer to packages/protocol and packages/simulation using workspace dependencies. Those newer directories are **not included in the root package's declared workspace list**. The deployment workflow targets the newer apps/* path, while the current root CI invokes root scripts that target the earlier workspaces.
 
-GARAM separates browser presentation from shared gameplay rules and server authority.
+Consequently, a passing root typecheck or root test run would not, by itself, prove that the newer browser application and multiplayer server had been built and tested. This workspace/CI boundary needs consolidation before the repository has one unambiguous clean-install and verification path.
 
-```mermaid
-flowchart LR
-  subgraph Browser["Browser · @garam/client"]
-    Input["Input and local prediction"]
-    Render["Three.js scene and WebGL rendering"]
-    UI["HUD · lobby · radar · armory"]
-    Input --> Render
-    Render --> UI
-  end
+## Runtime architecture
 
-  subgraph Kernel["@garam/shared"]
-    Movement["128 Hz movement and collision"]
-    Combat["Weapons · ballistics · utilities"]
-    Match["Maps · economy · rounds · bot logic"]
-    Codec["Protocol validation and binary codec"]
-    Movement --> Combat
-    Combat --> Match
-    Match --> Codec
-  end
+The newer application separates browser presentation, shared simulation rules, wire protocol, and server-owned match state.
 
-  subgraph Runtime["Node.js · @garam/server"]
-    Room["64-tick GameRoom"]
-    Boundary["Room registry · input validation · connection limits"]
-    Room --> Boundary
-  end
+~~~mermaid
+flowchart TB
+    subgraph Browser["Browser"]
+        Client["apps/game<br/>Vite + Three.js client"]
+    end
 
-  Browser <--> |"WebSocket input and state snapshots"| Runtime
-  Browser --> Kernel
-  Runtime --> Kernel
-```
+    subgraph Shared["Shared game packages"]
+        Simulation["packages/simulation<br/>movement · collision · combat<br/>match rules · economy · utility"]
+        Protocol["packages/protocol<br/>message contract · validation<br/>map registry · snapshot codec"]
+    end
 
-| Workspace | Responsibility | Representative systems |
-| :--- | :--- | :--- |
-| `@garam/shared` | Browser- and server-independent gameplay kernel | Kinematics, collision, raycast ballistics, capsule hitboxes, grenade simulation, map descriptors, bot decision logic, economy, binary protocol |
-| `@garam/client` | Browser game and player-facing presentation | Three.js renderer, first-person viewmodels, operator rigs, Web Audio, smoke and combat effects, radar, HUD, buy menu, lobby, settings and skin customizer |
-| `@garam/server` | Authoritative multiplayer runtime | `GameRoom`, room lifecycle, server-side gameplay actions, hit validation, lag compensation, visibility filtering and WebSocket transport |
+    subgraph Backend["Online service"]
+        Server["apps/server<br/>Bun WebSocket server"]
+        Rooms["Rooms · lobbies<br/>match lifecycle · bot inputs"]
+        Server --> Rooms
+    end
 
-### Simulation and networking
+    Assets["packages/assets<br/>runtime files + manifest"]
 
-- **Fixed-step movement:** the client advances its movement controller at 128 Hz, with shared state snapshots used for reconciliation and interpolation.
-- **Authoritative server:** `GameRoom` runs a 64 Hz simulation loop. Client messages request actions; the server owns match progression and validates gameplay state.
-- **Binary protocol:** `BinaryCodec` supports compact input and snapshot packets, batched input frames, and snapshots sized for up to 20 players. The network client also retains a JSON packet path.
-- **Lag compensation:** a 64-snapshot history ring supports timestamp-based hitbox rewind and interpolation, with the permitted rewind window bounded by the shared implementation.
-- **Visibility filtering:** the server filters opposing player snapshots using line-of-sight checks, current smoke occlusion, and a short recently-visible window.
-- **Connection hardening:** the server applies origin checks, a 2 KiB WebSocket payload cap, per-IP connection limits, token-bucket message throttling, and heartbeat handling.
+    Client <-->|"WebSocket /ws<br/>inputs and snapshots"| Server
+    Client --> Simulation
+    Client --> Protocol
+    Server --> Simulation
+    Server --> Protocol
+    Assets --> Client
+~~~
 
-These are implemented controls, not a guarantee that cheating, exploits, or network abuse are impossible.
+The diagram describes the source-level dependency structure. It is not a claim that every deployment environment or end-to-end path has passed production testing.
 
-## Arenas and match rules
+## Current runtime facts
 
-Eleven map IDs are registered in the shared `MapRegistry` (`5` classic GARAM arenas + `6` CS2 Source 2 GLB arenas compiled from `packages/assets/public/models/maps/`). The registry supplies map bounds, collision data, spawn information, objectives, callout zones, and tactical bot configurations.
+The following values are defined by the newer protocol and server source:
 
-| Map ID | In-game label | Objective | Pipeline |
-| :--- | :--- | :--- | :--- |
-| `de_dust2` | **DE_DUST2 (A-SITE)** | Bomb | Baked Lightmap GLB |
-| `cs_office` | **CS_OFFICE** | Hostage rescue | Baked Corona GLB |
-| `de_nuke` | **DE_NUKE** | Bomb | Procedural CS 1.6 |
-| `de_inferno` | **DE_INFERNO** | Bomb | Procedural CS 1.6 |
-| `fy_snow` | **FY_SNOW** | Elimination | Procedural Arena |
-| `de_mirage` | **DE_MIRAGE (CS2 GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
-| `de_vertigo` | **DE_VERTIGO (CS2 GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
-| `de_cache` | **DE_CACHE (CS2 GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
-| `cs2_dust2` | **CS2 DUST II (NATIVE GLB)** | Bomb | CS2GO Source 2 GLB + Cables |
-| `cs2_inferno` | **CS2 INFERNO (NATIVE GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
-| `cs2_nuke` | **CS2 NUKE (NATIVE GLB)** | Bomb | CS2GO Source 2 GLB + PVS |
+| Item | Current source value |
+|---|---:|
+| Server simulation tick rate | 128 Hz |
+| Snapshot send rate | 32 Hz |
+| Maximum players constant | 20 |
+| Protocol version | 17 |
+| Online match modes | Casual, Competitive, Deathmatch |
+| Enabled map identifiers | 6 |
 
-The registry currently flags Dust2 as the GLB arena; the presence of five map descriptors should not be read as a claim that all five use the same 3D asset pipeline.
+### Enabled maps
 
-```mermaid
-flowchart TD
-  Registry["MapRegistry · 5 registered arenas"]
-  Registry --> Bomb["Bomb objective"]
-  Bomb --> Dust2["DE_DUST2"]
-  Bomb --> Nuke["DE_NUKE"]
-  Bomb --> Inferno["DE_INFERNO"]
-  Registry --> Hostage["Hostage rescue"]
-  Hostage --> Office["CS_OFFICE"]
-  Registry --> Elimination["Elimination"]
-  Elimination --> Snow["FY_SNOW"]
-```
+The current shared protocol registry enables these map IDs:
 
-| Mode | Capacity | Round / respawn model | Rules |
-| :--- | :---: | :--- | :--- |
-| Competitive | 10 players · 5v5 | MR12 · 24 regulation rounds · first to 13 | Friendly fire enabled; standard armor and kit purchases |
-| Casual | 20 players · 10v10 | MR8 · first to 8 | Free armor, helmet and defender defuse kit; friendly fire disabled |
-| Deathmatch | Up to 20 | 2-second respawn | Free armor and helmet; short respawn-based combat loop |
+| Map ID | Display name |
+|---|---|
+| dust2 | Dust II |
+| mirage | Mirage |
+| vertigo | Vertigo |
+| nuke | Nuke |
+| inferno | Inferno |
+| cache | Cache |
 
-## Combat, weapons and hit registration
+Other map files or map-related assets may exist in the repository, but an asset being present does not automatically make it selectable in the game. The protocol registry is the current source for maps accepted by the newer server.
 
-The shared kernel stores weapon definitions, damage values, fire modes, ammunition, movement modifiers, recoil data, and utility behavior. The following source-synchronized subset is kept in the README parity test.
+### Multiplayer rooms and bots
 
-| Weapon | Slot | Body / head damage | Fire rate | Magazine / reserve |
-| :--- | :---: | :---: | :---: | :---: |
-| **Garam-47** | Primary | 36 / 144 HP | 600 RPM | 30 / 90 |
-| **Vanguard M4A1-S** | Primary | 33 / 132 HP | 666 RPM | 25 / 75 |
-| **M4A4** | Primary | 33 / 132 HP | 666 RPM | 30 / 90 |
-| **MP9** | Primary | 26 / 104 HP | 857 RPM | 30 / 120 |
-| **Sovereign AWP** | Primary | 115 / 460 HP | 45 RPM | 5 / 30 |
-| **Desert Eagle** | Sidearm | 53 / 212 HP | 267 RPM | 7 / 35 |
-| **USP-S** | Sidearm | 35 / 140 HP | 352 RPM | 12 / 24 |
-| **Glock-18** | Sidearm | 30 / 120 HP | 400 RPM | 20 / 120 |
-| **Garam Crimson Karambit** | Melee | 55 / 55 (180 Backstab) | 120 RPM | 1 / 0 |
+The newer server implements casual, competitive and deathmatch modes, public/private rooms, persistent public rooms, room PINs, match rotation and bot-filled rooms. By default, persistent public rooms are enabled for Casual and Deathmatch; the configured mode list can be changed with the PERSISTENT_MODES environment variable.
 
-The catalog contains additional rifles, SMGs, shotguns, pistols, sniper rifles, grenades, a tactical shield, and other equipment. The complete source of truth is `packages/shared/src/constants/weapons.ts`, rather than a manually maintained full armory table here.
+Bots generate ordinary player inputs and use the same shared match rules as connected players. The server documentation describes navigation over map NAV data, delayed target acquisition, skill-scaled aim and firing bursts. It also records current limitations: bots do not use utility, do not coordinate as a team, do not handle every ladder or jump route, and may need to choose a new route when stuck. They should not be described as human-equivalent opponents.
 
-### Recoil and spray patterns
+See [apps/server/README.md](apps/server/README.md) for the server's configuration and bot behaviour.
 
-Recoil patterns are defined in the shared weapon constants. Pattern samples are represented as pitch/yaw offsets; the first entry in the tracked spray curves is the neutral `[0.0, 0.0]` sample.
+## Gameplay systems in the source
 
-<p align="center">
-  <img src="docs/assets/spray-patterns.svg" alt="GARAM weapon recoil and spray pattern maps" width="100%">
-</p>
+The codebase contains implementation work across these areas:
 
-### Five-zone hit model
+| System | Source areas |
+|---|---|
+| Match flow and round state | [match.ts](packages/simulation/src/match.ts), [deathmatch.ts](packages/simulation/src/deathmatch.ts) |
+| Player movement and physics | [movement.ts](packages/simulation/src/movement.ts), [physics.ts](packages/simulation/src/physics.ts), [actor-collision.ts](packages/simulation/src/actor-collision.ts) |
+| Weapons, ballistics and damage | [combat.ts](packages/simulation/src/combat.ts), [bullet-solver.ts](packages/simulation/src/bullet-solver.ts), [damage.ts](packages/simulation/src/damage.ts), [player-hitboxes.ts](packages/simulation/src/player-hitboxes.ts) |
+| Economy and loadouts | [economy.ts](packages/simulation/src/economy.ts), [loadouts.ts](packages/simulation/src/loadouts.ts) |
+| Grenades and utility | [grenade-physics.ts](packages/simulation/src/grenade-physics.ts), [utility.ts](packages/simulation/src/utility.ts) |
+| Doors and breakable objects | [doors.ts](packages/simulation/src/doors.ts), [breakables.ts](packages/simulation/src/breakables.ts) |
+| Online rooms and bots | [server.ts](apps/server/src/server.ts), [bots.ts](apps/server/src/bots.ts) |
+| Browser rendering and player interface | [apps/game/src](apps/game/src) |
 
-The raycast model applies five damage zones, backed by the shared hitbox constants and anatomical capsule geometry.
+These references establish that the systems have source implementations; they do not establish feature completeness, balance quality, exploit resistance, frame-rate targets, or release readiness.
 
-<p align="center">
-  <img src="docs/assets/hitbox-zones.svg" alt="Five-zone hitbox and penetration model" width="100%">
-</p>
+## Run the newer application
 
-- **Head (`HEAD`):** 4.00x multiplier
-- **Chest (`CHEST`):** 1.00x baseline damage
-- **Stomach (`STOMACH`):** 1.15x multiplier
-- **Arms & Hands (`ARMS`):** 0.75x multiplier
-- **Legs & Feet (`LEGS`):** 0.75x multiplier
+The package manifests define separate development commands. The browser app uses Vite's default development port, and the server defaults to port 3001.
 
-The capsule implementation defines 19 anatomical capsules and supports posture-aware hit registration. Material penetration profiles and the maximum barrier count are handled in the shared raycast implementation.
+~~~bash
+# Terminal 1 — multiplayer server
+cd apps/server
+bun run dev
 
-### Tactical bots
+# Terminal 2 — browser client
+cd apps/game
+bun run dev
+~~~
 
-Bot behavior is implemented in the shared `BotBrain` and map-specific tactical configurations. The decision system includes perception zones, reaction timing, aim movement, firing gates, combat footwork, cover-seeking behavior, anti-flash turning, and team-economy decisions. The intent is to avoid instant perfect reactions and give bots readable tactical behavior; this is not a claim that bots replicate human players.
+Default server endpoints:
 
-## Client rendering and player experience
+| Endpoint | Default |
+|---|---|
+| WebSocket | ws://127.0.0.1:3001/ws |
+| Health check | http://127.0.0.1:3001/healthz |
+| Client origin allowed by default | http://localhost:5173 and http://127.0.0.1:5173 |
 
-The browser client uses Three.js and a dedicated viewmodel scene/camera alongside the world scene. Current client systems include:
+The server also reads environment variables for its port, allowed browser origins, map selection, persistent modes and bot fill. Their defaults and accepted values are documented in [apps/server/README.md](apps/server/README.md).
 
-- PBR materials, environment lighting, PMREM reflections, and configurable rendering quality.
-- First-person weapon and arm rigs, including the shared `cs2_fps_arms.glb` asset, plus third-person operator rigs and animation support.
-- Weapon firing, reload and inspect presentation; dropped weapons; pooled combat effects; smoke and incendiary visuals.
-- Web Audio playback and procedural sound generation, with spatial-acoustics logic.
-- A tactical HUD, team chat, scoreboard, lobby/browser flow, buy menu, orthographic radar, spectator controls and a settings/customizer interface.
-- An armory skin pipeline with wear and seed inputs, a 2,005-entry skin catalog, and a WebGPU/WGSL capability path with a browser-side fallback.
+**Clean-install caveat:** the root workspace metadata does not currently include all of apps/game, apps/server, packages/protocol and packages/simulation. The commands above are the scripts declared by the application packages; this review has not established a reliable clean-clone install flow for the complete newer application. Do not interpret them as proof that a fresh root-level dependency install is already reproducible.
 
-The first-person arms asset has a **CC-BY-NC 4.0** license restriction. Third-party assets are not automatically covered by the repository's MIT license; review [the asset licensing register](docs/ASSET_LICENSES.md) before redistribution or commercial use.
+### Earlier root workspace commands
 
-## Visual captures
+The root scripts still operate on the earlier GARAM workspaces:
 
-Selected image captures already committed to the repository:
-
-<p align="center">
-  <img src="docs/assets/playtests/audit_01_lobby.png" alt="GARAM lobby and environment view" width="49%">
-  <img src="docs/assets/playtests/audit_02_garam47_idle.png" alt="Garam-47 first-person viewmodel" width="49%">
-</p>
-<p align="center">
-  <img src="docs/assets/playtests/audit_09_combat_fire_recoil.png" alt="Weapon firing and recoil capture" width="49%">
-  <img src="docs/assets/playtests/audit_17_combat_smoke_cloud.png" alt="Smoke effect in the arena" width="49%">
-</p>
-<p align="center">
-  <img src="docs/assets/playtests/audit_20_ortho_radar_hud.png" alt="Combat HUD and radar capture" width="49%">
-  <img src="docs/assets/playtests/audit_19_3p_vanguard_bot.png" alt="Third-person Vanguard operator capture" width="49%">
-</p>
-
-## Asset catalog
-
-The committed manifests provide the authoritative counts and locations.
-
-| Asset group | Manifest / location | Details |
-| :--- | :--- | :--- |
-| 3D models | [Kutuza model manifest](packages/client/public/models/kutuza-manifest.json) | 163 optimized GLB files converted from 86 Blender archives; 566.02 MB hosted on the `assets-glb` branch |
-| Audio | [Audio manifest](packages/client/public/audio/audio-manifest.json) | 1,106 local audio files: 561 weapon WAVs, 533 player WAVs, and 12 studio MP3s; 141.06 MB |
-| Weapon finishes | [Skin catalog](packages/client/public/skins/catalog.json) | 2,005 catalog entries |
-| Runtime integrity | `npm run assets:check` | Checks required client runtime assets and entries indexed by the runtime asset manifest |
-
-The 3D model manifest is committed on `main`; the large converted GLBs are hosted separately on `assets-glb` to avoid putting the full 566 MB model pack in the main working tree. Use `npm run assets:sync` to fetch models for local use. The audio files and audio manifest are stored under `packages/client/public/audio/`.
-
-## Default controls
-
-| Action | Default input |
-| :--- | :--- |
-| Move | `W`, `A`, `S`, `D` |
-| Jump | `Space` |
-| Crouch | `ControlLeft` |
-| Walk | `ShiftLeft` |
-| Fire / secondary action | Mouse 1 / Mouse 2 |
-| Reload / quick switch | `R` / `Q` |
-| Drop / inspect | `G` / `F` |
-| Interact / buy | `E` / `B` |
-| Radar overview | `M` |
-| Quick-select utility | `Z`, `X`, `C`, `V` |
-| Spray / night vision | `T` / `N` |
-
-Key bindings can be changed in the client settings. The crouch default is `ControlLeft`; the input manager also recognizes the right Control key.
-
-## Run locally
-
-### Requirements
-
-- Node.js 20 or later (Node 20 is used by the repository CI workflow).
-- npm 9 or later.
-
-### Install and launch
-
-```bash
-git clone https://github.com/EldarJamiyev/GARAM.git
-cd GARAM
-npm ci
+~~~bash
 npm run dev
-```
-
-The development command builds the shared workspace, starts the Node.js server, and starts the Vite client. Open:
-
-- **Game client:** [http://localhost:3000](http://localhost:3000)
-- **WebSocket server:** `ws://localhost:2567`
-- **Server health:** `http://localhost:2567/health`
-- **Public lobby listing:** `http://localhost:2567/lobbies`
-
-On Windows, `PLAY_GARAM.bat` installs dependencies when needed, launches the client and server in separate windows, and opens the local client in the browser.
-
-### Verification commands
-
-Run from the repository root:
-
-```bash
 npm run typecheck
 npm run test
 npm run build
-npm run assets:check
-```
+~~~
 
-The current GitHub Actions workflow runs TypeScript static analysis, the Vitest suite, and production workspace builds. `npm run assets:check` is an additional local asset-integrity command and is not a step in the current CI workflow.
+In particular, root npm run dev, npm run typecheck, npm run test and npm run build refer to the @garam/* packages under packages/. They are not a substitute for building and exercising the newer apps/game and apps/server application.
 
-### Optional model sync
+## Verification and deployment status
 
-```bash
-npm run assets:sync -- --list
-npm run assets:sync -- --only ak47,m4a4,awp
-npm run assets:sync
-```
+The status below is based on the actual GitHub Actions runs inspected for the latest main commit at the time of this review. It is intentionally not described as green.
 
-See the [Kutuza integration guide](docs/KUTUZA_ASSET_INTEGRATION.md) and [Multi-Branch & Release Asset Architecture](docs/ASSETS_ARCHITECTURE.md) for how `main`, `assets-glb`, `assets-kutuza-cs2-pack`, and `cs2go-assets-v1` interconnect.
+### CI — failed
 
-```bash
-npm run assets:fetch-releases   # Unpacks CS2GO release volumes into packages/assets/public/
-npm run assets:pack-releases    # Bundles < 1.65 GB split release zip volumes in .tmp_release_packs/
-```
+[GitHub Actions run #154](https://github.com/EldarJamiyev/GARAM/actions/runs/46734807278) for commit 9aa62b2 completed on 1 December 2026 with **failure**.
 
-## Verification snapshot
+- The **TypeScript Static Analysis** step completed successfully.
+- The **Vitest Deterministic Test Suite** step failed with six failed tests.
+- Failures included the CS2GO asset-catalog check, map-hydrator expectations, the full-export completeness check, and all three full-export HTTP endpoint tests.
+- The export audit reported 6,474 errors. Its output included files represented in the checkout by Git LFS pointer text instead of the expected binary payloads, and the export endpoint tests could not find the expected GARAM-ZERO-HOUR-FULL-EXPORT.tar.gz archive.
+- After test failures, the Vitest reporter also emitted Map.groupBy is not a function, which affected error-summary reporting.
+- The production workspace build step was skipped because the test step failed.
 
-The latest inspected CI log reports the following test distribution:
+The successful typecheck should not be mistaken for a successful CI run.
 
-| Workspace | Test files | Test cases |
-| :--- | ---: | ---: |
-| `@garam/shared` | 22 | 143 |
-| `@garam/server` | 4 | 18 |
-| `@garam/client` | 13 | 84 |
-| **Total** | **39** | **245** |
+### Deployment — failed
 
-```mermaid
-xychart-beta
-  title "Baseline CI test cases by workspace"
-  x-axis ["Shared", "Server", "Client"]
-  y-axis "Test cases" 0 --> 150
-  bar [143, 18, 84]
-```
+[Deployment run #46](https://github.com/EldarJamiyev/GARAM/actions/runs/46734807300) for the same source revision also completed with **failure**.
 
-<p align="center">
-  <img src="docs/assets/stats-dashboard.svg" alt="GARAM source-backed test and asset telemetry dashboard" width="100%">
-</p>
+- The asset-publication prerequisite stopped because packages/assets/manifest.json was stale for 11,508 source files.
+- The server-image job failed at the dhi.io login step with Username and password required; the image build and publish steps therefore did not run.
+- The client deployment job was skipped after its prerequisites failed.
 
-The README also has a focused documentation-sync test at `packages/shared/src/__tests__/docs-sync.test.ts`. It checks selected weapon damage and ammunition figures against `WEAPONS`, the five hitbox multipliers against `HITBOX`, and required map, model and control references.
+This run does not provide evidence of a successful production deployment. Deployment also depends on external asset-publication and hosting configuration described in the workflow and asset documentation.
 
-## Project documentation
+## Assets and visual material
 
-- [Asset licensing and attribution](docs/ASSET_LICENSES.md)
-- [Kutuza 3D and audio asset integration](docs/KUTUZA_ASSET_INTEGRATION.md)
-- [AI and asset-generation service router](docs/AI_SERVICES_ROUTER.md)
+The newer client points Vite's public asset directory at [packages/assets/public](packages/assets/public). The asset collection is indexed by [packages/assets/manifest.json](packages/assets/manifest.json) and managed by [packages/assets/pipeline.mjs](packages/assets/pipeline.mjs). The deployment workflow checks the asset tree and waits for the external publication receipt before proceeding with dependent deployment work.
+
+There is an important repository-display limitation: the committed files under docs/assets/brand/ and docs/assets/playtests/ currently appear in GitHub as small Git LFS pointer files, not as their original image bytes. The CI export audit also reported size mismatches for these pointer-backed files. They are therefore not embedded as screenshots in this README. The banner above is the regular SVG asset at [docs/assets/hero-banner.svg](docs/assets/hero-banner.svg).
+
+Before distributing or repackaging content, inspect the actual asset and its source licence. The repository's [MIT licence](LICENSE) applies to original GARAM project material unless a file or accompanying notice says otherwise; it does not relicense third-party models, textures, fonts, audio, libraries or upstream code. The [asset attribution register](docs/ASSET_LICENSES.md) is a useful starting point, but its paths and entries should be checked against the current asset layout before being treated as a complete legal audit.
+
+## Project identity and attribution
+
+The repository is named **GARAM: ZERO HOUR**, but the current browser entry page still uses the title **CS2GO | 3kh0.net** and includes a source-credit comment linking to [3kh0/cs2go](https://github.com/3kh0/cs2go). The startup code also retains CS2GO wording. The GARAM rebrand is therefore not yet consistently reflected in the running client.
+
+That attribution should remain visible until the origin, applicable licence terms and any required notices have been reviewed and the runtime branding has been deliberately reconciled. The repository-level MIT licence must not be presented as permission to remove third-party attribution or to use restricted assets commercially.
+
+## Documentation
+
+- [Multiplayer server configuration and current bot limitations](apps/server/README.md)
+- [Asset collection and publication notes](packages/assets/README.md)
+- [Asset branch and release layout](docs/ASSETS_ARCHITECTURE.md)
+- [Asset attribution and licensing register](docs/ASSET_LICENSES.md)
+- [AI services router](docs/AI_SERVICES_ROUTER.md)
 - [Contributing guidelines](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
-- [Community code of conduct](CODE_OF_CONDUCT.md)
-- [MIT license and third-party license scope](LICENSE)
-
-## License and attribution
-
-The repository's [MIT License](LICENSE) applies to original GARAM project material unless a file or accompanying notice states otherwise. Third-party models, textures, fonts, audio, libraries and other content remain under their respective licenses and attribution requirements. In particular, the first-person arms asset is marked **CC-BY-NC 4.0** in the asset register. Do not infer commercial-use permission for the complete asset collection from the root MIT license.
+- [Code of conduct](CODE_OF_CONDUCT.md)
+- [MIT licence and licence scope](LICENSE)
 
 ---
 
-<p align="center">
-  <strong>GARAM: ZERO HOUR</strong><br>
-  Built by Eldar Jamiyev.
-</p>
+GARAM: ZERO HOUR is actively being developed. The most useful next engineering steps are to consolidate the root workspace/lockfile configuration, make CI exercise the newer application and server, restore or correctly fetch the Git LFS objects, regenerate and verify the asset manifest, and resolve the outstanding deployment credentials and publication prerequisites.
