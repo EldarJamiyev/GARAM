@@ -1,6 +1,7 @@
 import { MAPS, type MapId } from "@cs2go/protocol";
 import type { Game } from "./game";
 import { mapArt } from "./map-art";
+import { assetUrl } from "./asset-url";
 import { watchPreparationWork } from "./loading";
 export function openMatchLoading(
   mode: Parameters<Game["start"]>[0] = "casual",
