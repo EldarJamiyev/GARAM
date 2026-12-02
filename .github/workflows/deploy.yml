@@ -87,6 +87,7 @@ jobs:
           sparse-checkout: |
             /packages/assets/manifest.json
             /packages/assets/pipeline.mjs
+            /packages/assets/release-packs.json
       - name: Check the manifest against asset changes since the last release
         env:
           BASE: ${{ needs.changes.outputs.base }}
