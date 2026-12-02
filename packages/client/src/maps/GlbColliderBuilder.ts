@@ -1,10 +1,28 @@
 import * as THREE from 'three';
-import type { AABBCollider, MapBlockCollider } from '@garam/shared';
+import type { AABBCollider, MapBlockCollider, SurfaceMaterial } from '@garam/shared';
 
 export interface GlbColliderOptions {
   cellSize?: number;
   floorsOnly?: boolean;
   existingBlocks?: readonly MapBlockCollider[];
+}
+
+interface TaggedWallCollider extends AABBCollider {
+  material: SurfaceMaterial;
+}
+
+function classifyGlbSurfaceMaterial(obj: THREE.Mesh): SurfaceMaterial {
+  const matNames = Array.isArray(obj.material)
+    ? obj.material.map((m) => m?.name || '').join(' ')
+    : (obj.material?.name || '');
+  const label = `${obj.name || ''} ${matNames}`;
+  if (/metal|iron|steel|barrel|vent|duct|locker|grate|pipe|gate|roof|container/i.test(label)) {
+    return 'METAL_SHEET';
+  }
+  if (/door|wood|crate|plank|box|frame|shutter|bench|pallet|desk|table|shelf/i.test(label)) {
+    return 'WOOD_THIN';
+  }
+  return 'CONCRETE';
 }
 
 function pointInTriXZ(
@@ -37,7 +55,8 @@ function pushWallSubdivided(
   cy: number,
   cz: number,
   depth: number,
-  out: AABBCollider[]
+  material: SurfaceMaterial,
+  out: TaggedWallCollider[]
 ): void {
   const minX = Math.min(ax, bx, cx);
   const maxX = Math.max(ax, bx, cx);
@@ -48,14 +67,15 @@ function pushWallSubdivided(
 
   const spanX = maxX - minX;
   const spanZ = maxZ - minZ;
-  if (depth < 3 && (spanX > 1.8 || spanZ > 1.8)) {
+  const maxDepth = Math.max(spanX, spanZ) > 8 ? 3 : 4;
+  if (depth < maxDepth && (spanX > 1.2 || spanZ > 1.2)) {
     const abx = (ax + bx) * 0.5, aby = (ay + by) * 0.5, abz = (az + bz) * 0.5;
     const bcx = (bx + cx) * 0.5, bcy = (by + cy) * 0.5, bcz = (bz + cz) * 0.5;
     const cax = (cx + ax) * 0.5, cay = (cy + ay) * 0.5, caz = (cz + az) * 0.5;
-    pushWallSubdivided(ax, ay, az, abx, aby, abz, cax, cay, caz, depth + 1, out);
-    pushWallSubdivided(abx, aby, abz, bx, by, bz, bcx, bcy, bcz, depth + 1, out);
-    pushWallSubdivided(cax, cay, caz, bcx, bcy, bcz, cx, cy, cz, depth + 1, out);
-    pushWallSubdivided(abx, aby, abz, bcx, bcy, bcz, cax, cay, caz, depth + 1, out);
+    pushWallSubdivided(ax, ay, az, abx, aby, abz, cax, cay, caz, depth + 1, material, out);
+    pushWallSubdivided(abx, aby, abz, bx, by, bz, bcx, bcy, bcz, depth + 1, material, out);
+    pushWallSubdivided(cax, cay, caz, bcx, bcy, bcz, cx, cy, cz, depth + 1, material, out);
+    pushWallSubdivided(abx, aby, abz, bcx, bcy, bcz, cax, cay, caz, depth + 1, material, out);
     return;
   }
 
@@ -70,6 +90,7 @@ function pushWallSubdivided(
     maxY: maxY + padY,
     minZ: minZ - padZ,
     maxZ: maxZ + padZ,
+    material,
   });
 }
 
@@ -86,7 +107,7 @@ export function extractGlbMeshColliders(
   root.updateMatrixWorld(true);
 
   const floorCells = new Map<string, { gx: number; gz: number; y: number }>();
-  const wallColliders: AABBCollider[] = [];
+  const wallColliders: TaggedWallCollider[] = [];
 
   const va = new THREE.Vector3();
   const vb = new THREE.Vector3();
@@ -105,6 +126,7 @@ export function extractGlbMeshColliders(
     const index = geom.getIndex();
     const triCount = index ? Math.floor(index.count / 3) : Math.floor(posAttr.count / 3);
     const mw = obj.matrixWorld;
+    const matType = classifyGlbSurfaceMaterial(obj);
 
     for (let t = 0; t < triCount; t++) {
       const i0 = index ? index.getX(t * 3) : t * 3;
@@ -159,7 +181,7 @@ export function extractGlbMeshColliders(
         }
       } else if (!floorsOnly) {
         if (maxY - minY < 0.08 && maxX - minX < 0.08 && maxZ - minZ < 0.08) continue;
-        pushWallSubdivided(va.x, va.y, va.z, vb.x, vb.y, vb.z, vc.x, vc.y, vc.z, 0, wallColliders);
+        pushWallSubdivided(va.x, va.y, va.z, vb.x, vb.y, vb.z, vc.x, vc.y, vc.z, 0, matType, wallColliders);
       }
     }
   });
@@ -231,12 +253,23 @@ export function extractGlbMeshColliders(
     });
   }
 
-  const allColliders = [...finalFloorColliders, ...wallColliders];
-  const blocks: MapBlockCollider[] = allColliders.map((c, idx) => ({
+  const floorBlocks: MapBlockCollider[] = finalFloorColliders.map((c, idx) => ({
     ...c,
-    id: `glb_col_${idx}`,
+    id: `glb_flr_${idx}`,
     material: 'CONCRETE',
   }));
+  const wallBlocks: MapBlockCollider[] = wallColliders.map((c, idx) => ({
+    minX: c.minX,
+    maxX: c.maxX,
+    minY: c.minY,
+    maxY: c.maxY,
+    minZ: c.minZ,
+    maxZ: c.maxZ,
+    id: `glb_wal_${idx}`,
+    material: c.material,
+  }));
+  const blocks: MapBlockCollider[] = [...floorBlocks, ...wallBlocks];
+  const allColliders: AABBCollider[] = [...finalFloorColliders, ...wallColliders];
 
   return { blocks, colliders: allColliders };
 }

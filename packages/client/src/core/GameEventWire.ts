@@ -36,7 +36,6 @@ import {
   BotMapConfig,
   getBotMapConfigForMap as getSharedBotMapConfig,
   DE_DUST2_BOT_MAP_CONFIG,
-  CS_OFFICE_BOT_MAP_CONFIG,
   FY_SNOW_BOT_MAP_CONFIG,
 } from '../match/BotAISystem.js';
 import { buildDeDust2Map } from '../maps/DeDust2Map.js';
@@ -66,7 +65,7 @@ import { HUDManager } from '../ui/HUDManager.js';
 import { EffectsManager } from '../combat/EffectsManager.js';
 import { DroppedWeaponManager, DroppedWeaponEntity } from '../combat/DroppedWeaponManager.js';
 import { EconomyManager } from '../match/EconomyManager.js';
-import { PlayerManager } from '../combat/PlayerManager.js';
+import { PlayerManager, RespawnBotsOptions } from '../combat/PlayerManager.js';
 import { CombatReportManager } from '../ui/CombatReportManager.js';
 import { SpectatorManager } from '../match/SpectatorManager.js';
 import { NetworkClient, NetworkClientCallbacks } from '../net/NetworkClient.js';
@@ -133,12 +132,20 @@ const _playerFeetScratch = new THREE.Vector3();
 
 const customizerPromises = new WeakMap<GameContext, Promise<CustomizerUI>>();
 
+export function buildBotRespawnOptions(ctx: GameContext): RespawnBotsOptions {
+  const faction = settingsStore.settings.faction;
+  const desc = getMapDescriptor(settingsStore.settings.mapId);
+  return {
+    playerTeam: faction,
+    playerSpawn: { x: ctx.spawnPos.x, y: ctx.spawnPos.y, z: ctx.spawnPos.z },
+    vanguardSpawn: desc.spawnPoints.VANGUARD_CT,
+    syndicateSpawn: desc.spawnPoints.OBSIDIAN_T,
+    colliders: ctx.colliders,
+  };
+}
+
 export function getBotMapConfigForMap(mapId: ActiveMapId): BotMapConfig {
   switch (mapId) {
-    case 'cs_office_glb':
-    case 'cs_assault':
-    case 'cs_italy':
-      return CS_OFFICE_BOT_MAP_CONFIG;
     case 'de_dust2':
       return DE_DUST2_BOT_MAP_CONFIG;
     default:
@@ -156,6 +163,10 @@ export function applyUpdatedMapGeometry(
   ctx.spatialGrid = new SpatialGrid(ctx.blocks, 6);
   ctx.audio.setMapAcoustics(ctx.blocks, ctx.spatialGrid);
   ctx.networkClient?.setMapColliders(ctx.colliders, ctx.spatialGrid);
+  ctx.botAI?.setMapConfig(getBotMapConfigForMap(settingsStore.settings.mapId));
+  if (!ctx.hasMatchStarted.value) {
+    ctx.playerManager.respawnAllBots(ctx.bots, buildBotRespawnOptions(ctx));
+  }
   for (const bot of ctx.bots) {
     bot.rig?.setRagdollWorld(ctx.blocks, ctx.spatialGrid);
   }
@@ -472,6 +483,7 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
   ctx.breakableProps.initForMap(mapDesc.breakables, mutableColliders);
   ctx.colliders = mutableColliders;
   ctx.networkClient?.setMapColliders(ctx.colliders, ctx.spatialGrid);
+  ctx.playerManager.respawnAllBots(ctx.bots, buildBotRespawnOptions(ctx));
 
   ctx.hostageManager.configure(false, mapDesc.hostageSpawns, mapDesc.rescueZones);
   ctx.roundManager?.setObjectiveType('bomb');
@@ -650,6 +662,7 @@ export function switchActiveMap(ctx: GameContext, mapId: ActiveMapId): void {
   ctx.worldCamera.rotation.set(0, initialYaw, 0, 'YXZ');
   ctx.worldCamera.updateMatrixWorld(true);
   ctx.viewmodel.resetMotionState();
+  ctx.playerManager.respawnAllBots(ctx.bots, buildBotRespawnOptions(ctx));
   ctx.hud.resetRoundKills();
   ctx.hud.setFactionTheme(faction);
   ctx.hud.updateScoreboard?.(
@@ -891,10 +904,10 @@ export function buildWeaponControllerCallbacks(ctx: GameContext): WeaponCombatCa
     onCameraPunch: (pitchRad: number) => {
       ctx.cameraPunchPitch.value = Math.min(0.18, ctx.cameraPunchPitch.value + pitchRad);
     },
-    onScopeChanged: (zoomStage: number, fov: number, sens: number, showSniperOverlay?: boolean) => {
+    onScopeChanged: (zoomStage: number, fov: number, sens: number, scopeMode?: 'none' | 'sniper' | 'optical-aug' | 'optical-sg553') => {
       ctx.worldCamera.fov = fov;
       ctx.worldCamera.updateProjectionMatrix();
-      ctx.hud.setScopeOverlay(showSniperOverlay !== undefined ? showSniperOverlay : zoomStage > 0);
+      ctx.hud.setScopeOverlay(scopeMode ?? (zoomStage > 0 ? 'sniper' : 'none'));
       const scopedSens = sens * settingsStore.settings.scopedSensitivityMultiplier;
       ctx.inputManager?.setSensitivity(scopedSens);
     },
@@ -1132,7 +1145,7 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
       }
 
-      ctx.playerManager.respawnAllBots(ctx.bots);
+      ctx.playerManager.respawnAllBots(ctx.bots, buildBotRespawnOptions(ctx));
       for (let s = 1; s <= 3; s++) {
         const state = ctx.inventory.slots[s as SlotNumber];
         if (state && WEAPONS[state.weaponId]) {
@@ -1225,7 +1238,7 @@ export function buildCustomizerCallbacks(ctx: GameContext): CustomizerCallbacks 
       ctx.hud.addRadioMessage(`StatTrak™ Module: ${enabled ? 'ENABLED' : 'DISABLED'}`);
     },
     onRespawnBots: () => {
-      ctx.playerManager.respawnAllBots(ctx.bots);
+      ctx.playerManager.respawnAllBots(ctx.bots, buildBotRespawnOptions(ctx));
       ctx.hud.addRadioMessage('Respawned all bots to tactical spawn positions');
     },
     onExit: () => {
@@ -1683,6 +1696,18 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
         }
         ctx.worldCamera.position.set(nextSpawn.x, nextSpawn.y + KINEMATICS.EYE_HEIGHT_STAND, nextSpawn.z);
         ctx.worldCamera.rotation.set(0, nextYaw, 0, 'YXZ');
+        ctx.playerManager.respawnAllBots(ctx.bots, buildBotRespawnOptions(ctx));
+        ctx.hud.updateScoreboard?.(
+          ctx.playerManager.kills,
+          ctx.playerManager.deaths,
+          ctx.economy.cash,
+          ctx.bots,
+          ctx.playerManager.playerHealth > 0,
+          12,
+          ctx.inventory.getActiveWeapon?.()?.id,
+          ctx.roundManager?.ctScore ?? 0,
+          ctx.roundManager?.tScore ?? 0
+        );
       }
     },
     onMapChanged: (mapId: ActiveMapId) => {

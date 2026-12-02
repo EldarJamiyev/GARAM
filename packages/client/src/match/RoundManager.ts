@@ -284,8 +284,18 @@ export class RoundManager {
 
   private getBombsiteAt(pos: THREE.Vector3): 'A' | 'B' | null {
     _flatPos.set(pos.x, 0, pos.z);
-    if (_flatPos.distanceTo(this.siteAPos) <= this.bombsites.A.radius) return 'A';
-    if (_flatPos.distanceTo(this.siteBPos) <= this.bombsites.B.radius) return 'B';
+    if (
+      _flatPos.distanceTo(this.siteAPos) <= this.bombsites.A.radius &&
+      Math.abs(pos.y - this.bombsites.A.center.y) <= 2.4
+    ) {
+      return 'A';
+    }
+    if (
+      _flatPos.distanceTo(this.siteBPos) <= this.bombsites.B.radius &&
+      Math.abs(pos.y - this.bombsites.B.center.y) <= 2.4
+    ) {
+      return 'B';
+    }
     return null;
   }
 

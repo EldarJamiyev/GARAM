@@ -199,14 +199,10 @@ export class GaramGame {
   private syncActiveWeapon(): void {
     this.ctx.audio.cancelReloadAudio();
     this.ctx.viewmodel.isReloading = false;
+    this.ctx.inventory.pendingRescopeStage = 0;
+    this.ctx.weaponController?.resetZoom();
+    this.ctx.viewmodel.isScoped = false;
     const active = this.ctx.inventory.getActiveWeapon();
-    if (this.ctx.weaponController && this.ctx.weaponController.zoomStage > 0 && active.secondaryAction !== 'scope') {
-      this.ctx.weaponController.zoomStage = 0;
-      this.sceneManager.worldCamera.fov = settingsStore.settings.fov;
-      this.sceneManager.worldCamera.updateProjectionMatrix();
-      this.ctx.hud.setScopeOverlay(false);
-      this.ctx.inputManager?.setSensitivity(settingsStore.settings.mouseSensitivity);
-    }
     this.ctx.audio.playWeaponDraw(active.id);
     this.ctx.viewmodel.setWeapon(active.id);
     this.ctx.viewmodel.setSilencerAttached(this.ctx.inventory.isSilencerAttached(active.id));

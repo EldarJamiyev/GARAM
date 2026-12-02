@@ -27,39 +27,68 @@ function makeBots(
 ): TacticalBotConfig[] {
   const ctNames = ['GIGN-Steel', 'SAS-Falcon', 'FBI-Ash', 'ST6-Riptide'];
   const tNames = ['Phoenix-Zed', 'Leet-Tariq', 'Balkan-Drago', 'Sabre-Kovacs', 'Rezan-Volk'];
+  const ctOffsets: Array<[number, number]> = [[-2.8, 0], [2.8, 0], [0, 2.8], [-2.8, 2.8]];
+  const tOffsets: Array<[number, number]> = [[-2.8, 0], [2.8, 0], [0, -2.8], [-2.8, -2.8], [2.8, -2.8]];
   const bots: TacticalBotConfig[] = [];
   ctNames.forEach((name, i) => {
-    const ox = (i + 1) * 0.9;
+    const [ox, oz] = ctOffsets[i];
     bots.push({
       id: `${prefix}_ct_${i}`,
       name,
       team: 'Vanguard',
-      waypoints: [{ x: ct.x + ox, y: ct.y, z: ct.z }, { ...mid }, { ...t }],
+      waypoints: [{ x: ct.x + ox, y: ct.y, z: ct.z + oz }, { ...mid }, { ...t }],
     });
   });
   tNames.forEach((name, i) => {
-    const ox = (i + 1) * 0.9;
+    const [ox, oz] = tOffsets[i];
     bots.push({
       id: `${prefix}_t_${i}`,
       name,
       team: 'Syndicate',
-      waypoints: [{ x: t.x + ox, y: t.y, z: t.z }, { ...mid }, { ...ct }],
+      waypoints: [{ x: t.x + ox, y: t.y, z: t.z + oz }, { ...mid }, { ...ct }],
     });
   });
   return bots;
 }
 
-function makeSafetyFloorBlock(id: string, bounds: MapBounds, floorY: number): MapBlockCollider {
-  return {
-    id,
-    minX: bounds.minX,
-    maxX: bounds.maxX,
-    minY: floorY - 0.5,
-    maxY: floorY,
-    minZ: bounds.minZ,
-    maxZ: bounds.maxZ,
-    material: 'CONCRETE',
-  };
+function makeSpawnSafetySlabs(
+  prefix: string,
+  ct: { x: number; y: number; z: number },
+  t: { x: number; y: number; z: number },
+  floorY: number
+): MapBlockCollider[] {
+  return [
+    {
+      id: `${prefix}_ct_init_floor`,
+      minX: ct.x - 16,
+      maxX: ct.x + 16,
+      minY: ct.y - 0.5,
+      maxY: ct.y - 0.04,
+      minZ: ct.z - 16,
+      maxZ: ct.z + 16,
+      material: 'CONCRETE',
+    },
+    {
+      id: `${prefix}_t_init_floor`,
+      minX: t.x - 16,
+      maxX: t.x + 16,
+      minY: t.y - 0.5,
+      maxY: t.y - 0.04,
+      minZ: t.z - 16,
+      maxZ: t.z + 16,
+      material: 'CONCRETE',
+    },
+    {
+      id: `${prefix}_global_safety_floor`,
+      minX: -120,
+      maxX: 120,
+      minY: floorY - 0.5,
+      maxY: floorY,
+      minZ: -120,
+      maxZ: 120,
+      material: 'CONCRETE',
+    },
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -76,18 +105,18 @@ export const CS_ASSAULT_BOUNDS: MapBounds = {
 };
 
 export const CS_ASSAULT_SPAWN_POINTS = {
-  VANGUARD_CT: { x: -29.0, y: -6.92, z: -31.0 },
-  OBSIDIAN_T: { x: -17.0, y: -6.92, z: 33.0 },
+  VANGUARD_CT: { x: -28.0, y: -6.92, z: -16.0 },
+  OBSIDIAN_T: { x: -18.0, y: -6.92, z: 24.0 },
 };
 
 export const CS_ASSAULT_SPAWN_ZONES = {
-  VANGUARD_BUY_ZONE: { minX: -35, maxX: -12, minZ: -38, maxZ: -20 },
-  SYNDICATE_BUY_ZONE: { minX: -26, maxX: 0, minZ: 22, maxZ: 38 },
+  VANGUARD_BUY_ZONE: { minX: -35, maxX: -12, minZ: -36, maxZ: -10 },
+  SYNDICATE_BUY_ZONE: { minX: -28, maxX: 0, minZ: 14, maxZ: 38 },
 };
 
 export const CS_ASSAULT_BOMBSITES = {
   A: { center: { x: -17.0, y: -6.92, z: -5.0 }, radius: 5.0 },
-  B: { center: { x: -17.0, y: -6.92, z: 22.0 }, radius: 5.0 },
+  B: { center: { x: -18.0, y: -6.92, z: 20.0 }, radius: 5.0 },
 };
 
 export const CS_ASSAULT_CALLOUT_ZONES: CalloutZone[] = [
@@ -103,9 +132,12 @@ export function getAssaultCalloutName(x: number, z: number): string {
   return 'ASSAULT SECTOR';
 }
 
-export const CS_ASSAULT_BLOCKS: MapBlockCollider[] = [
-  makeSafetyFloorBlock('assault_init_floor', CS_ASSAULT_BOUNDS, -6.97),
-];
+export const CS_ASSAULT_BLOCKS: MapBlockCollider[] = makeSpawnSafetySlabs(
+  'assault',
+  CS_ASSAULT_SPAWN_POINTS.VANGUARD_CT,
+  CS_ASSAULT_SPAWN_POINTS.OBSIDIAN_T,
+  -6.97
+);
 export const CS_ASSAULT_COLLIDERS: AABBCollider[] = CS_ASSAULT_BLOCKS;
 export const CS_ASSAULT_NAV_GRAPH = makeNavGraph(
   'assault',
@@ -123,7 +155,7 @@ export const CS_ASSAULT_BOTS = makeBots(
 // ---------------------------------------------------------------------------
 // CS_ITALY (cs_italy_with_real_light.glb)
 // World bounds: X [-38.4..27.0], Y [26.68..44.08], Z [-26.2..92.7]
-// Walkable streets & market at Y = 28.8..32.5
+// Walkable streets & market at Y = 28.6..32.5
 // ---------------------------------------------------------------------------
 export const CS_ITALY_BOUNDS: MapBounds = {
   minX: -39,
@@ -134,18 +166,18 @@ export const CS_ITALY_BOUNDS: MapBounds = {
 };
 
 export const CS_ITALY_SPAWN_POINTS = {
-  VANGUARD_CT: { x: -2.0, y: 30.82, z: -22.0 },
-  OBSIDIAN_T: { x: -14.0, y: 31.56, z: 84.0 },
+  VANGUARD_CT: { x: -14.0, y: 32.30, z: -12.0 },
+  OBSIDIAN_T: { x: -14.0, y: 31.56, z: 86.0 },
 };
 
 export const CS_ITALY_SPAWN_ZONES = {
-  VANGUARD_BUY_ZONE: { minX: -18, maxX: 18, minZ: -27, maxZ: -10 },
+  VANGUARD_BUY_ZONE: { minX: -24, maxX: 12, minZ: -26, maxZ: -2 },
   SYNDICATE_BUY_ZONE: { minX: -28, maxX: 8, minZ: 72, maxZ: 92 },
 };
 
 export const CS_ITALY_BOMBSITES = {
-  A: { center: { x: -14.0, y: 32.48, z: 16.0 }, radius: 5.0 },
-  B: { center: { x: -14.0, y: 31.56, z: 58.0 }, radius: 5.0 },
+  A: { center: { x: -22.0, y: 32.48, z: 24.0 }, radius: 5.0 },
+  B: { center: { x: -30.0, y: 28.70, z: 24.0 }, radius: 5.0 },
 };
 
 export const CS_ITALY_CALLOUT_ZONES: CalloutZone[] = [
@@ -161,20 +193,23 @@ export function getItalyCalloutName(x: number, z: number): string {
   return 'ITALY SECTOR';
 }
 
-export const CS_ITALY_BLOCKS: MapBlockCollider[] = [
-  makeSafetyFloorBlock('italy_init_floor', CS_ITALY_BOUNDS, 28.8),
-];
+export const CS_ITALY_BLOCKS: MapBlockCollider[] = makeSpawnSafetySlabs(
+  'italy',
+  CS_ITALY_SPAWN_POINTS.VANGUARD_CT,
+  CS_ITALY_SPAWN_POINTS.OBSIDIAN_T,
+  28.6
+);
 export const CS_ITALY_COLLIDERS: AABBCollider[] = CS_ITALY_BLOCKS;
 export const CS_ITALY_NAV_GRAPH = makeNavGraph(
   'italy',
   CS_ITALY_SPAWN_POINTS.VANGUARD_CT,
-  { x: -14.0, y: 32.48, z: 16.0 },
+  { x: -22.0, y: 32.48, z: 24.0 },
   CS_ITALY_SPAWN_POINTS.OBSIDIAN_T
 );
 export const CS_ITALY_BOTS = makeBots(
   'cs_italy',
   CS_ITALY_SPAWN_POINTS.VANGUARD_CT,
-  { x: -14.0, y: 32.48, z: 16.0 },
+  { x: -22.0, y: 32.48, z: 24.0 },
   CS_ITALY_SPAWN_POINTS.OBSIDIAN_T
 );
 
@@ -192,18 +227,18 @@ export const CS_OFFICE_GLB_BOUNDS: MapBounds = {
 };
 
 export const CS_OFFICE_GLB_SPAWN_POINTS = {
-  VANGUARD_CT: { x: -30.0, y: -14.75, z: -50.0 },
-  OBSIDIAN_T: { x: 24.0, y: -14.75, z: 36.0 },
+  VANGUARD_CT: { x: -32.0, y: -14.75, z: -36.0 },
+  OBSIDIAN_T: { x: 30.0, y: -14.75, z: 22.0 },
 };
 
 export const CS_OFFICE_GLB_SPAWN_ZONES = {
-  VANGUARD_BUY_ZONE: { minX: -45, maxX: -12, minZ: -58, maxZ: -38 },
-  SYNDICATE_BUY_ZONE: { minX: 10, maxX: 40, minZ: 24, maxZ: 44 },
+  VANGUARD_BUY_ZONE: { minX: -46, maxX: -12, minZ: -56, maxZ: -24 },
+  SYNDICATE_BUY_ZONE: { minX: 14, maxX: 44, minZ: 12, maxZ: 42 },
 };
 
 export const CS_OFFICE_GLB_BOMBSITES = {
-  A: { center: { x: 0.0, y: -10.28, z: -15.0 }, radius: 5.0 },
-  B: { center: { x: 21.0, y: -14.75, z: 10.0 }, radius: 5.0 },
+  A: { center: { x: 1.0, y: -10.28, z: -16.0 }, radius: 5.0 },
+  B: { center: { x: 1.0, y: -10.28, z: -2.0 }, radius: 5.0 },
 };
 
 export const CS_OFFICE_GLB_CALLOUT_ZONES: CalloutZone[] = [
@@ -219,19 +254,22 @@ export function getOfficeGlbCalloutName(x: number, z: number): string {
   return 'OFFICE SECTOR';
 }
 
-export const CS_OFFICE_GLB_BLOCKS: MapBlockCollider[] = [
-  makeSafetyFloorBlock('office_init_floor', CS_OFFICE_GLB_BOUNDS, -14.8),
-];
+export const CS_OFFICE_GLB_BLOCKS: MapBlockCollider[] = makeSpawnSafetySlabs(
+  'office_glb',
+  CS_OFFICE_GLB_SPAWN_POINTS.VANGUARD_CT,
+  CS_OFFICE_GLB_SPAWN_POINTS.OBSIDIAN_T,
+  -14.8
+);
 export const CS_OFFICE_GLB_COLLIDERS: AABBCollider[] = CS_OFFICE_GLB_BLOCKS;
 export const CS_OFFICE_GLB_NAV_GRAPH = makeNavGraph(
   'office_glb',
   CS_OFFICE_GLB_SPAWN_POINTS.VANGUARD_CT,
-  { x: 0.0, y: -10.28, z: -15.0 },
+  { x: 1.0, y: -10.28, z: -16.0 },
   CS_OFFICE_GLB_SPAWN_POINTS.OBSIDIAN_T
 );
 export const CS_OFFICE_GLB_BOTS = makeBots(
   'cs_office',
   CS_OFFICE_GLB_SPAWN_POINTS.VANGUARD_CT,
-  { x: 0.0, y: -10.28, z: -15.0 },
+  { x: 1.0, y: -10.28, z: -16.0 },
   CS_OFFICE_GLB_SPAWN_POINTS.OBSIDIAN_T
 );

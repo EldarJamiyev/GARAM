@@ -506,10 +506,24 @@ export class HUDManager {
     }
   }
 
-  public setScopeOverlay(visible: boolean): void {
-    if (visible === this.lastScopeVisible) return;
+  private lastScopeMode: string = 'none';
+
+  public setScopeOverlay(modeOrVisible: boolean | 'none' | 'sniper' | 'optical-aug' | 'optical-sg553'): void {
+    const mode =
+      typeof modeOrVisible === 'boolean'
+        ? modeOrVisible
+          ? 'sniper'
+          : 'none'
+        : modeOrVisible;
+    const visible = mode !== 'none';
+    if (mode === this.lastScopeMode && visible === this.lastScopeVisible) return;
+    this.lastScopeMode = mode;
     this.lastScopeVisible = visible;
     if (this.sniperScopeEl) {
+      this.sniperScopeEl.classList.remove('optical-aug', 'optical-sg553');
+      if (mode === 'optical-aug' || mode === 'optical-sg553') {
+        this.sniperScopeEl.classList.add(mode);
+      }
       this.sniperScopeEl.style.display = visible ? 'block' : 'none';
     }
   }

@@ -78,6 +78,42 @@
       );
       z-index: 42;
     }
+    #sniper-scope.optical-aug,
+    #sniper-scope.optical-sg553 {
+      background: radial-gradient(
+        circle at center,
+        transparent 21vmin,
+        rgba(8, 12, 16, 0.72) 22vmin,
+        rgba(8, 12, 16, 0.92) 24.5vmin,
+        rgba(6, 10, 14, 0.28) 25.5vmin,
+        rgba(4, 6, 10, 0.42) 100%
+      );
+    }
+    #sniper-scope.optical-aug .scope-reticle-h,
+    #sniper-scope.optical-aug .scope-reticle-v,
+    #sniper-scope.optical-sg553 .scope-reticle-h,
+    #sniper-scope.optical-sg553 .scope-reticle-v,
+    #sniper-scope.optical-aug .scope-mil-h,
+    #sniper-scope.optical-aug .scope-mil-v,
+    #sniper-scope.optical-sg553 .scope-mil-h,
+    #sniper-scope.optical-sg553 .scope-mil-v {
+      opacity: 0.24;
+      clip-path: circle(21vmin at 50% 50%);
+    }
+    #sniper-scope.optical-aug .scope-center-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 8px 2px rgba(74, 222, 128, 0.85);
+    }
+    #sniper-scope.optical-sg553 .scope-center-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #f87171;
+      box-shadow: 0 0 8px 2px rgba(248, 113, 113, 0.85);
+    }
     .scope-reticle-h {
       position: absolute;
       top: 50%;

@@ -40,13 +40,13 @@ export const DE_DUST2_SPAWN_POINTS = {
 export const DE_DUST2_BOMBSITES = {
   A: {
     name: 'A' as const,
-    center: { x: 21.46, y: 7.375, z: -65.86 },
-    radius: 9.62,
+    center: { x: 25.8, y: 7.375, z: -65.0 },
+    radius: 5.5,
   },
   B: {
     name: 'B' as const,
-    center: { x: -41, y: 4.875, z: -59.5 },
-    radius: 9.62,
+    center: { x: -43.5, y: 4.875, z: -61.5 },
+    radius: 5.8,
   },
 };
 
@@ -1999,21 +1999,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "name": "Vanguard-Alpha",
     "team": "Vanguard",
     "waypoints": [
-      {
-        "x": 2.96,
-        "y": 1.625,
-        "z": -56.24
-      },
-      {
-        "x": 28.12,
-        "y": 4.875,
-        "z": -56.24
-      },
-      {
-        "x": 34.5,
-        "y": 7.375,
-        "z": -68
-      }
+      { "x": -2.0, "y": 1.625, "z": -57.5 },
+      { "x": 28.12, "y": 4.875, "z": -56.24 },
+      { "x": 34.5, "y": 7.375, "z": -68 }
     ]
   },
   {
@@ -2021,21 +2009,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "name": "Vanguard-Bravo",
     "team": "Vanguard",
     "waypoints": [
-      {
-        "x": -10.5,
-        "y": 1.625,
-        "z": -55.5
-      },
-      {
-        "x": -10.8,
-        "y": 1.625,
-        "z": -43.5
-      },
-      {
-        "x": 9.62,
-        "y": 7.375,
-        "z": -54.02
-      }
+      { "x": -9.5, "y": 1.625, "z": -56.0 },
+      { "x": -10.8, "y": 1.625, "z": -43.5 },
+      { "x": 9.62, "y": 7.375, "z": -54.02 }
     ]
   },
   {
@@ -2043,21 +2019,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "name": "Vanguard-Charlie",
     "team": "Vanguard",
     "waypoints": [
-      {
-        "x": -18.5,
-        "y": 1.625,
-        "z": -56
-      },
-      {
-        "x": -36.5,
-        "y": 4.875,
-        "z": -56
-      },
-      {
-        "x": -41,
-        "y": 4.875,
-        "z": -59.5
-      }
+      { "x": -16.5, "y": 1.625, "z": -56.5 },
+      { "x": -36.5, "y": 4.875, "z": -56 },
+      { "x": -43.5, "y": 4.875, "z": -61.5 }
     ]
   },
   {
@@ -2065,21 +2029,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "name": "Vanguard-Delta",
     "team": "Vanguard",
     "waypoints": [
-      {
-        "x": 14.06,
-        "y": 2,
-        "z": -56.24
-      },
-      {
-        "x": 36.26,
-        "y": 4.875,
-        "z": -48.84
-      },
-      {
-        "x": 36.5,
-        "y": 4.875,
-        "z": -39.22
-      }
+      { "x": 10.5, "y": 1.625, "z": -57.5 },
+      { "x": 36.26, "y": 4.875, "z": -48.84 },
+      { "x": 36.5, "y": 4.875, "z": -39.22 }
     ]
   },
   {
@@ -2087,21 +2039,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "name": "Syndicate-Viper",
     "team": "Syndicate",
     "waypoints": [
-      {
-        "x": 7,
-        "y": 4.875,
-        "z": 18.5
-      },
-      {
-        "x": 25.5,
-        "y": 4.875,
-        "z": -21.5
-      },
-      {
-        "x": 21.46,
-        "y": 7.375,
-        "z": -65.86
-      }
+      { "x": 8.0, "y": 4.875, "z": 15.5 },
+      { "x": 25.5, "y": 4.875, "z": -21.5 },
+      { "x": 25.8, "y": 7.375, "z": -65.0 }
     ]
   },
   {
@@ -2109,21 +2049,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "name": "Syndicate-Specter",
     "team": "Syndicate",
     "waypoints": [
-      {
-        "x": 2,
-        "y": 4.875,
-        "z": 18.5
-      },
-      {
-        "x": 30.34,
-        "y": 4.875,
-        "z": -24.5
-      },
-      {
-        "x": 28.49,
-        "y": 7.375,
-        "z": -67.5
-      }
+      { "x": 1.0, "y": 4.875, "z": 19.5 },
+      { "x": 30.34, "y": 4.875, "z": -24.5 },
+      { "x": 28.49, "y": 7.375, "z": -67.5 }
     ]
   },
   {
@@ -2131,21 +2059,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "name": "Syndicate-Kobra",
     "team": "Syndicate",
     "waypoints": [
-      {
-        "x": -10.5,
-        "y": 4.875,
-        "z": 14
-      },
-      {
-        "x": -10,
-        "y": 1.625,
-        "z": -35.5
-      },
-      {
-        "x": 9.62,
-        "y": 7.375,
-        "z": -54.02
-      }
+      { "x": -3.5, "y": 5.875, "z": 19.5 },
+      { "x": -10, "y": 1.625, "z": -35.5 },
+      { "x": 9.62, "y": 7.375, "z": -54.02 }
     ]
   },
   {
@@ -2153,21 +2069,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "name": "Syndicate-Reaper",
     "team": "Syndicate",
     "waypoints": [
-      {
-        "x": -43,
-        "y": 4.875,
-        "z": -7
-      },
-      {
-        "x": -43,
-        "y": 5.75,
-        "z": -28
-      },
-      {
-        "x": -41,
-        "y": 4.875,
-        "z": -59.5
-      }
+      { "x": -17.5, "y": 8.125, "z": 18.0 },
+      { "x": -43, "y": 5.75, "z": -28 },
+      { "x": -43.5, "y": 4.875, "z": -61.5 }
     ]
   },
   {
@@ -2175,21 +2079,9 @@ export const DE_DUST2_BOTS: TacticalBotConfig[] = [
     "name": "Syndicate-Nomad",
     "team": "Syndicate",
     "waypoints": [
-      {
-        "x": -10.5,
-        "y": 4.875,
-        "z": -10
-      },
-      {
-        "x": -26.5,
-        "y": 2.125,
-        "z": -35.5
-      },
-      {
-        "x": -48.5,
-        "y": 5.75,
-        "z": -64.5
-      }
+      { "x": -22.0, "y": 8.125, "z": 19.0 },
+      { "x": -26.5, "y": 2.125, "z": -35.5 },
+      { "x": -48.5, "y": 5.75, "z": -64.5 }
     ]
   }
 ];

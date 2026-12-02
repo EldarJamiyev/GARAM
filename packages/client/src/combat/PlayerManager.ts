@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { WEAPONS, KinematicPlayerController, MapBlockCollider } from '@garam/shared';
+import {
+  WEAPONS,
+  KINEMATICS,
+  KinematicPlayerController,
+  MapBlockCollider,
+  AABBCollider,
+  Vec3,
+  hasHeadClearance,
+} from '@garam/shared';
 import { settingsStore } from '../core/SettingsStore.js';
 import { InventoryManager } from './InventoryManager.js';
 import { DroppedWeaponManager } from './DroppedWeaponManager.js';
@@ -10,6 +18,22 @@ import { CombatReportManager } from '../ui/CombatReportManager.js';
 import { SpectatorManager } from '../match/SpectatorManager.js';
 import { EconomyManager } from '../match/EconomyManager.js';
 import { BotEntity } from '../maps/DeCitadelMap.js';
+import { OperatorRig } from '../render/OperatorRig.js';
+
+export interface RespawnBotsOptions {
+  playerTeam?: 'Vanguard' | 'Syndicate';
+  playerSpawn?: Vec3;
+  vanguardSpawn?: Vec3;
+  syndicateSpawn?: Vec3;
+  colliders?: AABBCollider[];
+}
+
+interface BotBlueprint {
+  name: string;
+  team: 'Vanguard' | 'Syndicate';
+  weaponId: string;
+  waypoints: Vec3[];
+}
 
 export interface PlayerManagerCallbacks {
   onSyncActiveWeapon: () => void;
@@ -42,6 +66,7 @@ export class PlayerManager {
   private _spawnPos = new THREE.Vector3();
   private _playerVel = new THREE.Vector3();
   private _dropDir = new THREE.Vector3(0, 0, 1);
+  private botBlueprints = new WeakMap<BotEntity, BotBlueprint>();
 
   constructor(
     player: KinematicPlayerController,
@@ -248,8 +273,152 @@ export class PlayerManager {
     this.callbacks.onSyncActiveWeapon();
   }
 
-  public respawnAllBots(bots: BotEntity[]): void {
+  private captureBotBlueprints(bots: BotEntity[]): void {
+    for (const bot of bots) {
+      if (!this.botBlueprints.has(bot)) {
+        this.botBlueprints.set(bot, {
+          name: bot.name,
+          team: bot.team,
+          weaponId: bot.weaponId || (bot.team === 'Vanguard' ? 'm4a4' : 'garam-47'),
+          waypoints: bot.patrolWaypoints.map((w) => ({ ...w })),
+        });
+      }
+    }
+  }
+
+  private applyBotTeamConfig(
+    bot: BotEntity,
+    targetTeam: 'Vanguard' | 'Syndicate',
+    targetName: string,
+    targetWeaponId: string,
+    targetWaypoints: Vec3[]
+  ): void {
+    const prevParent = bot.mesh.parent;
+    const prevRotY = bot.mesh.rotation.y;
+    const prevPos = bot.mesh.position.clone();
+    if (bot.team !== targetTeam) {
+      bot.rig?.dispose();
+      prevParent?.remove(bot.mesh);
+      const nextRig = new OperatorRig(targetTeam, targetName);
+      nextRig.root.position.copy(prevPos);
+      nextRig.root.rotation.y = prevRotY;
+      prevParent?.add(nextRig.root);
+      bot.rig = nextRig;
+      bot.mesh = nextRig.root;
+    }
+    bot.team = targetTeam;
+    bot.name = targetName;
+    bot.weaponId = targetWeaponId;
+    bot.rig?.setWeapon(targetWeaponId);
+    bot.patrolWaypoints = targetWaypoints.map((w) => ({ ...w }));
+  }
+
+  private rebalanceBotsForPlayer(bots: BotEntity[], options?: RespawnBotsOptions): void {
+    if (!options?.playerTeam || bots.length < 2) return;
+    this.captureBotBlueprints(bots);
+
+    const playerTeam = options.playerTeam;
+    const targetPlayerBots = Math.floor(bots.length / 2);
+    const targetVanguard = playerTeam === 'Vanguard' ? targetPlayerBots : bots.length - targetPlayerBots;
+
+    const origVg = bots.filter((b) => (this.botBlueprints.get(b)?.team ?? b.team) === 'Vanguard');
+    const origSyn = bots.filter((b) => (this.botBlueprints.get(b)?.team ?? b.team) === 'Syndicate');
+    const vgRef = origVg[0];
+    const synRef = origSyn[0];
+    const vgWeapon = vgRef ? (this.botBlueprints.get(vgRef)?.weaponId ?? 'm4a4') : 'm4a4';
+    const synWeapon = synRef ? (this.botBlueprints.get(synRef)?.weaponId ?? 'garam-47') : 'garam-47';
+
+    // Default restore every bot to its blueprint if count matches, or transfer the trailing excess bot
+    const transferToVanguard = origVg.length < targetVanguard ? origSyn.slice(origSyn.length - (targetVanguard - origVg.length)) : [];
+    const transferToSyndicate = origVg.length > targetVanguard ? origVg.slice(origVg.length - (origVg.length - targetVanguard)) : [];
+
+    for (const bot of bots) {
+      const bp = this.botBlueprints.get(bot);
+      if (!bp) continue;
+      if (transferToVanguard.includes(bot)) {
+        const anchor = options.vanguardSpawn ?? vgRef?.patrolWaypoints[0] ?? bp.waypoints[0];
+        const routeTail = (this.botBlueprints.get(vgRef ?? bot)?.waypoints ?? bp.waypoints).slice(1);
+        const wps = anchor ? [{ ...anchor }, ...routeTail.map((w) => ({ ...w }))] : bp.waypoints;
+        this.applyBotTeamConfig(bot, 'Vanguard', 'Vanguard-Echo', vgWeapon, wps);
+      } else if (transferToSyndicate.includes(bot)) {
+        const anchor = options.syndicateSpawn ?? synRef?.patrolWaypoints[0] ?? bp.waypoints[0];
+        const routeTail = (this.botBlueprints.get(synRef ?? bot)?.waypoints ?? bp.waypoints).slice(1);
+        const wps = anchor ? [{ ...anchor }, ...routeTail.map((w) => ({ ...w }))] : bp.waypoints;
+        this.applyBotTeamConfig(bot, 'Syndicate', 'Syndicate-Echo', synWeapon, wps);
+      } else {
+        this.applyBotTeamConfig(bot, bp.team, bp.name, bp.weaponId, bp.waypoints);
+      }
+    }
+  }
+
+  private resolveGroundedClearSpot(
+    candidate: Vec3,
+    colliders: AABBCollider[] | undefined,
+    occupied: readonly Vec3[],
+    minSep: number,
+    playerSpawn?: Vec3
+  ): Vec3 | null {
+    const distOk = occupied.every((o) => Math.hypot(candidate.x - o.x, candidate.z - o.z) >= minSep);
+    if (!distOk) return null;
+    if (playerSpawn && Math.hypot(candidate.x - playerSpawn.x, candidate.z - playerSpawn.z) < 2.6) {
+      return null;
+    }
+
+    if (!colliders || colliders.length === 0) {
+      return { ...candidate };
+    }
+
+    let groundY = candidate.y;
+    let foundFloor = false;
+    let bestDelta = Infinity;
+    for (let i = 0; i < colliders.length; i++) {
+      const b = colliders[i];
+      if (candidate.x >= b.minX && candidate.x <= b.maxX && candidate.z >= b.minZ && candidate.z <= b.maxZ) {
+        const d = Math.abs(b.maxY - candidate.y);
+        if (b.maxY >= candidate.y - 1.2 && b.maxY <= candidate.y + 0.8 && d < bestDelta) {
+          bestDelta = d;
+          groundY = b.maxY;
+          foundFloor = true;
+        }
+      }
+    }
+    if (!foundFloor && colliders.length > 4) {
+      return null;
+    }
+
+    if (!hasHeadClearance(candidate.x, groundY, candidate.z, KINEMATICS.CAPSULE_HEIGHT_STAND, colliders)) {
+      return null;
+    }
+
+    const r = KINEMATICS.CAPSULE_RADIUS + 0.06;
+    const minY = groundY + 0.18;
+    const maxY = groundY + KINEMATICS.CAPSULE_HEIGHT_STAND - 0.1;
+    for (let i = 0; i < colliders.length; i++) {
+      const b = colliders[i];
+      if (
+        candidate.x + r > b.minX &&
+        candidate.x - r < b.maxX &&
+        candidate.z + r > b.minZ &&
+        candidate.z - r < b.maxZ &&
+        maxY > b.minY &&
+        minY < b.maxY
+      ) {
+        return null;
+      }
+    }
+    return { x: candidate.x, y: groundY, z: candidate.z };
+  }
+
+  public respawnAllBots(bots: BotEntity[], options?: RespawnBotsOptions): void {
+    this.rebalanceBotsForPlayer(bots, options);
+
     const isDust2 = settingsStore.settings.mapId === 'de_dust2';
+    const placedByTeam: Record<'Vanguard' | 'Syndicate', Vec3[]> = {
+      Vanguard: [],
+      Syndicate: [],
+    };
+    const colliders = options?.colliders;
+
     for (const bot of bots) {
       bot.isDead = false;
       bot.health = bot.maxHealth;
@@ -260,12 +429,47 @@ export class PlayerManager {
       bot.mesh.visible = true;
       if (bot.patrolWaypoints.length > 0) {
         bot.waypointIndex = 0;
+        const base = bot.patrolWaypoints[0];
+        const occupied = placedByTeam[bot.team];
+        const sameTeamPlayerSpawn = options?.playerTeam === bot.team ? options.playerSpawn : undefined;
+        const teamAnchor =
+          bot.team === 'Vanguard'
+            ? (options?.vanguardSpawn ?? base)
+            : (options?.syndicateSpawn ?? base);
+
+        let chosen = this.resolveGroundedClearSpot(base, colliders, occupied, 2.3, sameTeamPlayerSpawn);
+        if (!chosen) {
+          const radii = [2.6, 3.6, 4.8, 6.0, 7.5];
+          const origins = [base, teamAnchor];
+          outer: for (const origin of origins) {
+            for (const rad of radii) {
+              for (let step = 0; step < 12; step++) {
+                const ang = (step * Math.PI * 2) / 12;
+                const probe = {
+                  x: origin.x + Math.cos(ang) * rad,
+                  y: origin.y,
+                  z: origin.z + Math.sin(ang) * rad,
+                };
+                const hit = this.resolveGroundedClearSpot(probe, colliders, occupied, 2.25, sameTeamPlayerSpawn);
+                if (hit) {
+                  chosen = hit;
+                  break outer;
+                }
+              }
+            }
+          }
+        }
+
+        const spawnPt = chosen ?? base;
+        placedByTeam[bot.team].push({ ...spawnPt });
+        bot.patrolWaypoints[0] = { ...spawnPt };
         bot.patrolTarget = bot.patrolWaypoints[0];
-        bot.mesh.position.set(bot.patrolTarget.x, bot.patrolTarget.y, bot.patrolTarget.z);
+        bot.mesh.position.set(spawnPt.x, spawnPt.y, spawnPt.z);
+
         if (bot.patrolWaypoints.length > 1) {
           const wp1 = bot.patrolWaypoints[1];
-          const dx = wp1.x - bot.patrolTarget.x;
-          const dz = wp1.z - bot.patrolTarget.z;
+          const dx = wp1.x - spawnPt.x;
+          const dz = wp1.z - spawnPt.z;
           bot.mesh.rotation.y =
             dx * dx + dz * dz > 0.01
               ? Math.atan2(dx, dz)

@@ -51,6 +51,10 @@ export class EffectsManager {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
 
+  public getWorldScene(): THREE.Scene {
+    return this.scene;
+  }
+
   // Instanced Decals (48 concrete, 24 wood, 24 metal, 24 blood splatter = 4 draw calls total)
   private readonly MAX_CONCRETE_DECALS = 48;
   private readonly MAX_WOOD_DECALS = 24;

@@ -35,11 +35,54 @@ const _botChest = new THREE.Vector3();
 const _toBot = new THREE.Vector3();
 const _botForward = new THREE.Vector3();
 const _tracerOrigin = new THREE.Vector3();
+const _visualRaycaster = new THREE.Raycaster();
+const _visualHitsScratch: THREE.Intersection[] = [];
+const _visualNormalMat = new THREE.Matrix3();
+const _visualHitPoint = new THREE.Vector3();
+const _visualHitNormal = new THREE.Vector3();
+const mapMeshCache = new WeakMap<THREE.Object3D, { childCount: number; meshes: THREE.Mesh[] }>();
+
+function inferVisualSurfaceMaterial(obj: THREE.Object3D): 'CONCRETE' | 'WOOD_THIN' | 'METAL_SHEET' {
+  const mesh = obj as THREE.Mesh;
+  const matNames = Array.isArray(mesh.material)
+    ? mesh.material.map((m) => m?.name || '').join(' ')
+    : (mesh.material?.name || '');
+  const label = `${obj.name || ''} ${matNames}`;
+  if (/metal|iron|steel|barrel|vent|duct|locker|grate|pipe|gate|roof|container/i.test(label)) {
+    return 'METAL_SHEET';
+  }
+  if (/door|wood|crate|plank|box|frame|shutter|bench|pallet|desk|table|shelf/i.test(label)) {
+    return 'WOOD_THIN';
+  }
+  return 'CONCRETE';
+}
+
+function getEligibleMapMeshes(mapRoot: THREE.Object3D): THREE.Mesh[] {
+  const cached = mapMeshCache.get(mapRoot);
+  if (cached && cached.childCount === mapRoot.children.length) {
+    return cached.meshes;
+  }
+  const meshes: THREE.Mesh[] = [];
+  mapRoot.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (obj.userData?.isSkyBackdrop || obj.userData?.isBombsiteStencil || obj.userData?.ignoreBulletRaycast) {
+      return;
+    }
+    if (!obj.visible || !obj.geometry?.getAttribute('position')) return;
+    if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+    if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+    meshes.push(obj);
+  });
+  mapMeshCache.set(mapRoot, { childCount: mapRoot.children.length, meshes });
+  return meshes;
+}
+
+export type ScopeOverlayMode = 'none' | 'sniper' | 'optical-aug' | 'optical-sg553';
 
 export interface WeaponCombatCallbacks {
   onKill: (killerName: string, victimBot: BotEntity, headshot: boolean, weaponName: string, reward: number) => void;
   onCameraPunch: (pitchKick: number, yawKick?: number) => void;
-  onScopeChanged: (zoomStage: number, fov: number, sens: number, showSniperOverlay?: boolean) => void;
+  onScopeChanged: (zoomStage: number, fov: number, sens: number, scopeMode?: ScopeOverlayMode) => void;
   onUtilityThrown: () => void;
   onHitmarker?: (headshot: boolean) => void;
   onFire?: (weapon: WeaponDef, isScoped: boolean, rayDir: THREE.Vector3, isSecondaryMelee: boolean) => void;
@@ -367,6 +410,15 @@ export class WeaponController {
             this.effects.spawnImpactBurst(_hitVec, _hitNormal, hit.material);
           }
         }
+        if (p.hits.length === 0) {
+          const pelletDir = _hitNormal.set(p.rayDirection.x, p.rayDirection.y, p.rayDirection.z);
+          const visHit = this.raycastVisualMapMesh(eyePos, pelletDir, 55);
+          if (visHit) {
+            _terminalPoint.copy(visHit.point);
+            this.effects.spawnBulletDecal(visHit.point, visHit.normal, visHit.material);
+            this.effects.spawnImpactBurst(visHit.point, visHit.normal, visHit.material);
+          }
+        }
         const tracerOrigin = this.viewmodel.getMuzzleWorldPosition(camera, _tracerOrigin) ?? eyePos;
         this.effects.spawnTracer(tracerOrigin, _terminalPoint, weapon.id, _right);
       }
@@ -409,6 +461,23 @@ export class WeaponController {
       );
 
       _terminalPoint.copy(eyePos).addScaledVector(_rayDir, 160);
+
+      const firstHitDist =
+        hits.length > 0
+          ? Math.hypot(hits[0].point.x - eyePos.x, hits[0].point.y - eyePos.y, hits[0].point.z - eyePos.z)
+          : 180;
+      const maxVisualDist = hits.length > 0 ? firstHitDist - 0.12 : 180;
+      if (maxVisualDist > 0.25) {
+        const visHit = this.raycastVisualMapMesh(eyePos, _rayDir, maxVisualDist);
+        if (visHit) {
+          this.effects.spawnBulletDecal(visHit.point, visHit.normal, visHit.material);
+          this.effects.spawnImpactBurst(visHit.point, visHit.normal, visHit.material);
+          this.audio.playSurfaceImpact(visHit.material, visHit.point, eyePos, blocks);
+          if (hits.length === 0) {
+            _terminalPoint.copy(visHit.point);
+          }
+        }
+      }
 
       if (hits.length > 0) {
         for (const hit of hits) {
@@ -657,23 +726,27 @@ export class WeaponController {
     this.zoomStage = nextStage;
     let fov = settingsStore.settings.fov;
     let sens = settingsStore.settings.mouseSensitivity;
+    let scopeMode: ScopeOverlayMode = 'none';
 
     if (isOptical) {
       if (this.zoomStage === 1) {
-        fov = 52;
-        sens = settingsStore.settings.mouseSensitivity * 0.62;
+        fov = 48;
+        sens = settingsStore.settings.mouseSensitivity * 0.60;
+        scopeMode = weapon.id === 'aug' ? 'optical-aug' : 'optical-sg553';
       }
     } else if (this.zoomStage === 1) {
       fov = 28;
       sens = settingsStore.settings.mouseSensitivity * 0.38;
+      scopeMode = 'sniper';
     } else if (this.zoomStage === 2) {
       fov = 10;
       sens = settingsStore.settings.mouseSensitivity * 0.16;
+      scopeMode = 'sniper';
     }
 
-    this.viewmodel.isScoped = this.zoomStage > 0 && !isOptical;
+    this.viewmodel.isScoped = this.zoomStage > 0;
     this.audio.playScopeZoom(this.zoomStage > 0, weapon.id);
-    this.callbacks.onScopeChanged(this.zoomStage, fov, sens, !isOptical && this.zoomStage > 0);
+    this.callbacks.onScopeChanged(this.zoomStage, fov, sens, scopeMode);
   }
 
   public onFireRelease(): void {
@@ -746,13 +819,51 @@ export class WeaponController {
     }
   }
 
+  private raycastVisualMapMesh(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    maxDist: number
+  ): { point: THREE.Vector3; normal: THREE.Vector3; material: 'CONCRETE' | 'WOOD_THIN' | 'METAL_SHEET' } | null {
+    const worldScene = this.effects.getWorldScene?.();
+    if (!worldScene) return null;
+    const mapRoot = worldScene.children.find((c) => c.userData?.isMapRoot);
+    if (!mapRoot) return null;
+
+    const meshes = getEligibleMapMeshes(mapRoot);
+    if (meshes.length === 0) return null;
+
+    _visualRaycaster.ray.origin.copy(origin);
+    _visualRaycaster.ray.direction.copy(dir);
+    _visualRaycaster.near = 0.05;
+    _visualRaycaster.far = maxDist;
+    _visualHitsScratch.length = 0;
+
+    _visualRaycaster.intersectObjects(meshes, false, _visualHitsScratch);
+    if (_visualHitsScratch.length === 0) return null;
+
+    const hit = _visualHitsScratch[0];
+    _visualHitPoint.copy(hit.point);
+    if (hit.face) {
+      _visualNormalMat.getNormalMatrix(hit.object.matrixWorld);
+      _visualHitNormal.copy(hit.face.normal).applyMatrix3(_visualNormalMat).normalize();
+      if (_visualHitNormal.dot(dir) > 0) _visualHitNormal.negate();
+    } else {
+      _visualHitNormal.copy(dir).negate();
+    }
+    return {
+      point: _visualHitPoint,
+      normal: _visualHitNormal,
+      material: inferVisualSurfaceMaterial(hit.object),
+    };
+  }
+
   public resetZoom(): void {
+    this.viewmodel.isScoped = false;
     if (this.zoomStage > 0) {
       this.zoomStage = 0;
-      this.viewmodel.isScoped = false;
       const baseFov = settingsStore.settings.fov;
       const baseSens = settingsStore.settings.mouseSensitivity;
-      this.callbacks.onScopeChanged(0, baseFov, baseSens);
+      this.callbacks.onScopeChanged(0, baseFov, baseSens, 'none');
     }
     const scopeEl = this.scopeEl || document.getElementById('sniper-scope');
     if (scopeEl && this.lastScopeBlur !== 'none') {
