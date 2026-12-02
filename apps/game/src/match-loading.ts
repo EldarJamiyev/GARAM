@@ -1,6 +1,6 @@
 import { MAPS, type MapId } from "@cs2go/protocol";
 import type { Game } from "./game";
-import { assetUrl } from "./asset-url";
+import { mapArt } from "./map-art";
 import { watchPreparationWork } from "./loading";
 export function openMatchLoading(
   mode: Parameters<Game["start"]>[0] = "casual",
@@ -24,7 +24,7 @@ export function openMatchLoading(
   const controller = new AbortController();
   overlay.id = "match-loading";
   overlay.dataset.map = map;
-  overlay.style.setProperty("--map-art", `url("${assetUrl(`/ui/home/${map}.webp`)}")`);
+  overlay.style.setProperty("--map-art", mapArt(map));
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
   overlay.setAttribute("aria-labelledby", "match-loading-title");
