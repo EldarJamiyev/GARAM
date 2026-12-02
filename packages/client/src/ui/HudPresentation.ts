@@ -1,7 +1,5 @@
 import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
-import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
-
 export interface HudEquipmentSnapshot {
   activeSlot: number;
   activeWeaponName: string;

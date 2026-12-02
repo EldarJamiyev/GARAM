@@ -18,7 +18,6 @@ import {
 } from './BuyMenuCatalog.js';
 import { WORLD_WEAPON_CATALOG } from '../render/OperatorArmIK.js';
 import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
-import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export interface BuyMenuStateSnapshot {
   phase: string;

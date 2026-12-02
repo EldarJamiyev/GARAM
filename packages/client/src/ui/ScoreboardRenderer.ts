@@ -4,7 +4,6 @@ import {
   getServiceMedalDef,
 } from './CS2RankSystem.js';
 import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
-import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export interface ScoreboardPlayerData {
   id: string;

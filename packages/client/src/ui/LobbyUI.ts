@@ -52,8 +52,6 @@ import {
 } from './CS2RankSystem.js';
 import { getBuyItemSilhouetteSvg } from './BuyMenuCatalog.js';
 import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
-import { getBuyItemSilhouetteSvg } from './BuyMenuCatalog.js';
-import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export type LobbyTab = 'play' | 'loadout' | 'operators' | 'musickits' | 'profile' | 'settings';
 export type ProfileRankCatalogCategory =

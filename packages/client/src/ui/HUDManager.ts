@@ -20,7 +20,6 @@ import {
   getUtilitySlotIconSvg,
 } from './HudPresentation.js';
 import { renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
-import { renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export type ScoreboardPlayer = ScoreboardPlayerData;
 
