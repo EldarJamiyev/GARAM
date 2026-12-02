@@ -109,16 +109,33 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-mode]")
       );
   };
 let selectedMap: MapId = "dust2";
+let session: "single" | "multi" = "single";
+const onlineMaps = new Set<MapId>(["dust2", "mirage"]);
 const chooseMap = (map: MapId) => {
+  if (session === "multi" && !onlineMaps.has(map)) return;
   selectedMap = map;
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-map]"))
     button.setAttribute("aria-pressed", String(button.dataset.map === map));
 };
+const syncMapOptions = () => {
+  for (const button of document.querySelectorAll<HTMLButtonElement>(".match-maps [data-map]")) {
+    const supportedOnline = isMapId(button.dataset.map) && onlineMaps.has(button.dataset.map);
+    button.disabled = session === "multi" && !supportedOnline;
+    button.title = button.disabled ? "Available in Offline mode" : MAPS[button.dataset.map as MapId].name;
+  }
+  if (session === "multi" && !onlineMaps.has(selectedMap)) chooseMap("dust2");
+};
 for (const button of document.querySelectorAll<HTMLButtonElement>(".match-maps [data-map]"))
   button.onclick = () => {
-    if (isMapId(button.dataset.map)) chooseMap(button.dataset.map);
+    if (!isMapId(button.dataset.map)) return;
+    if (session === "multi" && !onlineMaps.has(button.dataset.map)) {
+      el("match-status").textContent = "Assault, Italy and Office are currently available in Offline mode only.";
+      return;
+    }
+    el("match-status").textContent = "";
+    chooseMap(button.dataset.map);
   };
-let session: "single" | "multi" = "single";
+syncMapOptions();
 const server = el("match-server") as HTMLSelectElement;
 const room = el("match-room") as HTMLInputElement;
 const invitation = new URLSearchParams(location.search);
@@ -150,6 +167,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-session
   button.onclick = () => {
     session = button.dataset.session as typeof session;
     el("menu").dataset.session = session;
+    syncMapOptions();
     el("multiplayer-options").hidden = session !== "multi";
     if (session === "multi") void lobbyBrowser.refresh();
     else lobbyBrowser.cancel();
