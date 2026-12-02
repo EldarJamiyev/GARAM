@@ -21,6 +21,10 @@ Desktop.ini
 # Temporary, test, and local logs
 *.log
 *.tmp
+logs/runs.jsonl
+logs/locks/
+logs/receipts/
+logs/inbox/
 playtest-*.png
 tmp_verify_*.png
 verify_*.png

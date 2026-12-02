@@ -1,0 +1,80 @@
+version: 1
+default_agent: scout
+
+agents:
+  scout:
+    definition: agents/scout.md
+    priority: 1
+    keywords:
+      - inspect
+      - explore
+      - locate
+      - find
+      - search
+      - trace
+      - map
+      - audit
+      - read
+      - check-status
+      - inventory
+      - analyze
+      - understand
+    classifier_weights:
+      question_intent: 2
+      read_only_scope: 3
+
+  maker:
+    definition: agents/maker.md
+    priority: 2
+    keywords:
+      - implement
+      - build
+      - create
+      - fix
+      - edit
+      - refactor
+      - patch
+      - add
+      - update
+      - shader
+      - viewmodel
+      - physics
+      - weapon
+      - threejs
+      - gltf
+      - glb
+      - websocket
+      - collision
+      - raycast
+      - ui
+    classifier_weights:
+      mutation_intent: 3
+      code_artifact_scope: 2
+
+  checker:
+    definition: agents/checker.md
+    priority: 3
+    keywords:
+      - verify
+      - validate
+      - test
+      - vitest
+      - playwright
+      - typecheck
+      - lint
+      - ci
+      - receipt
+      - smoke
+      - release
+      - regression
+      - benchmark
+    classifier_weights:
+      verification_intent: 3
+      gate_scope: 2
+
+skill_routing:
+  max_skills: 2
+  prefer_domain_boost: 3
+  guardrail_fallback:
+    - verification-loop
+    - clean-code
