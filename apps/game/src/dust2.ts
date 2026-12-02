@@ -798,6 +798,9 @@ async function buildImportedGlbMap(
   root.name = MAPS[id].name + " imported GLB map";
   root.userData.isMapRoot = true;
   root.add(gltf.scene);
+  // Register imported model resources before any derived NAV/collision work can fail.
+  resources.capture(root);
+  resources.onDispose(() => root.removeFromParent());
   gltf.scene.updateMatrixWorld(true);
 
   const bounds = new T.Box3().setFromObject(gltf.scene);
@@ -841,9 +844,9 @@ async function buildImportedGlbMap(
       const length = normal.length();
       if (length < 1e-8) continue;
       normal.multiplyScalar(1 / length);
-      // Keep walls and upward faces solid; omit downward-facing horizontal
-      // faces from floor support so interior ceilings cannot become spawn floors.
-      if (normal.y >= -0.65) addTriangle(solidPositions, a, b, c);
+      // Preserve every face for bullets, occlusion and overhead collision;
+      // floor support uses the separate upward-only movement mesh.
+      addTriangle(solidPositions, a, b, c);
       if (normal.y >= 0.65) addTriangle(walkablePositions, a, b, c);
     }
   });
@@ -1105,7 +1108,6 @@ async function buildImportedGlbMap(
     if (object instanceof T.Mesh) solids.push(object);
   });
   resources.capture(root);
-  resources.onDispose(() => root.removeFromParent());
   scene.add(root);
   root.visible = false;
 
