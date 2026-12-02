@@ -119,9 +119,10 @@ const chooseMap = (map: MapId) => {
 };
 const syncMapOptions = () => {
   for (const button of document.querySelectorAll<HTMLButtonElement>(".match-maps [data-map]")) {
-    const supportedOnline = isMapId(button.dataset.map) && onlineMaps.has(button.dataset.map);
+    const mapId = button.dataset.map;
+    const supportedOnline = isMapId(mapId) && onlineMaps.has(mapId);
     button.disabled = session === "multi" && !supportedOnline;
-    button.title = button.disabled ? "Available in Offline mode" : MAPS[button.dataset.map as MapId].name;
+    button.title = button.disabled ? "Available in Offline mode" : MAPS[mapId as MapId].name;
   }
   if (session === "multi" && !onlineMaps.has(selectedMap)) chooseMap("dust2");
 };
