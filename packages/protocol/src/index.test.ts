@@ -11,17 +11,16 @@ import {
   parseClientMessage,
 } from "./index";
 
-test("native imported maps are available to matchmaking", () => {
-  expect(MAP_IDS).toEqual(["dust2", "mirage", "vertigo", "nuke", "inferno", "cache"]);
+test("the map picker exposes only Dust II, Mirage, Assault, Italy and Office", () => {
+  expect(MAP_IDS).toEqual(["dust2", "mirage", "assault", "italy", "office"]);
   expect(MAP_IDS.map((id) => MAPS[id].name)).toEqual([
     "Dust II",
     "Mirage",
-    "Vertigo",
-    "Nuke",
-    "Inferno",
-    "Cache",
+    "Assault",
+    "Italy",
+    "Office",
   ]);
-  for (const map of ["de_nuke", "unknown", "constructor", "__proto__", null]) {
+  for (const map of ["vertigo", "nuke", "inferno", "cache", "de_nuke", "unknown", "constructor", "__proto__", null]) {
     expect(isMapId(map)).toBe(false);
     expect(
       parseClientMessage(
