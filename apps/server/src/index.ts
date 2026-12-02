@@ -20,11 +20,17 @@ const log = (message: string) =>
   console.log(`[${new Date().toTimeString().slice(0, 8)}] ${message}`);
 const started = performance.now();
 log(`Starting multiplayer with Bun ${Bun.version} as PID ${process.pid}`);
+// The imported GLB maps currently have client-side collision/navigation only.
+// Keep authoritative multiplayer on maps with server physics, NAV, spawns and objective data.
+const serverMapIds: readonly MapId[] = ["dust2", "mirage"];
+const isServerMapId = (value: string): value is MapId =>
+  serverMapIds.includes(value as MapId);
 const mapId = process.env.MAP_ID ?? "dust2";
-if (!isMapId(mapId)) throw new Error(`MAP_ID must be one of: ${MAP_IDS.join(", ")}`);
-const enabled = (process.env.MAPS ?? MAP_IDS.join(",")).split(",").map((id) => id.trim());
-if (enabled.some((id) => !isMapId(id)))
-  throw new Error(`MAPS must contain only: ${MAP_IDS.join(", ")}`);
+if (!isServerMapId(mapId))
+  throw new Error(`MAP_ID must be one of the server-supported maps: ${serverMapIds.join(", ")}`);
+const enabled = (process.env.MAPS ?? serverMapIds.join(",")).split(",").map((id) => id.trim());
+if (enabled.some((id) => !isServerMapId(id)))
+  throw new Error(`MAPS must contain only server-supported maps: ${serverMapIds.join(", ")}`);
 const maps: Partial<Record<MapId, Awaited<ReturnType<typeof loadServerMap>>>> = {};
 for (const id of new Set([mapId, ...(enabled as MapId[])])) {
   log(`Loading ${MAPS[id].name}...`);
