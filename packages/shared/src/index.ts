@@ -3,6 +3,8 @@ export * from './constants/weapons.js';
 export * from './constants/economy.js';
 export * from './physics/KinematicPlayerController.js';
 export * from './physics/SubtickEngine.js';
+export * from './physics/VolumetricSmokeVoxels.js';
+export * from './economy/LoadoutDeck.js';
 export * from './maps/CsOfficeData.js';
 export {
   DE_MERIDIAN_BOUNDS,

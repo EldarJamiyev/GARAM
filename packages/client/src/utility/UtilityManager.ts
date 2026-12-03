@@ -9,6 +9,10 @@ import {
   smokeCellDensity,
   hasLineOfSight,
   stepGrenadePhysics,
+  buildVolumetricSmokeVoxels,
+  carveSmokeBulletTunnel,
+  disperseSmokeWithHE,
+  type SmokeCarveWeaponKind,
 } from '@garam/shared';
 import { ProceduralAudio } from '../audio/ProceduralAudio.js';
 import { BotEntity } from '../maps/DeCitadelMap.js';
@@ -426,6 +430,22 @@ export class UtilityManager {
       const tailFade = age > smoke.duration - 2.0 ? Math.max(0, (smoke.duration - age) / 2.0) : 1.0;
       const fade = bloomFade * tailFade;
       const clearedDelta = smoke.clearedUntilSec > 0 ? smoke.clearedUntilSec - nowSec : -1;
+
+      // Feed nearest active Molotov flame or HE blast plume into smoke subsurface scattering
+      let nearestLightPos: THREE.Vector3 | null = null;
+      let nearestLightIntensity = 0;
+      for (let f = 0; f < this.activeFireZones.length; f++) {
+        const fz = this.activeFireZones[f];
+        const dist = fz.center.distanceTo(smoke.center);
+        if (dist < 8.5) {
+          const strength = (1.0 - dist / 8.5) * 2.2;
+          if (strength > nearestLightIntensity) {
+            nearestLightIntensity = strength;
+            nearestLightPos = fz.center;
+          }
+        }
+      }
+      smoke.renderer.setDynamicLight(nearestLightPos, nearestLightIntensity);
       smoke.renderer.update(
         age,
         fade,
@@ -528,7 +548,7 @@ export class UtilityManager {
     spatialGrid?: SpatialGrid
   ): void {
     if (g.type === 'smoke-grenade') {
-      this.detonateSmoke(g.position);
+      this.detonateSmoke(g.position, blocks, spatialGrid);
     } else if (g.type === 'flashbang') {
       this.detonateFlashbang(g.position, blocks, camera, bots, spatialGrid);
     } else if (g.type === 'he-grenade') {
@@ -554,7 +574,11 @@ export class UtilityManager {
     });
   }
 
-  private detonateSmoke(pos: THREE.Vector3): void {
+  private detonateSmoke(
+    pos: THREE.Vector3,
+    blocks: MapBlockCollider[] = [],
+    spatialGrid?: SpatialGrid
+  ): void {
     this.audio.playSmokeDeploy();
 
     for (let i = this.activeFireZones.length - 1; i >= 0; i--) {
@@ -572,20 +596,13 @@ export class UtilityManager {
       }
     }
 
-    const cells: THREE.Vector3[] = [];
-    for (let p = 0; p < 48; p++) {
-      const theta = p * 2.3999632; // Golden-angle deterministic volume packing
-      const ring = Math.sqrt((p + 0.5) / 48);
-      const layer = p < 16 ? 0.45 : p < 36 ? 1.35 : 2.25;
-      const radial = ring * (p < 16 ? 3.5 : p < 36 ? 2.9 : 1.75);
-      cells.push(
-        new THREE.Vector3(
-          pos.x + Math.cos(theta) * radial,
-          pos.y + layer + Math.sin(p * 1.7) * 0.22,
-          pos.z + Math.sin(theta) * radial
-        )
-      );
-    }
+    const voxels = buildVolumetricSmokeVoxels(
+      { x: pos.x, y: pos.y, z: pos.z },
+      blocks,
+      spatialGrid,
+      { maxCells: 52, voxelStep: 0.92 }
+    );
+    const cells: THREE.Vector3[] = voxels.map((v) => new THREE.Vector3(v.x, v.y, v.z));
 
     const renderer = new SmokeRenderer(cells, this.sharedVolumetricCellGeo);
     const now = performance.now();
@@ -611,27 +628,26 @@ export class UtilityManager {
    * Punches temporary CS2-style bullet peepholes through any smoke cell intersected
    * by a fired bullet ray, synchronized identically between SmokeRenderer & hasLineOfSight.
    */
-  public punchSmokeHole(origin: THREE.Vector3, dir: THREE.Vector3, maxDist = 60): number {
+  public punchSmokeHole(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    maxDist = 65,
+    weaponKind: SmokeCarveWeaponKind = 'rifle'
+  ): number {
     if (this.activeSmokeClouds.length === 0) return 0;
     const nowSec = performance.now() / 1000;
-    const hitRadius = SMOKE_CELL_RADIUS * 0.92;
-    const hitRadiusSq = hitRadius * hitRadius;
     let punched = 0;
 
     for (const smoke of this.activeSmokeClouds) {
-      for (let i = 0; i < smoke.cells.length; i++) {
-        const c = smoke.cells[i];
-        const ocx = c.x - origin.x;
-        const ocy = c.y - origin.y;
-        const ocz = c.z - origin.z;
-        const proj = ocx * dir.x + ocy * dir.y + ocz * dir.z;
-        if (proj < 0 || proj > maxDist) continue;
-        const perpSq = ocx * ocx + ocy * ocy + ocz * ocz - proj * proj;
-        if (perpSq <= hitRadiusSq) {
-          smoke.holesUntilSec[i] = nowSec + 0.14;
-          punched++;
-        }
-      }
+      punched += carveSmokeBulletTunnel(
+        origin,
+        dir,
+        smoke.cells,
+        smoke.holesUntilSec,
+        nowSec,
+        weaponKind,
+        maxDist
+      );
     }
     return punched;
   }
@@ -693,10 +709,22 @@ export class UtilityManager {
     this.activeBlastPlumes.push({ visual: plume, spawnTimeSec: nowSec, durationSec: 0.75 });
 
     for (const smoke of this.activeSmokeClouds) {
-      if (pos.distanceTo(smoke.center) <= 5.8) {
-        smoke.clearedHoleUntil = now + 2600;
-        smoke.clearedUntilSec = nowSec + 2.6;
+      const disp = disperseSmokeWithHE(
+        pos,
+        smoke.center,
+        smoke.cells,
+        smoke.holesUntilSec,
+        nowSec,
+        blocks,
+        spatialGrid
+      );
+      if (disp.fullCloudCleared) {
+        smoke.clearedHoleUntil = now + disp.clearDurationSec * 1000;
+        smoke.clearedUntilSec = nowSec + disp.clearDurationSec;
         this.callbacks.onKillfeed('💥 HE Grenade dispersed tactical smoke');
+      } else if (disp.clearedCellCount > 0) {
+        smoke.renderer.setDynamicLight(pos, 3.2, 1.0, 0.62, 0.24);
+        this.callbacks.onKillfeed('💥 HE Grenade carved smoke sightline');
       }
     }
 

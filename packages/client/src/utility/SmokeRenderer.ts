@@ -45,6 +45,10 @@ export class SmokeRenderer {
         inverseProjection: { value: new THREE.Matrix4() },
         fade: { value: 0 },
         groundHeight: { value: minGround },
+        sunDir: { value: new THREE.Vector3(0.45, 0.78, -0.43).normalize() },
+        dynamicLightPos: { value: new THREE.Vector3() },
+        dynamicLightColor: { value: new THREE.Vector3(1.0, 0.54, 0.20) },
+        dynamicLightIntensity: { value: 0.0 },
       },
       vertexShader: `
         attribute float smokeDensity;
@@ -64,6 +68,10 @@ export class SmokeRenderer {
         uniform float samples;
         uniform float fade;
         uniform float groundHeight;
+        uniform vec3 sunDir;
+        uniform vec3 dynamicLightPos;
+        uniform vec3 dynamicLightColor;
+        uniform float dynamicLightIntensity;
         uniform bool useDepth;
         uniform sampler2D sceneDepth;
         uniform vec2 resolution;
@@ -116,6 +124,7 @@ export class SmokeRenderer {
           float stride = max(0.0, leave - enter) / samples;
           float optical = 0.0;
           float illumination = 0.0;
+          vec3 dynGlow = vec3(0.0);
           for (int i = 0; i < 4; i++) {
             if (float(i) >= samples) break;
             vec3 p = cameraPosition + ray * (enter + (float(i) + 0.5) * stride);
@@ -124,11 +133,19 @@ export class SmokeRenderer {
             float turbulent = noise(p * 2.7 + vec3(age * 0.075, -age * 0.12, age * 0.04));
             float d = edge * (0.45 + turbulent * 0.85);
             optical += d * stride;
-            illumination += d * stride * (0.72 + local.y * 0.15 + turbulent * 0.22);
+            float sunScatter = 0.52 + 0.48 * clamp(dot(normalize(local + vec3(0.0, 0.35, 0.0)), sunDir), -1.0, 1.0);
+            illumination += d * stride * (0.58 + sunScatter * 0.36 + local.y * 0.10 + turbulent * 0.18);
+            if (dynamicLightIntensity > 0.01) {
+              float distToLight = length(dynamicLightPos - p);
+              float atten = dynamicLightIntensity / (1.0 + distToLight * distToLight * 0.24);
+              dynGlow += dynamicLightColor * atten * d * stride * 0.55;
+            }
           }
           float alpha = 1.0 - exp(-optical * density * fade * 2.7);
           if (alpha < 0.004) discard;
-          vec3 tint = vec3(0.76, 0.75, 0.72) * (illumination / max(optical, 0.001));
+          float litFactor = illumination / max(optical, 0.001);
+          vec3 baseAlbedo = mix(vec3(0.60, 0.63, 0.67), vec3(0.83, 0.81, 0.77), clamp(litFactor - 0.35, 0.0, 1.0));
+          vec3 tint = baseAlbedo * litFactor + dynGlow / max(optical, 0.05);
           gl_FragColor = vec4(tint, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -169,6 +186,16 @@ export class SmokeRenderer {
       this.densities.needsUpdate = true;
     }
     this.batch.visible = fade > 0 && clearedDeltaSec <= 0;
+  }
+
+  public setDynamicLight(pos: THREE.Vector3 | null, intensity: number, r = 1.0, g = 0.54, b = 0.20): void {
+    if (!pos || intensity <= 0.005) {
+      this.material.uniforms.dynamicLightIntensity.value = 0.0;
+      return;
+    }
+    (this.material.uniforms.dynamicLightPos.value as THREE.Vector3).copy(pos);
+    (this.material.uniforms.dynamicLightColor.value as THREE.Vector3).set(r, g, b);
+    this.material.uniforms.dynamicLightIntensity.value = intensity;
   }
 
   public useSceneDepth(

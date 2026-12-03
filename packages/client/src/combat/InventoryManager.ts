@@ -19,13 +19,15 @@ export interface WeaponSlotState {
 
 export type SlotNumber = 1 | 2 | 3 | 4 | 5;
 
+export const ZEUS_RECHARGE_DURATION_SEC = 30.0;
+
 export class InventoryManager {
   // Slots:
   // 1: Primary (Rifle/Sniper)
   // 2: Secondary (Pistol)
-  // 3: Melee (Karambit)
-  // 4: Utility (Smoke Grenade)
-  // 5: Bomb (Pulse Core)
+  // 3: Melee (Knife + rechargeable Zeus x27 toggle)
+  // 4: Utility (Grenades)
+  // 5: Bomb (Pulse Core C4)
   public slots: Record<SlotNumber, WeaponSlotState | null> = {
     1: { weaponId: 'garam-47', currentAmmo: 30, reserveAmmo: 90 },
     2: { weaponId: 'desert-eagle', currentAmmo: 7, reserveAmmo: 35 },
@@ -36,6 +38,12 @@ export class InventoryManager {
 
   public activeSlot: SlotNumber = 1;
   public previousSlot: SlotNumber = 2;
+
+  // CS2 Rechargeable Zeus x27 state (co-exists with Knife in Slot 3; recharges in 30.0s)
+  public hasZeus = false;
+  public zeusCharged = false;
+  public zeusRechargeRemaining = 0;
+  public knifeWeaponId = 'garam-karambit';
 
   // Timers
   public isReloading = false;
@@ -212,6 +220,15 @@ export class InventoryManager {
     const def = WEAPONS[weaponId];
     if (!def) return;
 
+    if (def.id === 'zeus-x27') {
+      this.hasZeus = true;
+      this.zeusCharged = true;
+      this.zeusRechargeRemaining = 0;
+      this.slots[3] = { weaponId: 'zeus-x27', currentAmmo: 1, reserveAmmo: 0 };
+      this.equipSlot(3, true);
+      return;
+    }
+
     const slot = def.slot as SlotNumber;
     this.slots[slot] = {
       weaponId: def.id,
@@ -219,6 +236,30 @@ export class InventoryManager {
       reserveAmmo: def.reserveAmmo,
     };
     this.equipSlot(slot);
+  }
+
+  /**
+   * CS2 Slot 3 toggle: equips Knife first, or cycles between Knife and charged Zeus x27 when owned.
+   */
+  public selectOrCycleMeleeSlot(): boolean {
+    if (this.activeSlot !== 3) {
+      if (!this.slots[3]) {
+        this.slots[3] = { weaponId: this.knifeWeaponId, currentAmmo: 1, reserveAmmo: 0 };
+      }
+      return this.equipSlot(3, true);
+    }
+    if (this.hasZeus && this.zeusCharged) {
+      const holdingZeus = this.slots[3]?.weaponId === 'zeus-x27';
+      this.slots[3] = holdingZeus
+        ? { weaponId: this.knifeWeaponId, currentAmmo: 1, reserveAmmo: 0 }
+        : { weaponId: 'zeus-x27', currentAmmo: 1, reserveAmmo: 0 };
+      return this.equipSlot(3, true);
+    }
+    if (this.slots[3]?.weaponId === 'zeus-x27' && !this.zeusCharged) {
+      this.slots[3] = { weaponId: this.knifeWeaponId, currentAmmo: 1, reserveAmmo: 0 };
+      return this.equipSlot(3, true);
+    }
+    return false;
   }
 
   public addUtility(utilityId: string): void {
@@ -302,7 +343,9 @@ export class InventoryManager {
     }
 
     if (weapon.id === 'zeus-x27' && state.currentAmmo <= 0) {
-      this.slots[3] = { weaponId: 'garam-karambit', currentAmmo: 1, reserveAmmo: 0 };
+      this.zeusCharged = false;
+      this.zeusRechargeRemaining = ZEUS_RECHARGE_DURATION_SEC;
+      this.slots[3] = { weaponId: this.knifeWeaponId, currentAmmo: 1, reserveAmmo: 0 };
     }
 
     if (weapon.fireMode === 'semi') {
@@ -347,10 +390,24 @@ export class InventoryManager {
     }
   }
 
-  public update(dt: number): { reloadCompleted: boolean; reloadCommittedNow: boolean; readyToRescope: boolean } {
+  public update(dt: number): {
+    reloadCompleted: boolean;
+    reloadCommittedNow: boolean;
+    readyToRescope: boolean;
+    zeusRechargedNow: boolean;
+  } {
     let reloadCompleted = false;
     let reloadCommittedNow = false;
     let readyToRescope = false;
+    let zeusRechargedNow = false;
+
+    if (this.hasZeus && !this.zeusCharged && this.zeusRechargeRemaining > 0) {
+      this.zeusRechargeRemaining = Math.max(0, this.zeusRechargeRemaining - dt);
+      if (this.zeusRechargeRemaining === 0) {
+        this.zeusCharged = true;
+        zeusRechargedNow = true;
+      }
+    }
 
     const wasBolting = this.boltCycleRemaining > 0;
     if (this.boltCycleRemaining > 0) {
@@ -415,15 +472,18 @@ export class InventoryManager {
       }
     }
 
-    return { reloadCompleted, reloadCommittedNow, readyToRescope };
+    return { reloadCompleted, reloadCommittedNow, readyToRescope, zeusRechargedNow };
   }
 
   public resetToPistolRound(team: 'Vanguard' | 'Syndicate' = 'Vanguard'): void {
     const starterId = team === 'Syndicate' ? 'glock-18' : 'usp-s';
     const def = WEAPONS[starterId] || WEAPONS['desert-eagle'];
+    this.hasZeus = false;
+    this.zeusCharged = false;
+    this.zeusRechargeRemaining = 0;
     this.slots[1] = null;
     this.slots[2] = { weaponId: def.id, currentAmmo: def.magCapacity, reserveAmmo: def.reserveAmmo };
-    this.slots[3] = { weaponId: 'garam-karambit', currentAmmo: 1, reserveAmmo: 0 };
+    this.slots[3] = { weaponId: this.knifeWeaponId, currentAmmo: 1, reserveAmmo: 0 };
     this.slots[4] = null;
     this.slots[5] = null;
     this.equipSlot(2, true);

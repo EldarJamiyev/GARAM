@@ -887,7 +887,11 @@ export class WeaponController {
   }
 
   public inspectWeapon(): void {
+    const active = this.inventory.getActiveWeapon();
     this.viewmodel.inspect();
-    this.audio.playWeaponInspect(this.inventory.getActiveWeapon().id);
+    this.audio.playWeaponInspect(active.id);
+    if (active.id === 'pulse-core') {
+      this.callbacks.onRadioNotice?.('Inspecting Pulse Core C4');
+    }
   }
 }

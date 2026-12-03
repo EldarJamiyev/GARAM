@@ -24,6 +24,11 @@ import {
   stepGrenadePhysics,
   computeHEDamage,
   computeMolotovTickDamage,
+  buildVolumetricSmokeVoxels,
+  carveSmokeBulletTunnel,
+  disperseSmokeWithHE,
+  SMOKE_CELL_RADIUS,
+  type SmokeCarveWeaponKind,
   Ray,
   SmokeOccluder,
   SpatialGrid,
@@ -69,6 +74,9 @@ interface WeaponAmmoState {
 interface ServerSmokeVolume extends SmokeOccluder {
   id: string;
   expiresAt: number;
+  cells: Vec3[];
+  holesUntilSec: Float32Array;
+  clearedUntilSec: number;
 }
 
 interface ServerMolotovZone {
@@ -1462,6 +1470,9 @@ export class GameRoom {
     session.consecutiveShots++;
 
     const ray: Ray = { origin, direction };
+    if (weapon.category !== 'melee') {
+      this.carveServerSmokes(origin, direction, weapon.category);
+    }
     const isSilencedDetached = session.detachedSilencers.has(weapon.id);
     const baseDmg =
       packet.isSecondaryMelee && weapon.id === 'garam-karambit'
@@ -1851,10 +1862,25 @@ export class GameRoom {
       this.activeProjectiles.splice(i, 1);
 
       if (proj.utilityType === 'smoke-grenade') {
+        const center = { x: proj.pos.x, y: Math.max(0.5, proj.pos.y + 1.2), z: proj.pos.z };
+        const cells = buildVolumetricSmokeVoxels(
+          proj.pos,
+          this.mapDescriptor.blocks,
+          this.spatialGrid,
+          { maxCells: 52, voxelStep: 0.92 }
+        );
+        const holesUntilSec = new Float32Array(cells.length);
+        const nowSec = now / 1000;
         this.activeSmokes.push({
           id: proj.id,
-          center: { x: proj.pos.x, y: Math.max(0.5, proj.pos.y + 1.2), z: proj.pos.z },
-          radius: 4.2,
+          center,
+          radius: 4.6,
+          cells,
+          cellRadius: SMOKE_CELL_RADIUS,
+          holesUntilSec,
+          clearedUntilSec: -1,
+          clearedDeltaSec: -1,
+          clockSec: nowSec,
           expiresAt: now + 18000,
         });
       } else if (proj.utilityType === 'molotov') {
@@ -1942,7 +1968,44 @@ export class GameRoom {
     }
   }
 
+  private carveServerSmokes(origin: Vec3, dir: Vec3, category: string): void {
+    if (this.activeSmokes.length === 0) return;
+    const kind: SmokeCarveWeaponKind =
+      category === 'sniper'
+        ? 'sniper'
+        : category === 'shotgun'
+          ? 'shotgun'
+          : category === 'smg'
+            ? 'smg'
+            : category === 'pistol'
+              ? 'pistol'
+              : 'rifle';
+    const nowSec = Date.now() / 1000;
+    for (const sm of this.activeSmokes) {
+      carveSmokeBulletTunnel(origin, dir, sm.cells, sm.holesUntilSec, nowSec, kind, 65);
+      sm.clockSec = nowSec;
+    }
+  }
+
   private detonateHE(proj: ServerProjectile): void {
+    const nowSec = Date.now() / 1000;
+    for (const sm of this.activeSmokes) {
+      const disp = disperseSmokeWithHE(
+        proj.pos,
+        sm.center,
+        sm.cells,
+        sm.holesUntilSec,
+        nowSec,
+        this.mapDescriptor.blocks,
+        this.spatialGrid
+      );
+      if (disp.fullCloudCleared) {
+        sm.clearedUntilSec = nowSec + disp.clearDurationSec;
+        sm.clearedDeltaSec = disp.clearDurationSec;
+      }
+      sm.clockSec = nowSec;
+    }
+
     this.sessions.forEach((s) => {
       if (s.isDead) return;
       const dmg = computeHEDamage(proj.pos, s.controller.state, s.armor, this.mapDescriptor.blocks, this.spatialGrid);
@@ -2096,6 +2159,9 @@ export class GameRoom {
     }
 
     const ray: Ray = { origin, direction: shotDir };
+    if (weapon.category !== 'melee') {
+      this.carveServerSmokes(origin, shotDir, weapon.category);
+    }
     const maxDistance = weapon.category === 'melee' ? MELEE_MAX_RANGE : 250;
 
     if (weapon.pelletCount && weapon.pelletCount > 1) {
@@ -2600,9 +2666,14 @@ export class GameRoom {
     this.simTimeSec += this.TICK_DT;
     const now = simNowMs ?? Date.now();
 
-    // Prune expired smoke volumes
+    // Prune expired smoke volumes and sync dynamic voxel hole clocks
     if (this.activeSmokes.length > 0) {
+      const nowSec = now / 1000;
       this.activeSmokes = this.activeSmokes.filter((sm) => sm.expiresAt > now);
+      for (const sm of this.activeSmokes) {
+        sm.clockSec = nowSec;
+        sm.clearedDeltaSec = sm.clearedUntilSec > 0 ? sm.clearedUntilSec - nowSec : -1;
+      }
     }
 
     // Step authoritative grenade trajectories, HE blasts, and Molotov fire zones

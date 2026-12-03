@@ -23,6 +23,7 @@ import {
   type BoostCarrierActor,
   type EvaluatedSubtickShot,
   type RoundHighlight,
+  type SmokeCarveWeaponKind,
 } from '@garam/shared';
 import {
   settingsStore,
@@ -1020,7 +1021,17 @@ export function buildWeaponControllerCallbacks(ctx: GameContext): WeaponCombatCa
     onFire: (weapon: WeaponDef, isScoped: boolean, rayDir: THREE.Vector3, isSecondaryMelee: boolean) => {
       // Alert nearby hostile bots & Dust2 chickens to gunshot acoustic signature, and punch dynamic smoke holes
       if (weapon.category !== 'melee') {
-        ctx.utilityManager.punchSmokeHole(ctx.worldCamera.position, rayDir, 60);
+        const carveKind: SmokeCarveWeaponKind =
+          weapon.category === 'sniper'
+            ? 'sniper'
+            : weapon.category === 'shotgun'
+              ? 'shotgun'
+              : weapon.category === 'smg'
+                ? 'smg'
+                : weapon.category === 'pistol'
+                  ? 'pistol'
+                  : 'rifle';
+        ctx.utilityManager.punchSmokeHole(ctx.worldCamera.position, rayDir, 65, carveKind);
         ctx.chickens?.scareNear(ctx.worldCamera.position, 16);
         const isSuppressed =
           (weapon.id === 'vanguard-m4' || weapon.id === 'usp-s') &&
@@ -1420,6 +1431,13 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
       }
     },
     onSlotSelect: (slot: SlotNumber) => {
+      if (slot === 3) {
+        if (ctx.inventory.selectOrCycleMeleeSlot()) {
+          ctx.audio.cancelReloadAudio();
+          ctx.syncActiveWeapon();
+        }
+        return;
+      }
       if (slot === 4 && (ctx.inventory.activeSlot === 4 || !ctx.inventory.slots[4])) {
         const nextUtil = ctx.inventory.cycleOwnedUtility(
           ctx.economy.ownedUtilities,
@@ -1951,6 +1969,10 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     ctx.viewmodel.isReloading = false;
     ctx.hud.updateReloadProgress(false, 0);
   }
+  if (invUpdate.zeusRechargedNow) {
+    ctx.audio.playWeaponDraw('zeus-x27');
+    ctx.hud.addRadioMessage('Zeus x27 Recharged & Ready [3]');
+  }
   if (ctx.inventory.isReloading) {
     const progress = 1 - ctx.inventory.reloadRemaining / ctx.inventory.reloadDuration;
     ctx.viewmodel.reloadProgress = progress;
@@ -1962,7 +1984,18 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   ctx.chickens?.update(frameDelta);
   ctx.droppedWeapons.update(frameDelta, ctx.colliders, playerFeet, (dropped) => {
     const def = WEAPONS[dropped.weaponId];
-    return def && !ctx.inventory.slots[def.slot] ? ctx.playerManager.equipDroppedWeapon(dropped) : false;
+    if (!def) return false;
+    if (def.slot === 4) {
+      return ctx.playerManager.canLootUtility(def.id)
+        ? ctx.playerManager.equipDroppedWeapon(dropped)
+        : false;
+    }
+    if (def.slot === 5) {
+      return settingsStore.settings.faction === 'Syndicate' && !ctx.inventory.slots[5]
+        ? ctx.playerManager.equipDroppedWeapon(dropped)
+        : false;
+    }
+    return !ctx.inventory.slots[def.slot] ? ctx.playerManager.equipDroppedWeapon(dropped) : false;
   });
 
   ctx.cameraPunchPitch.value += (0 - ctx.cameraPunchPitch.value) * (1 - Math.exp(-18 * frameDelta));

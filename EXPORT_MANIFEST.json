@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12053,
-    "totalWorkspaceBytes": 8216009318,
+    "totalWorkspaceFiles": 12065,
+    "totalWorkspaceBytes": 8216071638,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 2997,
-    "gitTrackedTextBytes": 1726839462,
+    "gitTrackedTextFilesCount": 3001,
+    "gitTrackedTextBytes": 1726870513,
     "gitLfsFilesCount": 6911,
     "gitLfsBytes": 6118876638,
     "excludedSecretFilesCount": 1,
-    "excludedBuildOutputFilesCount": 2144,
-    "excludedBuildOutputBytes": 370292326,
+    "excludedBuildOutputFilesCount": 2152,
+    "excludedBuildOutputBytes": 370323595,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -147031,6 +147031,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/__tests__/zeus-and-drops.test.ts",
+      "sizeBytes": 1804,
+      "fileType": ".ts",
+      "sha256": "799f5c500c5ada2ac0402bf94939d980fd535a2a8fb600cd1d826722f57c4b7b",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/audio/CS2AudioCatalog.ts",
       "sizeBytes": 51038,
       "fileType": ".ts",
@@ -147130,9 +147143,9 @@
     },
     {
       "path": "packages/client/src/combat/InventoryManager.ts",
-      "sizeBytes": 13473,
+      "sizeBytes": 15529,
       "fileType": ".ts",
-      "sha256": "2361ed9be92bff2b5fca51fb639aa4274fd5030d52bf1d40d49531e0335cbbc7",
+      "sha256": "5f9c88f40248ac598efea36b1c0f30322c8ed1a6ee318e16c6587a535c02042e",
       "requiredFor": [
         "development",
         "build",
@@ -147144,9 +147157,9 @@
     },
     {
       "path": "packages/client/src/combat/PlayerManager.ts",
-      "sizeBytes": 20727,
+      "sizeBytes": 23747,
       "fileType": ".ts",
-      "sha256": "3869e640a6e985c7e067f617f081a64d6c0764b97c2b04b0586d8196b567bb14",
+      "sha256": "04beaaa488044bbc73eb0ce6dbd41dbe3b8bc3c96a39a23123a0a9d2288aba5d",
       "requiredFor": [
         "development",
         "build",
@@ -147172,9 +147185,9 @@
     },
     {
       "path": "packages/client/src/combat/WeaponController.ts",
-      "sizeBytes": 32974,
+      "sizeBytes": 33111,
       "fileType": ".ts",
-      "sha256": "724c57df3d8d376d5bc8be0354e565e8f376cad06fbac36b5964e5c9b1594dc4",
+      "sha256": "adcacd9cd3c57b1c5d316b6c3b9498632ed5bfb29dcfa381e5ebba8af438f1d2",
       "requiredFor": [
         "development",
         "build",
@@ -147186,9 +147199,9 @@
     },
     {
       "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 82067,
+      "sizeBytes": 83162,
       "fileType": ".ts",
-      "sha256": "2a121e0961fee82f61368c1a652118c49c064c41de7105074f4c25cb113d37e4",
+      "sha256": "c33169ec4e74b8288aa40791ab95d5e9e20045c3577aa190fa86ed8a1d78f8f9",
       "requiredFor": [
         "development",
         "build",
@@ -148040,9 +148053,9 @@
     },
     {
       "path": "packages/client/src/utility/SmokeRenderer.ts",
-      "sizeBytes": 7399,
+      "sizeBytes": 8908,
       "fileType": ".ts",
-      "sha256": "744703d5086506e5741eb90fa8b9d8376e4b3904686ef51e5d3ce2db888a9eb7",
+      "sha256": "6a0794c2dee29f888428aa16c999d73d8974499cfde72fe5d03b1bd6fccd29ca",
       "requiredFor": [
         "development",
         "build",
@@ -148054,9 +148067,9 @@
     },
     {
       "path": "packages/client/src/utility/UtilityManager.ts",
-      "sizeBytes": 25393,
+      "sizeBytes": 26044,
       "fileType": ".ts",
-      "sha256": "682ad1bd7f4e4822180b7074e1411d87c676a9fcc7656b74ada61329e6d0007f",
+      "sha256": "47361d872969c744d71a8629a78b3c84203663acb164f672214b6e870be4ddaa",
       "requiredFor": [
         "development",
         "build",
@@ -148627,9 +148640,9 @@
     },
     {
       "path": "packages/server/src/GameRoom.ts",
-      "sizeBytes": 103108,
+      "sizeBytes": 105343,
       "fileType": ".ts",
-      "sha256": "ad96554970e4b9ce89200fbb96702f880150bc5779e33adb87a23f8d19d06f70",
+      "sha256": "07f3b7dff516655b4d6e3ab12ac4d294831a9edaed756be0a2bd253a5818da9a",
       "requiredFor": [
         "development",
         "build",
@@ -148696,7 +148709,7 @@
     },
     {
       "path": "packages/shared/dist/.tsbuildinfo",
-      "sizeBytes": 94351,
+      "sizeBytes": 94777,
       "fileType": "(none)",
       "sha256": null,
       "requiredFor": [
@@ -149331,8 +149344,56 @@
       "exportDestination": "excluded-build-output"
     },
     {
+      "path": "packages/shared/dist/economy/LoadoutDeck.d.ts",
+      "sizeBytes": 1422,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/economy/LoadoutDeck.d.ts.map",
+      "sizeBytes": 991,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/economy/LoadoutDeck.js",
+      "sizeBytes": 3382,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/economy/LoadoutDeck.js.map",
+      "sizeBytes": 3151,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
       "path": "packages/shared/dist/index.d.ts",
-      "sizeBytes": 2370,
+      "sizeBytes": 2464,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -149344,7 +149405,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts.map",
-      "sizeBytes": 1366,
+      "sizeBytes": 1412,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -149356,7 +149417,7 @@
     },
     {
       "path": "packages/shared/dist/index.js",
-      "sizeBytes": 2368,
+      "sizeBytes": 2462,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -149368,7 +149429,7 @@
     },
     {
       "path": "packages/shared/dist/index.js.map",
-      "sizeBytes": 1364,
+      "sizeBytes": 1410,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -150771,6 +150832,54 @@
       "exportDestination": "excluded-build-output"
     },
     {
+      "path": "packages/shared/dist/physics/VolumetricSmokeVoxels.d.ts",
+      "sizeBytes": 2055,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/physics/VolumetricSmokeVoxels.d.ts.map",
+      "sizeBytes": 1192,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/physics/VolumetricSmokeVoxels.js",
+      "sizeBytes": 8724,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/physics/VolumetricSmokeVoxels.js.map",
+      "sizeBytes": 9646,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
       "path": "packages/shared/dist/simulation/BakedBombDamage.d.ts",
       "sizeBytes": 1376,
       "fileType": ".d.ts",
@@ -151589,6 +151698,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/__tests__/voxel-smoke-and-arsenal.test.ts",
+      "sizeBytes": 5475,
+      "fileType": ".ts",
+      "sha256": "9d1f61e8add570dca7f279525414897a902518c0fd58e41756717fcfc5008fe1",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/__tests__/weapon-actions.test.ts",
       "sizeBytes": 2374,
       "fileType": ".ts",
@@ -151784,10 +151906,24 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/shared/src/index.ts",
-      "sizeBytes": 2351,
+      "path": "packages/shared/src/economy/LoadoutDeck.ts",
+      "sizeBytes": 4011,
       "fileType": ".ts",
-      "sha256": "ae958289853848efa09a21c65656f2d8b4d1e1190b865a5a2fe4f67e06fbf735",
+      "sha256": "9d9c24162467a9c9bb011141ad1ffa27173fb8a74f7a8ac6d57e302766ddc872",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/index.ts",
+      "sizeBytes": 2445,
+      "fileType": ".ts",
+      "sha256": "656414b74721af5d5445af4389f323f5e4641aa04fbb144564f402ccd1d2da64",
       "requiredFor": [
         "development",
         "build",
@@ -152194,6 +152330,20 @@
       "sizeBytes": 7889,
       "fileType": ".ts",
       "sha256": "733ce11a794f933abb25325575f741269862bf8b285a7662e460629b2942c741",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/physics/VolumetricSmokeVoxels.ts",
+      "sizeBytes": 8964,
+      "fileType": ".ts",
+      "sha256": "c5e0e1b4ce5fe61947a73d3398eacaad6362f1c93c00bfdb7fe99c556937bc88",
       "requiredFor": [
         "development",
         "build",

@@ -179,13 +179,49 @@ export class PlayerManager {
 
   public handleDropActiveWeapon(worldCamera: THREE.Camera): void {
     const slot = this.inventory.activeSlot;
-    if (slot !== 1 && slot !== 2) return;
+    if (slot === 3) return; // Melee knife & Zeus x27 cannot be dropped in CS2
 
     const state = this.inventory.slots[slot];
     if (!state) return;
 
     worldCamera.getWorldDirection(this._forward);
     this._spawnPos.copy(worldCamera.position).addScaledVector(this._forward, 0.8);
+
+    if (slot === 4) {
+      const utilType = state.weaponId as UtilityType;
+      if (!this.economy.practiceInfiniteUtility && !this.economy.hasUtility(utilType)) {
+        return;
+      }
+      this.droppedWeapons.dropWeapon(utilType, 1, 0, this._spawnPos, this._forward);
+      if (!this.economy.practiceInfiniteUtility) {
+        this.economy.consumeUtility(utilType);
+      }
+      const cycled = this.inventory.cycleOwnedUtility(
+        this.economy.ownedUtilities,
+        this.economy.practiceInfiniteUtility
+      );
+      if (!cycled) {
+        this.inventory.slots[4] = null;
+        this.inventory.equipSlot(1) || this.inventory.equipSlot(2) || this.inventory.equipSlot(3, true);
+      }
+      this.callbacks.onSyncActiveWeapon();
+      this.audio.playWeaponPickup();
+      this.hud.addRadioMessage(`Dropped ${WEAPONS[utilType]?.name || 'Utility'}`);
+      return;
+    }
+
+    if (slot === 5) {
+      this.droppedWeapons.dropWeapon('pulse-core', 1, 0, this._spawnPos, this._forward);
+      this.inventory.slots[5] = null;
+      this.inventory.equipSlot(1) || this.inventory.equipSlot(2) || this.inventory.equipSlot(3, true);
+      this.callbacks.onSyncActiveWeapon();
+      this.audio.playWeaponPickup();
+      this.hud.addRadioMessage('Dropped Pulse Core C4');
+      return;
+    }
+
+    if (slot !== 1 && slot !== 2) return;
+
     this.droppedWeapons.dropWeapon(
       state.weaponId,
       state.currentAmmo,
@@ -195,10 +231,27 @@ export class PlayerManager {
     );
 
     this.inventory.slots[slot] = null;
-    this.inventory.equipSlot(3);
+    this.inventory.equipSlot(1) || this.inventory.equipSlot(2) || this.inventory.equipSlot(3, true);
     this.callbacks.onSyncActiveWeapon();
     this.audio.playReload();
     this.hud.addRadioMessage(`Dropped ${WEAPONS[state.weaponId]?.name || 'Weapon'}`);
+  }
+
+  public canLootUtility(weaponId: string): boolean {
+    const def = WEAPONS[weaponId];
+    if (!def || def.slot !== 4) return false;
+    const utilType = def.id as UtilityType;
+    const cap = utilType === 'flashbang' ? 2 : 1;
+    if ((this.economy.ownedUtilities[utilType] || 0) >= cap) return false;
+    const totalGrenades =
+      (this.economy.ownedUtilities['smoke-grenade'] || 0) +
+      (this.economy.ownedUtilities['flashbang'] || 0) +
+      (this.economy.ownedUtilities['he-grenade'] || 0) +
+      (this.economy.ownedUtilities['molotov'] || 0) +
+      (this.economy.ownedUtilities['incendiary'] || 0) +
+      (this.economy.ownedUtilities['decoy'] || 0);
+    if (utilType !== 'healthshot' && totalGrenades >= 4) return false;
+    return true;
   }
 
   public equipDroppedWeapon(dropped: { weaponId: string; currentAmmo: number; reserveAmmo: number }): boolean {
@@ -206,6 +259,29 @@ export class PlayerManager {
     if (!def) return false;
 
     const slot = def.slot;
+    if (slot === 4) {
+      if (!this.canLootUtility(def.id)) return false;
+      this.economy.addUtility(def.id as UtilityType);
+      if (!this.inventory.slots[4]) {
+        this.inventory.slots[4] = { weaponId: def.id, currentAmmo: 1, reserveAmmo: 0 };
+      }
+      this.callbacks.onSyncActiveWeapon();
+      this.audio.playWeaponPickup();
+      this.hud.addRadioMessage(`Looted ${def.name}`);
+      return true;
+    }
+
+    if (slot === 5) {
+      if (settingsStore.settings.faction !== 'Syndicate' || this.inventory.slots[5]) {
+        return false;
+      }
+      this.inventory.slots[5] = { weaponId: 'pulse-core', currentAmmo: 1, reserveAmmo: 0 };
+      this.callbacks.onSyncActiveWeapon();
+      this.audio.playWeaponPickup();
+      this.hud.addRadioMessage('Recovered Pulse Core C4');
+      return true;
+    }
+
     this.inventory.slots[slot] = {
       weaponId: def.id,
       currentAmmo: dropped.currentAmmo,
