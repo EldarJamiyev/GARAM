@@ -1,4 +1,9 @@
-import { PlayerInput } from '@garam/shared';
+import {
+  PlayerInput,
+  computeSubtickFraction,
+  type SubtickActionType,
+  type SubtickEvent,
+} from '@garam/shared';
 import { settingsStore } from './SettingsStore.js';
 
 export type GameUIState =
@@ -30,7 +35,9 @@ export interface InputCallbacks {
   onToggleCustomizer?: () => void; // F2 key for live customizer lab
   onAutoBuy?: () => void; // F1 key
   onRebuy?: () => void; // F4 key
-  onToggleRadioMenu?: () => void; // H key
+  onToggleRadioMenu?: () => void; // K key or Shift+H
+  onSwitchHands?: () => void; // H key (CS2 switchhands)
+  onTacticalPing?: () => void; // Middle Mouse / AltLeft
   onToggleRadarOverview?: () => void; // M key (radar overview)
   onCycleRadarZoom?: () => void; // Radar zoom step
   onRadioCommand?: (num: number) => void; // Digit 0-9 when radio menu is open
@@ -69,9 +76,16 @@ export class InputManager {
   // Source-calibrated mouse sensitivity
   public mouseSensitivity = SOURCE_M_YAW_RAD * 2.2;
 
-  // Jump buffer (100ms window)
+  // Jump buffer (100ms window) + CS2 Jump-Throw timestamp tracking
   private jumpBufferRemaining = 0;
   private spaceKeyHeld = false;
+  public lastJumpTimeMs = 0;
+  public mouseLeftHeld = false;
+  public mouseRightHeld = false;
+
+  // Sub-tick event queue relative to last 128Hz tick boundary
+  public lastTickTimestampMs = typeof performance !== 'undefined' ? performance.now() : 0;
+  private subtickQueue: SubtickEvent[] = [];
 
   // Lock acquisition frame guard (filters first 2 frame spike deltas)
   private lockAcquiredFrames = 0;
@@ -102,7 +116,40 @@ export class InputManager {
     this.input.crouch = false;
     this.input.walk = false;
     this.spaceKeyHeld = false;
+    this.mouseLeftHeld = false;
+    this.mouseRightHeld = false;
     this.jumpBufferRemaining = 0;
+    this.subtickQueue.length = 0;
+  }
+
+  public recordSubtickEvent(action: SubtickActionType, pressed: boolean): void {
+    if (this.subtickQueue.length >= 16) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : this.lastTickTimestampMs;
+    const fraction = computeSubtickFraction(nowMs, this.lastTickTimestampMs, (1 / 128) * 1000);
+    this.subtickQueue.push({
+      action,
+      pressed,
+      fraction,
+      yaw: this.input.yaw,
+      pitch: this.input.pitch,
+    });
+  }
+
+  public consumeSubtickEvents(nowMs?: number): SubtickEvent[] {
+    this.lastTickTimestampMs = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : 0);
+    if (this.subtickQueue.length === 0) return [];
+    const drained = this.subtickQueue.slice();
+    this.subtickQueue.length = 0;
+    return drained;
+  }
+
+  public isDualMouseHeld(): boolean {
+    return this.mouseLeftHeld && this.mouseRightHeld;
+  }
+
+  public isJumpThrowWindowActive(windowMs = 115): boolean {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
+    return this.lastJumpTimeMs > 0 && nowMs - this.lastJumpTimeMs <= windowMs;
   }
 
   public update(dt: number, isGrounded: boolean): void {
@@ -227,10 +274,21 @@ export class InputManager {
         return;
       }
 
-      // Radio Comms Menu (H Key)
-      if (e.code === 'KeyH') {
+      // Switch Hands (H Key — CS2 switchhands) or Shift+H / K Key for Radio Comms Menu
+      if (this.matchesBinding(e.code, 'switchHands', 'KeyH') && !e.shiftKey) {
+        if (e.repeat) return;
+        this.callbacks.onSwitchHands?.();
+        return;
+      }
+      if (e.code === 'KeyK' || (e.code === 'KeyH' && e.shiftKey)) {
         if (e.repeat) return;
         this.callbacks.onToggleRadioMenu?.();
+        return;
+      }
+      if (e.code === 'AltLeft' && this.uiState === 'PLAYING') {
+        if (e.repeat) return;
+        e.preventDefault();
+        this.callbacks.onTacticalPing?.();
         return;
       }
 
@@ -330,7 +388,7 @@ export class InputManager {
         return;
       }
 
-      // Space key: cycle spectator mode if spectating, otherwise 100ms Jump Buffer
+      // Space key: cycle spectator mode if spectating, otherwise 100ms Jump Buffer + Sub-Tick Event
       if (this.matchesBinding(e.code, 'jump', 'Space')) {
         if (!e.repeat) {
           if (this.callbacks.isSpectating?.()) {
@@ -340,6 +398,8 @@ export class InputManager {
           this.spaceKeyHeld = true;
           this.input.jump = true;
           this.jumpBufferRemaining = 0.10; // 100ms buffer
+          this.lastJumpTimeMs = typeof performance !== 'undefined' ? performance.now() : 0;
+          this.recordSubtickEvent('jump', true);
         }
         return;
       }
@@ -349,27 +409,33 @@ export class InputManager {
 
       // Directional Movement: Rebindable W/A/S/D + Arrows + International & Cyrillic Layout mapping
       if (this.matchesBinding(code, 'forward', 'KeyW') || key === 'w' || key === 'ц' || code === 'ArrowUp') {
+        if (!this.input.forward) this.recordSubtickEvent('forward', true);
         this.input.forward = true;
         return;
       }
       if (this.matchesBinding(code, 'backward', 'KeyS') || key === 's' || key === 'ы' || code === 'ArrowDown') {
+        if (!this.input.backward) this.recordSubtickEvent('backward', true);
         this.input.backward = true;
         return;
       }
       if (this.matchesBinding(code, 'left', 'KeyA') || key === 'a' || key === 'ф' || code === 'ArrowLeft') {
+        if (!this.input.left) this.recordSubtickEvent('left', true);
         this.input.left = true;
         return;
       }
       if (this.matchesBinding(code, 'right', 'KeyD') || key === 'd' || key === 'в' || code === 'ArrowRight') {
+        if (!this.input.right) this.recordSubtickEvent('right', true);
         this.input.right = true;
         return;
       }
 
       if (this.matchesBinding(e.code, 'crouch', 'ControlLeft') || e.code === 'ControlRight') {
+        if (!this.input.crouch) this.recordSubtickEvent('crouch', true);
         this.input.crouch = true;
         return;
       }
       if (this.matchesBinding(e.code, 'walk', 'ShiftLeft') || e.code === 'ShiftRight') {
+        if (!this.input.walk) this.recordSubtickEvent('walk', true);
         this.input.walk = true;
         return;
       }
@@ -438,6 +504,7 @@ export class InputManager {
 
       if (this.matchesBinding(e.code, 'jump', 'Space')) {
         this.spaceKeyHeld = false;
+        this.recordSubtickEvent('jump', false);
         if (this.jumpBufferRemaining <= 0) {
           this.input.jump = false;
         }
@@ -449,27 +516,33 @@ export class InputManager {
 
       // Directional Movement Release
       if (this.matchesBinding(code, 'forward', 'KeyW') || key === 'w' || key === 'ц' || code === 'ArrowUp') {
+        if (this.input.forward) this.recordSubtickEvent('forward', false);
         this.input.forward = false;
         return;
       }
       if (this.matchesBinding(code, 'backward', 'KeyS') || key === 's' || key === 'ы' || code === 'ArrowDown') {
+        if (this.input.backward) this.recordSubtickEvent('backward', false);
         this.input.backward = false;
         return;
       }
       if (this.matchesBinding(code, 'left', 'KeyA') || key === 'a' || key === 'ф' || code === 'ArrowLeft') {
+        if (this.input.left) this.recordSubtickEvent('left', false);
         this.input.left = false;
         return;
       }
       if (this.matchesBinding(code, 'right', 'KeyD') || key === 'd' || key === 'в' || code === 'ArrowRight') {
+        if (this.input.right) this.recordSubtickEvent('right', false);
         this.input.right = false;
         return;
       }
 
       if (this.matchesBinding(e.code, 'crouch', 'ControlLeft') || e.code === 'ControlRight') {
+        if (this.input.crouch) this.recordSubtickEvent('crouch', false);
         this.input.crouch = false;
         return;
       }
       if (this.matchesBinding(e.code, 'walk', 'ShiftLeft') || e.code === 'ShiftRight') {
+        if (this.input.walk) this.recordSubtickEvent('walk', false);
         this.input.walk = false;
         return;
       }
@@ -478,16 +551,28 @@ export class InputManager {
     window.addEventListener('mousedown', (e) => {
       if (this.isLocked) {
         if (e.button === 0) {
+          this.mouseLeftHeld = true;
+          this.recordSubtickEvent('fire', true);
           this.callbacks.onFireDown();
         } else if (e.button === 2) {
+          this.mouseRightHeld = true;
+          this.recordSubtickEvent('alt_fire', true);
           this.callbacks.onAltFire();
+        } else if (e.button === 1) {
+          e.preventDefault();
+          this.callbacks.onTacticalPing?.();
         }
       }
     });
 
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) {
+        this.mouseLeftHeld = false;
+        this.recordSubtickEvent('fire', false);
         this.callbacks.onFireUp();
+      } else if (e.button === 2) {
+        this.mouseRightHeld = false;
+        this.recordSubtickEvent('alt_fire', false);
       }
     });
 

@@ -10,6 +10,8 @@ import {
   KINEMATICS,
   KinematicPlayerController,
   PlayerInput,
+  stepSubtickKinematics,
+  type SubtickEvent,
   AABBCollider,
   executeTacticalRaycast,
   executeShotgunRaycast,
@@ -56,6 +58,7 @@ interface QueuedInput {
   seq: number;
   input: PlayerInput;
   weaponId: string;
+  subtickEvents?: SubtickEvent[];
 }
 
 interface WeaponAmmoState {
@@ -915,6 +918,7 @@ export class GameRoom {
           seq: packet.seq,
           input: packet.input,
           weaponId: packet.weaponId,
+          subtickEvents: packet.subtickEvents,
         });
       }
       return;
@@ -1416,17 +1420,30 @@ export class GameRoom {
     session.lastShotTime = now;
     session.lastShotTimeByWeapon.set(weapon.id, now);
 
-    // Dynamically bounded lag-compensated hitbox rewind using server-measured full RTT
-    const rewoundTargets = this.lagComp.getRewoundTargets(now, packet.targetServerTime, session.ping);
+    // Dynamically bounded lag-compensated hitbox rewind using server-measured full RTT + exact CS2 sub-tick fraction
+    const subtickFraction = packet.subtickFraction;
+    const subtickTimeOffsetMs =
+      subtickFraction !== undefined ? (subtickFraction - 1.0) * (1000 / 128) : 0;
+    const rewoundTargets = this.lagComp.getRewoundTargets(
+      now,
+      packet.targetServerTime + subtickTimeOffsetMs,
+      session.ping
+    );
 
+    const interpOrigin =
+      subtickFraction !== undefined
+        ? session.controller.getInterpolatedPosition(subtickFraction)
+        : null;
     const eyeHeight = session.controller.state.isCrouching
       ? KINEMATICS.EYE_HEIGHT_CROUCH
       : KINEMATICS.EYE_HEIGHT_STAND;
-    const origin = {
-      x: session.controller.state.x,
-      y: session.controller.state.y + eyeHeight,
-      z: session.controller.state.z,
-    };
+    const origin = interpOrigin
+      ? { x: interpOrigin.x, y: interpOrigin.eyeY, z: interpOrigin.z }
+      : {
+          x: session.controller.state.x,
+          y: session.controller.state.y + eyeHeight,
+          z: session.controller.state.z,
+        };
 
     // Deterministic server-authoritative spread + spray pattern calculation (untrusted packet.direction ignored!)
     const speed = session.controller.getHorizontalSpeed();
@@ -2664,15 +2681,29 @@ export class GameRoom {
           weapon.id === 'tactical-shield' && s.isShieldRaised
             ? KINEMATICS.SPEED_SHIELD_UP
             : weapon.movementSpeed;
-        s.controller.update(
-          effectiveInput,
-          KINEMATICS.FIXED_DT,
-          effectiveMoveSpeed,
-          this.serverColliders,
-          this.mapDescriptor.bounds,
-          this.spatialGrid,
-          this.mapDescriptor.ladders
-        );
+        if (!freezeMovement && frame.subtickEvents && frame.subtickEvents.length > 0) {
+          stepSubtickKinematics(
+            s.controller,
+            effectiveInput,
+            frame.subtickEvents,
+            KINEMATICS.FIXED_DT,
+            effectiveMoveSpeed,
+            this.serverColliders,
+            this.mapDescriptor.bounds,
+            this.spatialGrid,
+            this.mapDescriptor.ladders
+          );
+        } else {
+          s.controller.update(
+            effectiveInput,
+            KINEMATICS.FIXED_DT,
+            effectiveMoveSpeed,
+            this.serverColliders,
+            this.mapDescriptor.bounds,
+            this.spatialGrid,
+            this.mapDescriptor.ladders
+          );
+        }
 
         s.framesProcessedThisSecond++;
         drained++;

@@ -7,6 +7,7 @@ import { ViewmodelLighting } from './ViewmodelLighting.js';
 import { computeViewmodelFov, VIEWMODEL_NEAR_PLANE } from '../viewmodel/ViewmodelRig.js';
 import { BuyOperatorPreview } from '../ui/BuyOperatorPreview.js';
 import { MapVisibilityCuller } from './MapVisibilityCuller.js';
+import { FirstPersonBodyRig, type FirstPersonBodyPose } from './FirstPersonBodyRig.js';
 import { getCs2goMapSkyHdrUrl } from './CS2GoAssetCatalog.js';
 import type { Cs2goMapConfig } from '../maps/Cs2goMapMaterialHydrator.js';
 
@@ -77,6 +78,7 @@ export class SceneManager {
   private pacingTimerId: number | null = null;
   private lastPacedFrameMs = 0;
   private playerFeetShadow: THREE.Mesh;
+  public readonly firstPersonBody: FirstPersonBodyRig;
   private activeLobbyCamera: {
     fov: number;
     position: { x: number; y: number; z: number };
@@ -213,6 +215,10 @@ export class SceneManager {
     this.playerFeetShadow.castShadow = false;
     this.playerFeetShadow.receiveShadow = false;
     this.worldScene.add(this.playerFeetShadow);
+
+    this.firstPersonBody = new FirstPersonBodyRig();
+    this.firstPersonBody.root.visible = false;
+    this.worldScene.add(this.firstPersonBody.root);
 
     // 10. CS2 Buy Menu Full-Body Operator Showcase & World Scrim Pass
     this.buyPreview = new BuyOperatorPreview(this.vmEnvRenderTarget.texture);
@@ -901,10 +907,15 @@ export class SceneManager {
     this.worldCamera.updateMatrixWorld(true);
 
     this.playerFeetShadow.visible = false;
+    this.firstPersonBody.root.visible = false;
     for (let i = 0; i < bots.length; i++) {
       if (bots[i].mesh.visible) bots[i].mesh.visible = false;
     }
     this.setBombsiteStencilsVisible(false);
+  }
+
+  public updateFirstPersonBody(pose: FirstPersonBodyPose): void {
+    this.firstPersonBody.update(pose);
   }
 
   public restoreMatchWorldVisuals(bots: ReadonlyArray<{ mesh: THREE.Object3D }>, gameplayFov: number): void {

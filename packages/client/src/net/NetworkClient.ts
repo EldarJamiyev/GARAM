@@ -6,6 +6,8 @@ import {
   NetRosterEntry,
   PlayerInput,
   KinematicPlayerController,
+  stepSubtickKinematics,
+  type SubtickEvent,
   AABBCollider,
   SpatialGrid,
   BinaryCodec,
@@ -24,6 +26,7 @@ export interface UnackInput {
   x: number;
   y: number;
   z: number;
+  subtickEvents?: SubtickEvent[];
 }
 
 export interface ReconciliationResult {
@@ -135,7 +138,20 @@ export function reconcilePredictedState(
   });
 
   for (const frame of remaining) {
-    replay.update(frame.input, frame.dt, frame.weaponSpeed, colliders, undefined, spatialGrid);
+    if (frame.subtickEvents && frame.subtickEvents.length > 0) {
+      stepSubtickKinematics(
+        replay,
+        frame.input,
+        frame.subtickEvents,
+        frame.dt,
+        frame.weaponSpeed,
+        colliders,
+        undefined,
+        spatialGrid
+      );
+    } else {
+      replay.update(frame.input, frame.dt, frame.weaponSpeed, colliders, undefined, spatialGrid);
+    }
   }
 
   const dx = replay.state.x - prevX;
@@ -379,7 +395,8 @@ export class NetworkClient {
     dt: number,
     weaponSpeed: number,
     localPlayer: KinematicPlayerController,
-    activeWeaponId: string
+    activeWeaponId: string,
+    subtickEvents?: SubtickEvent[]
   ): void {
     if (!this.isConnected || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
@@ -387,6 +404,10 @@ export class NetworkClient {
     this.seq++;
 
     const inputCopy: PlayerInput = { ...input };
+    const eventsCopy =
+      subtickEvents && subtickEvents.length > 0
+        ? subtickEvents.map((e) => ({ ...e }))
+        : undefined;
     this.unackInputs.push({
       seq: this.seq,
       input: inputCopy,
@@ -395,10 +416,24 @@ export class NetworkClient {
       x: localPlayer.state.x,
       y: localPlayer.state.y,
       z: localPlayer.state.z,
+      subtickEvents: eventsCopy,
     });
 
     if (this.unackInputs.length > 128) {
       this.unackInputs.shift();
+    }
+
+    if (eventsCopy) {
+      this.flushInputBatch();
+      this.send({
+        type: 'input',
+        seq: this.seq,
+        timestamp: Math.floor(performance.now()),
+        input: inputCopy,
+        weaponId: activeWeaponId,
+        subtickEvents: eventsCopy,
+      });
+      return;
     }
 
     // Batch 2x128Hz frames into 1x64Hz binary WebSocket frame (cuts packet rate by 50%)
@@ -511,7 +546,8 @@ export class NetworkClient {
     yaw: number,
     pitch: number,
     isSecondaryMelee = false,
-    isScoped = false
+    isScoped = false,
+    subtickFraction?: number
   ): void {
     if (!this.isConnected) return;
     // Flush any queued movement input before firing so server position is current
@@ -528,6 +564,7 @@ export class NetworkClient {
       pitch,
       isSecondaryMelee,
       isScoped,
+      ...(subtickFraction !== undefined ? { subtickFraction } : {}),
     });
   }
 

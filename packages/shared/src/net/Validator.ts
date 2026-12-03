@@ -1,5 +1,6 @@
 import { ClientPacket } from './Protocol.js';
 import { isValidMapId } from '../maps/MapRegistry.js';
+import { VALID_SUBTICK_ACTIONS, type SubtickActionType, type SubtickEvent } from '../physics/SubtickEngine.js';
 
 const CALLSIGN_REGEX = /^[A-Za-z0-9 _\-[\]\.]{2,20}$/;
 const WEAPON_ID_REGEX = /^[a-z0-9\-]{2,32}$/;
@@ -102,6 +103,37 @@ export function validateClientPacket(raw: unknown): ClientPacket | null {
 
       if (!isValidAngles(inp.yaw, inp.pitch)) return null;
 
+      let subtickEvents: SubtickEvent[] | undefined;
+      if (packet.subtickEvents !== undefined) {
+        if (!Array.isArray(packet.subtickEvents) || packet.subtickEvents.length > 16) {
+          return null;
+        }
+        subtickEvents = [];
+        for (let i = 0; i < packet.subtickEvents.length; i++) {
+          const rawEv = packet.subtickEvents[i];
+          if (typeof rawEv !== 'object' || rawEv === null || Array.isArray(rawEv)) return null;
+          const ev = rawEv as Record<string, unknown>;
+          if (typeof ev.action !== 'string' || !VALID_SUBTICK_ACTIONS.has(ev.action)) return null;
+          if (typeof ev.pressed !== 'boolean') return null;
+          if (
+            typeof ev.fraction !== 'number' ||
+            !Number.isFinite(ev.fraction) ||
+            ev.fraction < 0 ||
+            ev.fraction > 1
+          ) {
+            return null;
+          }
+          if (!isValidAngles(ev.yaw, ev.pitch)) return null;
+          subtickEvents.push({
+            action: ev.action as SubtickActionType,
+            pressed: ev.pressed,
+            fraction: Math.min(0.9999, Math.max(0, ev.fraction)),
+            yaw: ev.yaw as number,
+            pitch: ev.pitch as number,
+          });
+        }
+      }
+
       return {
         type: 'input',
         seq: packet.seq,
@@ -118,6 +150,7 @@ export function validateClientPacket(raw: unknown): ClientPacket | null {
           yaw: inp.yaw as number,
           pitch: inp.pitch as number,
         },
+        ...(subtickEvents && subtickEvents.length > 0 ? { subtickEvents } : {}),
       };
     }
 
@@ -137,6 +170,19 @@ export function validateClientPacket(raw: unknown): ClientPacket | null {
       }
       if (!isValidAngles(packet.yaw, packet.pitch)) return null;
 
+      let subtickFraction: number | undefined;
+      if (packet.subtickFraction !== undefined) {
+        if (
+          typeof packet.subtickFraction !== 'number' ||
+          !Number.isFinite(packet.subtickFraction) ||
+          packet.subtickFraction < 0 ||
+          packet.subtickFraction > 1
+        ) {
+          return null;
+        }
+        subtickFraction = Math.min(0.9999, Math.max(0, packet.subtickFraction));
+      }
+
       const dir = packet.direction;
       if (typeof dir !== 'object' || dir === null || Array.isArray(dir)) return null;
       const d = dir as Record<string, unknown>;
@@ -154,6 +200,7 @@ export function validateClientPacket(raw: unknown): ClientPacket | null {
         pitch: packet.pitch as number,
         isSecondaryMelee: packet.isSecondaryMelee ? true : false,
         isScoped: packet.isScoped ? true : false,
+        ...(subtickFraction !== undefined ? { subtickFraction } : {}),
       };
     }
 

@@ -18,6 +18,10 @@ import {
   selectRoundMvp,
   selectRoundFunFact,
   calculateBakedBombDamage,
+  stepSubtickKinematics,
+  resolvePlayerBoostSupport,
+  type BoostCarrierActor,
+  type EvaluatedSubtickShot,
   type RoundHighlight,
 } from '@garam/shared';
 import {
@@ -123,6 +127,100 @@ export interface GameContext {
   hostageManager?: HostageManager;
   chickens?: ChickenAmbientManager;
   nvgActive?: { value: boolean };
+  pendingSubtickShot?: EvaluatedSubtickShot | null;
+  activeBoostCarrierId?: string | null;
+}
+
+const _boostCarriersScratch: BoostCarrierActor[] = [];
+
+export function stepLocalPlayerSubtickTick(
+  ctx: GameContext,
+  dt: number,
+  isFreezeTime: boolean,
+  activeWp: WeaponDef,
+  activeDesc: MapDescriptor,
+  tickNowMs?: number
+): void {
+  const inputMgr = ctx.inputManager;
+  const net = ctx.networkClient;
+  if (!inputMgr || !net || ctx.spectator.isSpectating) return;
+
+  inputMgr.update(dt, ctx.player.state.isGrounded);
+  const subtickEvents = inputMgr.consumeSubtickEvents(tickNowMs);
+
+  if (isFreezeTime) {
+    inputMgr.input.forward = inputMgr.input.backward = inputMgr.input.left = inputMgr.input.right = inputMgr.input.jump = false;
+    ctx.player.state.vx = ctx.player.state.vy = ctx.player.state.vz = 0;
+    ctx.player.prevState.x = ctx.player.state.x;
+    ctx.player.prevState.y = ctx.player.state.y;
+    ctx.player.prevState.z = ctx.player.state.z;
+    ctx.player.prevState.currentEyeHeight = ctx.player.state.currentEyeHeight;
+    ctx.activeBoostCarrierId = null;
+  } else {
+    const wasGrounded = ctx.player.state.isGrounded;
+    const prevVy = ctx.player.state.vy;
+    const moveSpeed =
+      activeWp.id === 'tactical-shield' && ctx.viewmodel.isShieldRaised
+        ? KINEMATICS.SPEED_SHIELD_UP
+        : activeWp.movementSpeed;
+
+    const subtickRes = stepSubtickKinematics(
+      ctx.player,
+      inputMgr.input,
+      subtickEvents,
+      dt,
+      moveSpeed,
+      ctx.colliders,
+      activeDesc.bounds,
+      ctx.spatialGrid,
+      activeDesc.ladders
+    );
+    if (subtickRes.evaluatedShot) {
+      ctx.pendingSubtickShot = subtickRes.evaluatedShot;
+    }
+
+    // Resolve CS2 2-man head boost, run-boost momentum transfer, and 3-man anti-totem slide
+    _boostCarriersScratch.length = 0;
+    for (let i = 0; i < ctx.bots.length; i++) {
+      const b = ctx.bots[i];
+      if (b.isDead) continue;
+      _boostCarriersScratch.push({
+        id: b.id,
+        x: b.mesh.position.x,
+        y: b.mesh.position.y,
+        z: b.mesh.position.z,
+        vx: b.vx,
+        vz: b.vz,
+        height: b.isCrouching ? KINEMATICS.CAPSULE_HEIGHT_CROUCH : KINEMATICS.CAPSULE_HEIGHT_STAND,
+        isDead: false,
+      });
+    }
+    const boostRes = resolvePlayerBoostSupport(
+      ctx.player,
+      _boostCarriersScratch,
+      dt,
+      moveSpeed,
+      ctx.colliders,
+      ctx.activeBoostCarrierId ?? null
+    );
+    ctx.activeBoostCarrierId = boostRes.carrierId;
+
+    if (!wasGrounded && ctx.player.state.isGrounded && prevVy < -2.2) {
+      ctx.viewmodel.notifyLanding(prevVy);
+      ctx.audio.playLanding('CONCRETE', Math.abs(prevVy));
+    }
+  }
+
+  if (net.isConnected) {
+    net.sendInput(
+      inputMgr.input,
+      dt,
+      activeWp.movementSpeed,
+      ctx.player,
+      activeWp.id,
+      subtickEvents
+    );
+  }
 }
 
 const _utilThrowOrigin = new THREE.Vector3();
@@ -936,13 +1034,15 @@ export function buildWeaponControllerCallbacks(ctx: GameContext): WeaponCombatCa
         });
       }
       if (ctx.networkClient?.isConnected && ctx.inputManager) {
+        const subtickFraction = ctx.pendingSubtickShot?.fraction;
         ctx.networkClient.sendFire(
           rayDir,
           weapon.id,
-          ctx.inputManager.input.yaw,
-          ctx.inputManager.input.pitch,
+          ctx.pendingSubtickShot?.yaw ?? ctx.inputManager.input.yaw,
+          ctx.pendingSubtickShot?.pitch ?? ctx.inputManager.input.pitch,
           isSecondaryMelee,
-          isScoped
+          isScoped,
+          subtickFraction
         );
       }
     },
@@ -1270,7 +1370,11 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
       if (ctx.roundManager?.phase === 'FREEZE_TIME') return;
       const active = ctx.inventory.getActiveWeapon();
       if (active.category === 'grenade') {
-        ctx.playerManager.throwUtilityGrenade('long', ctx.worldCamera);
+        const mode = ctx.inputManager?.isDualMouseHeld() ? 'medium' : 'long';
+        if (ctx.inputManager?.isJumpThrowWindowActive()) {
+          ctx.hud.addRadioMessage('Jump-Throw Executed');
+        }
+        ctx.playerManager.throwUtilityGrenade(mode, ctx.worldCamera);
         return;
       }
       ctx.isFiring.value = true;
@@ -1292,7 +1396,8 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
         if (active.category === 'melee' || active.category === 'grenade') return;
       }
       if (active.category === 'grenade') {
-        ctx.playerManager.throwUtilityGrenade('short', ctx.worldCamera);
+        const mode = ctx.inputManager?.isDualMouseHeld() ? 'medium' : 'short';
+        ctx.playerManager.throwUtilityGrenade(mode, ctx.worldCamera);
         return;
       }
       ctx.weaponController?.handleSecondaryFire(ctx.worldCamera, ctx.blocks, ctx.bots, ctx.spatialGrid);
