@@ -29,11 +29,15 @@ const MANIFEST_PATH = path.join(ROOT, MANIFEST_FILENAME);
 const SKIP_DIRS = new Set([
   'node_modules',
   '.git',
+  '.gemini',
+  '.claude',
   '.aistudio',
   '.playwright-cli',
   '.playwright-mcp',
   '.vitest',
   '.turbo',
+  'logs',
+  'artifacts',
 ]);
 
 // Extensions tracked via Git LFS in `.gitattributes`
@@ -181,11 +185,42 @@ function classifyRequiredFor(relPath) {
   return ['documentation', 'development'];
 }
 
-function sha256File(absPath) {
-  const hash = crypto.createHash('sha256');
+function readCanonicalBytes(absPath, normalizeLf) {
   const buf = fs.readFileSync(absPath);
+  if (!normalizeLf || buf.includes(0)) return buf;
+  let hasCrLf = false;
+  for (let i = 0; i + 1 < buf.length; i++) {
+    if (buf[i] === 0x0d && buf[i + 1] === 0x0a) {
+      hasCrLf = true;
+      break;
+    }
+  }
+  if (!hasCrLf) return buf;
+  return Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+}
+
+function parseLfsPointer(absPath) {
+  try {
+    const stat = fs.statSync(absPath);
+    if (stat.size > 512) return null;
+    const text = fs.readFileSync(absPath, 'utf8');
+    if (!text.startsWith('version https://git-lfs.github.com/spec/v1')) return null;
+    const oidMatch = text.match(/^oid sha256:([a-f0-9]{64})$/m);
+    const sizeMatch = text.match(/^size (\d+)$/m);
+    if (!oidMatch || !sizeMatch) return null;
+    return { sha256: oidMatch[1], sizeBytes: Number(sizeMatch[1]) };
+  } catch {
+    return null;
+  }
+}
+
+function sha256AndSize(absPath, normalizeLf) {
+  const lfs = !normalizeLf ? parseLfsPointer(absPath) : null;
+  if (lfs) return lfs;
+  const buf = readCanonicalBytes(absPath, normalizeLf);
+  const hash = crypto.createHash('sha256');
   hash.update(buf);
-  return hash.digest('hex');
+  return { sha256: hash.digest('hex'), sizeBytes: buf.length };
 }
 
 function computeGitIgnoreSet(rootDir) {
@@ -285,12 +320,17 @@ function buildManifest() {
     else if (gitIgnored) exportDestination = 'excluded-other';
     else if (isLfs) exportDestination = 'git-lfs';
 
+    const normalizeLf = exportDestination === 'git' && !LFS_EXTENSIONS.has(ext);
+    const skipHash = secret || exportDestination === 'excluded-build-output';
+    const computed = skipHash ? { sha256: null, sizeBytes: stat.size } : sha256AndSize(item.abs, normalizeLf);
+    const effectiveSize = computed.sizeBytes;
+
     const record = {
       path: item.rel,
-      sizeBytes,
+      sizeBytes: effectiveSize,
       fileType: ext,
       // Never hash or expose secrets inside the exported manifest
-      sha256: secret ? null : sha256File(item.abs),
+      sha256: computed.sha256,
       requiredFor,
       hidden,
       gitIgnored,
@@ -300,10 +340,10 @@ function buildManifest() {
     records.push(record);
 
     summary.totalWorkspaceFiles++;
-    summary.totalWorkspaceBytes += sizeBytes;
+    summary.totalWorkspaceBytes += effectiveSize;
     if (hidden) summary.hiddenFilesCount++;
-    if (sizeBytes > summary.largestFileBytes) {
-      summary.largestFileBytes = sizeBytes;
+    if (effectiveSize > summary.largestFileBytes) {
+      summary.largestFileBytes = effectiveSize;
       summary.largestFilePath = item.rel;
     }
 
@@ -311,15 +351,15 @@ function buildManifest() {
       summary.excludedSecretFilesCount++;
     } else if (exportDestination === 'excluded-build-output') {
       summary.excludedBuildOutputFilesCount++;
-      summary.excludedBuildOutputBytes += sizeBytes;
+      summary.excludedBuildOutputBytes += effectiveSize;
     } else if (exportDestination === 'excluded-other') {
       summary.excludedRuntimeAssetsCount++;
     } else if (exportDestination === 'git-lfs') {
       summary.gitLfsFilesCount++;
-      summary.gitLfsBytes += sizeBytes;
+      summary.gitLfsBytes += effectiveSize;
     } else {
       summary.gitTrackedTextFilesCount++;
-      summary.gitTrackedTextBytes += sizeBytes;
+      summary.gitTrackedTextBytes += effectiveSize;
     }
   }
 
@@ -406,17 +446,16 @@ function runVerify() {
   // 4. Verify all manifested non-build files exist with identical size & SHA-256
   for (const [p, rec] of recordedByPath) {
     if (rec.exportDestination === 'excluded-build-output') continue;
+    if (rec.exportDestination === 'excluded-secret') continue;
     const cur = currentByPath.get(p);
     if (!cur) {
       errors.push(`Missing manifested file: ${p}`);
       continue;
     }
-    if (rec.exportDestination !== 'excluded-secret') {
-      if (cur.sizeBytes !== rec.sizeBytes) {
-        errors.push(`Size mismatch for ${p}: expected ${rec.sizeBytes}, got ${cur.sizeBytes}`);
-      } else if (cur.sha256 !== rec.sha256) {
-        errors.push(`SHA-256 mismatch for ${p}: expected ${rec.sha256}, got ${cur.sha256}`);
-      }
+    if (cur.sizeBytes !== rec.sizeBytes) {
+      errors.push(`Size mismatch for ${p}: expected ${rec.sizeBytes}, got ${cur.sizeBytes}`);
+    } else if (cur.sha256 !== rec.sha256) {
+      errors.push(`SHA-256 mismatch for ${p}: expected ${rec.sha256}, got ${cur.sha256}`);
     }
     if (cur.exportDestination !== rec.exportDestination) {
       errors.push(
@@ -433,6 +472,7 @@ function runVerify() {
       }
       continue;
     }
+    if (cur.exportDestination === 'excluded-secret') continue;
     if (!recordedByPath.has(p)) {
       errors.push(`Unmanifested file on disk (run --generate after edits): ${p}`);
     }

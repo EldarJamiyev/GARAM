@@ -84,15 +84,13 @@ describe('CS2GO Full Assets Catalog & Release Verification (cs2go-assets-v1)', (
       expect(hasCs2goAsset(`models/grenades/clips/${slug}/throw_overhand.glb`)).toBe(true);
     }
 
-    for (const mapSlug of ['dust2', 'mirage', 'inferno', 'nuke', 'vertigo', 'cache']) {
+    for (const mapSlug of ['dust2', 'mirage', 'cache']) {
       expect(hasCs2goAsset(`models/maps/${mapSlug}.glb.gz`)).toBe(true);
       expect(hasCs2goAsset(`models/maps/${mapSlug}-sky.hdr`)).toBe(true);
       expect(hasCs2goAsset(`models/maps/${mapSlug}-radar.png`)).toBe(true);
       expect(hasCs2goAsset(`models/maps/${mapSlug}-visibility.json`)).toBe(true);
     }
     expect(hasCs2goAsset('models/maps/dust2-cables.glb.gz')).toBe(true);
-    expect(hasCs2goAsset('models/maps/nuke-lower-radar.png')).toBe(true);
-    expect(hasCs2goAsset('models/maps/vertigo-lower-radar.png')).toBe(true);
   });
 
   it('verifies all 34 firearm audio sets, source cues, utility audio, and catalog counts exist in cs2go-assets-v1', () => {

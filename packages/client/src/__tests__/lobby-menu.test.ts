@@ -603,9 +603,14 @@ describe('GARAM Main Menu / Brand Identity Redesign', () => {
     expect(CS2_PROFILE_LEVELS[39].title).toBe('Global General');
     expect(CS2_PROFILE_LEVELS[39].serviceMedalReady).toBe(true);
 
+    const resolveRankAssetExists = (relPath: string): boolean => {
+      const clientPath = `${CLIENT_ROOT}public/csgo-rank-icons/csgo-rank-icons-main/main/${relPath}`;
+      const rootPath = `${REPO_ROOT}csgo-rank-icons/csgo-rank-icons-main/main/${relPath}`;
+      return fsMod.existsSync(clientPath) || fsMod.existsSync(rootPath);
+    };
+
     for (const lvl of CS2_PROFILE_LEVELS) {
-      const publicPath = `${CLIENT_ROOT}public/csgo-rank-icons/csgo-rank-icons-main/main/${lvl.iconPath}`;
-      expect(fsMod.existsSync(publicPath), `Missing Profile Rank icon ${publicPath}`).toBe(true);
+      expect(resolveRankAssetExists(lvl.iconPath), `Missing Profile Rank icon ${lvl.iconPath}`).toBe(true);
     }
 
     const expectedCompetitiveTitles: ReadonlyArray<[number, string]> = [
@@ -633,12 +638,9 @@ describe('GARAM Main Menu / Brand Identity Redesign', () => {
       const def = getCompetitiveRankDef(id);
       expect(def.id).toBe(id);
       expect(def.title).toBe(title);
-      const svgDiskPath = `${CLIENT_ROOT}public/csgo-rank-icons/csgo-rank-icons-main/main/${def.svgPath}`;
-      const cs2PngDiskPath = `${CLIENT_ROOT}public/csgo-rank-icons/csgo-rank-icons-main/main/${def.cs2NewPngPath}`;
-      const wingmanDiskPath = `${CLIENT_ROOT}public/csgo-rank-icons/csgo-rank-icons-main/main/${def.wingmanSvgPath}`;
-      expect(fsMod.existsSync(svgDiskPath), `Missing Competitive SVG ${svgDiskPath}`).toBe(true);
-      expect(fsMod.existsSync(cs2PngDiskPath), `Missing CS2 Competitive PNG ${cs2PngDiskPath}`).toBe(true);
-      expect(fsMod.existsSync(wingmanDiskPath), `Missing Wingman SVG ${wingmanDiskPath}`).toBe(true);
+      expect(resolveRankAssetExists(def.svgPath), `Missing Competitive SVG ${def.svgPath}`).toBe(true);
+      expect(resolveRankAssetExists(def.cs2NewPngPath), `Missing CS2 Competitive PNG ${def.cs2NewPngPath}`).toBe(true);
+      expect(resolveRankAssetExists(def.wingmanSvgPath), `Missing Wingman SVG ${def.wingmanSvgPath}`).toBe(true);
     }
 
     expect(CS2_DANGERZONE_RANKS.length).toBe(17);

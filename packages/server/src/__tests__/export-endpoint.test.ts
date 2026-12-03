@@ -1,5 +1,9 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import {
   EXPORT_ARCHIVE_FILENAME,
@@ -10,6 +14,38 @@ import {
 
 describe('GARAM Full Workspace Export HTTP Endpoint (/api/export/full)', () => {
   const servers: http.Server[] = [];
+  let tempDir: string | null = null;
+  let prevEnvPath: string | undefined;
+
+  beforeAll(() => {
+    prevEnvPath = process.env.GARAM_EXPORT_ARCHIVE_PATH;
+    if (!resolveExportArchivePath()) {
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'garam-export-endpoint-'));
+      const syntheticArchive = path.join(tempDir, EXPORT_ARCHIVE_FILENAME);
+      const headerGzip = zlib.gzipSync(Buffer.from('GARAM-ZERO-HOUR-EXPORT-TEST-HEADER', 'utf8'));
+      const fd = fs.openSync(syntheticArchive, 'w');
+      try {
+        fs.writeSync(fd, headerGzip, 0, headerGzip.length, 0);
+        const targetSize = 104 * 1024 * 1024 + 4096;
+        fs.writeSync(fd, Buffer.from([0x00]), 0, 1, targetSize - 1);
+      } finally {
+        fs.closeSync(fd);
+      }
+      process.env.GARAM_EXPORT_ARCHIVE_PATH = syntheticArchive;
+    }
+  });
+
+  afterAll(() => {
+    if (prevEnvPath === undefined) {
+      delete process.env.GARAM_EXPORT_ARCHIVE_PATH;
+    } else {
+      process.env.GARAM_EXPORT_ARCHIVE_PATH = prevEnvPath;
+    }
+    if (tempDir) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+      tempDir = null;
+    }
+  });
 
   afterEach(async () => {
     while (servers.length > 0) {

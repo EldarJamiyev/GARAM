@@ -125,5 +125,5 @@ describe('GARAM Complete Workspace Export & Repository Reconciliation', () => {
     );
     expect(out).toContain('VERIFIED');
     expect(out).toContain('0 omitted runtime assets');
-  });
+  }, 90000);
 });

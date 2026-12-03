@@ -77,6 +77,7 @@ async function identities(directory, reuse) {
     },
     // `keep` retains unvisited entries for passes that only read some files.
     async save(keep = false) {
+      await mkdir(join(directory, ".cache"), { recursive: true });
       const temporary = `${path}.tmp-${process.pid}-${Date.now()}`;
       const entries = keep ? { ...saved, ...next } : next;
       await writeFile(temporary, JSON.stringify({ version: 1, entries }));

@@ -17,6 +17,7 @@ import {
   type Cs2goMaterialManifest,
   type TextureStreamCapabilities,
 } from './Cs2goMapMaterialHydrator.js';
+import { settingsStore } from '../core/SettingsStore.js';
 import type { BotEntity, MapBuildResult } from './CsOfficeMap.js';
 import type { DroppedWeaponManager } from '../combat/DroppedWeaponManager.js';
 
@@ -352,7 +353,15 @@ export function buildCs2goArenaMap(
     options?.onGlbReady?.({ root, srcSlug, culler: null, config: null });
   });
 
-  const bots: BotEntity[] = desc.tacticalBots.map((cfg) => {
+  const playerFaction = settingsStore.settings.faction;
+  let sameFactionCount = 0;
+  const activeBotConfigs = desc.tacticalBots.filter((cfg) => {
+    if (cfg.team !== playerFaction) return true;
+    sameFactionCount++;
+    return sameFactionCount <= 4;
+  });
+
+  const bots: BotEntity[] = activeBotConfigs.map((cfg) => {
     const rig = new OperatorRig(cfg.team, cfg.name);
     rig.root.position.set(cfg.waypoints[0].x, cfg.waypoints[0].y, cfg.waypoints[0].z);
     scene.add(rig.root);

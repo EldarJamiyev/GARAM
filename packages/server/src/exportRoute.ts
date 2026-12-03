@@ -16,10 +16,14 @@ let cachedHashValue = '';
 let pendingHashPromise: Promise<string> | null = null;
 
 export function resolveExportArchivePath(): string | null {
-  const candidates: string[] = [
+  const candidates: string[] = [];
+  if (process.env.GARAM_EXPORT_ARCHIVE_PATH) {
+    candidates.push(process.env.GARAM_EXPORT_ARCHIVE_PATH);
+  }
+  candidates.push(
     path.resolve(__dirname, '../../../', EXPORT_ARCHIVE_FILENAME),
-    path.resolve(__dirname, '../../', EXPORT_ARCHIVE_FILENAME),
-  ];
+    path.resolve(__dirname, '../../', EXPORT_ARCHIVE_FILENAME)
+  );
 
   // Walk upward from process.cwd() so backend works regardless of whether CWD is repo root or packages/server
   let dir = process.cwd();

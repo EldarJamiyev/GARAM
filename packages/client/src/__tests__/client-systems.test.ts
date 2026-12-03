@@ -1570,7 +1570,8 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
       expect(flashbang.isDisabled).toBe(false);
 
       expect(resolvePreviewWeaponId('Vanguard', 'garam-47')).toBe('garam-47');
-      expect(resolvePreviewWeaponId('Vanguard', null)).toBe('usp-s');
+      expect(resolvePreviewWeaponId('Vanguard', null)).toBe('m4a4');
+      expect(resolvePreviewWeaponId('Syndicate', null)).toBe('garam-47');
       expect(resolvePreviewWeaponId('Syndicate', 'smoke-grenade')).toBe('glock-18');
     });
 

@@ -144,12 +144,13 @@ describe('CS2GO Map Material Hydrator & Dust2/Mirage Release Integrity', () => {
     ).toEqual({ scaleX: 2, scaleY: 3, offsetX: 0.25, offsetY: -0.5 });
   });
 
-  it('verifies only de_dust2 and de_mirage CS2GO maps remain on disk while inferno, nuke, vertigo, and cache are deleted', () => {
+  it('verifies de_dust2, de_mirage, and de_cache CS2GO maps exist on disk while pruned duplicate GLBs remain absent', () => {
     const mapsDir = path.resolve(__dirname, '../../../assets/public/models/maps');
 
     const activeMaps: Array<{ id: keyof typeof MAP_REGISTRY; slug: string; hasConfig: boolean }> = [
       { id: 'de_dust2', slug: 'dust2', hasConfig: false },
       { id: 'de_mirage', slug: 'mirage', hasConfig: true },
+      { id: 'de_cache', slug: 'cache', hasConfig: true },
     ];
 
     for (const m of activeMaps) {
@@ -165,10 +166,10 @@ describe('CS2GO Map Material Hydrator & Dust2/Mirage Release Integrity', () => {
       }
     }
 
-    for (const removedSlug of ['inferno', 'nuke', 'vertigo', 'cache']) {
+    for (const removedSlug of ['inferno', 'nuke', 'vertigo']) {
       expect(
         fs.existsSync(path.join(mapsDir, `${removedSlug}.glb.gz`)),
-        `${removedSlug}.glb.gz should be deleted`
+        `${removedSlug}.glb.gz should remain pruned`
       ).toBe(false);
     }
   });
