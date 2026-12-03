@@ -13,11 +13,15 @@ export interface RoundEndResult {
   tPayout: number;
   isMatchComplete: boolean;
   isHalftime?: boolean;
+  enteredOvertime?: boolean;
+  overtimeNumber?: number;
+  overtimeCashGrant?: number;
 }
 
 export interface MatchSimulationConfig {
   mode?: MatchMode;
   maxRounds?: number;
+  enableOvertime?: boolean;
   freezeTimeDuration?: number;
   roundLiveDuration?: number;
   roundEndDuration?: number;
@@ -37,6 +41,9 @@ export class MatchSimulation {
   public ctLossStreak = 0;
   public tLossStreak = 0;
   public halftimeSwapped = false;
+  public overtimeNumber = 0;
+  public ctTimeoutsRemaining = 4;
+  public tTimeoutsRemaining = 4;
 
   // Bomb State
   public isBombPlanted = false;
@@ -48,8 +55,10 @@ export class MatchSimulation {
 
   public readonly mode: MatchMode;
   public readonly rules: ModeRules;
-  public readonly maxRounds: number;
-  public readonly roundsToWin: number;
+  public readonly enableOvertime: boolean;
+  public maxRounds: number;
+  public roundsToWin: number;
+  public readonly regulationHalfRound: number;
   public readonly freezeTimeDuration: number;
   public readonly roundLiveDuration: number;
   public readonly roundEndDuration: number;
@@ -58,15 +67,32 @@ export class MatchSimulation {
   constructor(config: MatchSimulationConfig = {}) {
     this.mode = config.mode ?? 'competitive';
     this.rules = getModeRules(this.mode);
+    this.enableOvertime = config.enableOvertime ?? this.mode === 'premier';
     this.maxRounds = config.maxRounds ?? this.rules.maxRounds;
-    this.roundsToWin = Math.floor(this.maxRounds / 2) + 1; // MR12: 24/2 + 1 = 13, Casual MR8: 15/2 + 1 = 8
+    this.regulationHalfRound = Math.floor(this.maxRounds / 2);
+    this.roundsToWin = Math.floor(this.maxRounds / 2) + 1; // MR12: 13, Wingman MR8: 9
     this.freezeTimeDuration =
-      config.freezeTimeDuration ?? (this.mode === 'deathmatch' ? 0 : ECONOMY.freezeTimeSec);
+      config.freezeTimeDuration ??
+      (this.mode === 'deathmatch' || this.mode === 'arms_race' ? 0 : ECONOMY.freezeTimeSec);
     this.roundLiveDuration =
-      config.roundLiveDuration ?? (this.mode === 'deathmatch' ? 600 : ECONOMY.roundLiveSec);
+      config.roundLiveDuration ??
+      (this.mode === 'deathmatch' || this.mode === 'arms_race' ? 600 : ECONOMY.roundLiveSec);
     this.roundEndDuration = config.roundEndDuration ?? ECONOMY.roundEndSec;
     this.bombDetonateDuration = config.bombDetonateDuration ?? ECONOMY.bombTimerSec;
     this.phaseTimer = this.freezeTimeDuration;
+  }
+
+  public requestTacticalTimeout(team: 'Vanguard' | 'Syndicate'): boolean {
+    if (this.phase !== 'FREEZE_TIME') return false;
+    if (team === 'Vanguard') {
+      if (this.ctTimeoutsRemaining <= 0) return false;
+      this.ctTimeoutsRemaining--;
+    } else {
+      if (this.tTimeoutsRemaining <= 0) return false;
+      this.tTimeoutsRemaining--;
+    }
+    this.phaseTimer += 30.0;
+    return true;
   }
 
   public resetMatch(): void {
@@ -78,6 +104,11 @@ export class MatchSimulation {
     this.ctLossStreak = 0;
     this.tLossStreak = 0;
     this.halftimeSwapped = false;
+    this.overtimeNumber = 0;
+    this.ctTimeoutsRemaining = 4;
+    this.tTimeoutsRemaining = 4;
+    this.maxRounds = this.rules.maxRounds;
+    this.roundsToWin = Math.floor(this.maxRounds / 2) + 1;
     this.resetBomb();
   }
 
@@ -192,8 +223,25 @@ export class MatchSimulation {
     this.phase = 'ROUND_END';
     this.phaseTimer = this.roundEndDuration;
 
+    // CS2 MR3 ($10,000) Overtime transition at tie (e.g. 12-12 -> first to 16, 15-15 -> first to 19)
+    let enteredOvertime = false;
+    let overtimeCashGrant: number | undefined;
+    if (
+      this.enableOvertime &&
+      this.ctScore === this.roundsToWin - 1 &&
+      this.tScore === this.roundsToWin - 1
+    ) {
+      this.overtimeNumber++;
+      this.maxRounds += 6;
+      this.roundsToWin += 3;
+      this.ctLossStreak = 0;
+      this.tLossStreak = 0;
+      enteredOvertime = true;
+      overtimeCashGrant = 10000;
+    }
+
     const isMatchComplete = this.ctScore >= this.roundsToWin || this.tScore >= this.roundsToWin;
-    const isHalftime = !isMatchComplete && this.round === ECONOMY.halfTimeRound;
+    const isHalftime = !isMatchComplete && this.round === this.regulationHalfRound;
     if (isMatchComplete) {
       this.phase = 'MATCH_OVER';
     }
@@ -207,6 +255,13 @@ export class MatchSimulation {
       tPayout,
       isMatchComplete,
       isHalftime,
+      ...(enteredOvertime
+        ? {
+            enteredOvertime: true,
+            overtimeNumber: this.overtimeNumber,
+            overtimeCashGrant,
+          }
+        : {}),
     };
   }
 }

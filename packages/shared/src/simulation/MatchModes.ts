@@ -1,6 +1,12 @@
 import { WEAPONS } from '../constants/weapons.js';
 
-export type MatchMode = 'competitive' | 'casual' | 'deathmatch';
+export type MatchMode =
+  | 'competitive'
+  | 'premier'
+  | 'wingman'
+  | 'casual'
+  | 'deathmatch'
+  | 'arms_race';
 
 export interface ModeRules {
   mode: MatchMode;
@@ -26,6 +32,30 @@ const DM_PRICE_AWARDS = [
 ] as const;
 
 export function getModeRules(mode: MatchMode = 'competitive'): ModeRules {
+  if (mode === 'wingman') {
+    return {
+      mode: 'wingman',
+      maxPlayers: 4, // 2v2 Wingman
+      maxRounds: 16, // MR8 (First to 9)
+      freeArmorAndHelmet: false,
+      freeDefuseKit: false,
+      friendlyFire: true,
+      respawnDelaySec: null,
+      spawnProtectionSec: 0,
+    };
+  }
+  if (mode === 'arms_race') {
+    return {
+      mode: 'arms_race',
+      maxPlayers: 16,
+      maxRounds: 1,
+      freeArmorAndHelmet: true,
+      freeDefuseKit: false,
+      friendlyFire: false,
+      respawnDelaySec: 1.5,
+      spawnProtectionSec: 3.0,
+    };
+  }
   if (mode === 'casual') {
     return {
       mode: 'casual',
@@ -51,7 +81,7 @@ export function getModeRules(mode: MatchMode = 'competitive'): ModeRules {
     };
   }
   return {
-    mode: 'competitive',
+    mode: mode === 'premier' ? 'premier' : 'competitive',
     maxPlayers: 10,
     maxRounds: 24,
     freeArmorAndHelmet: false,
