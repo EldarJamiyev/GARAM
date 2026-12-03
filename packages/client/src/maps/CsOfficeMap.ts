@@ -27,6 +27,7 @@ export interface BotEntity {
   hasHelmet: boolean;
   hasDefuseKit?: boolean;
   isDead: boolean;
+  isCrouched?: boolean;
   kills: number;
   deaths: number;
   patrolWaypoints: Vec3[];

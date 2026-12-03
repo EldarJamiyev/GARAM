@@ -191,7 +191,7 @@ export function stepLocalPlayerSubtickTick(
         z: b.mesh.position.z,
         vx: b.vx,
         vz: b.vz,
-        height: b.isCrouching ? KINEMATICS.CAPSULE_HEIGHT_CROUCH : KINEMATICS.CAPSULE_HEIGHT_STAND,
+        height: b.isCrouched ? KINEMATICS.CAPSULE_HEIGHT_CROUCH : KINEMATICS.CAPSULE_HEIGHT_STAND,
         isDead: false,
       });
     }
@@ -1538,6 +1538,27 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
       ctx.networkClient?.sendRebuy();
     },
     onToggleRadioMenu: () => ctx.radioComms?.toggleMenu(),
+    onSwitchHands: () => {
+      const nextRight = !settingsStore.settings.rightHanded;
+      settingsStore.update('rightHanded', nextRight);
+      ctx.viewmodel.setLeftHanded(!nextRight);
+      ctx.viewmodel.resetMotionState();
+      ctx.audio.playWeaponDraw(ctx.inventory.getActiveWeapon().id);
+      ctx.hud.addRadioMessage(
+        nextRight ? 'Switch Hands [H]: Right-Handed' : 'Switch Hands [H]: Left-Handed'
+      );
+    },
+    onTacticalPing: () => {
+      const zone = getMapDescriptor(settingsStore.settings.mapId).getCalloutName(
+        ctx.player.state.x,
+        ctx.player.state.y,
+        ctx.player.state.z
+      );
+      ctx.audio.playRadioChirp();
+      ctx.hud.addRadioMessage(
+        `[PING] ${settingsStore.settings.callsign || 'Operator'} marked ${zone}`
+      );
+    },
     onToggleRadarOverview: () => {
       const ov = ctx.radar.toggleOverview();
       ctx.hud.addRadioMessage(ov ? 'Radar: Tactical Overview' : 'Radar: Player Follow');
@@ -2017,6 +2038,19 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
 
   if (ctx.spectator.isSpectating) {
     ctx.spectator.update(frameDelta, worldCamera, ctx.bots, inputMgr.input);
+    ctx.sceneManager?.updateFirstPersonBody({
+      feetX: s.interpX,
+      feetY: s.playerFeet.y,
+      feetZ: s.interpZ,
+      yaw: inputMgr.input.yaw,
+      pitch: inputMgr.input.pitch,
+      isCrouching: false,
+      isGrounded: true,
+      horizontalSpeed: 0,
+      distanceTraveled: s.distanceTraveled,
+      faction: settingsStore.settings.faction,
+      visible: false,
+    });
   } else {
     const predOff = net.predictionErrorOffset;
     worldCamera.position.set(s.interpX + predOff.x, s.interpEyeY + predOff.y, s.interpZ + predOff.z);
@@ -2024,6 +2058,19 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     const effectiveYaw = inputMgr.input.yaw + wc.aimPunchYaw;
     _camEuler.set(effectivePitch, effectiveYaw, 0, 'YXZ');
     worldCamera.quaternion.setFromEuler(_camEuler);
+    ctx.sceneManager?.updateFirstPersonBody({
+      feetX: s.interpX + predOff.x,
+      feetY: s.playerFeet.y + predOff.y,
+      feetZ: s.interpZ + predOff.z,
+      yaw: inputMgr.input.yaw,
+      pitch: effectivePitch,
+      isCrouching: ctx.player.state.isCrouching,
+      isGrounded: ctx.player.state.isGrounded,
+      horizontalSpeed: hozSpeed,
+      distanceTraveled: s.distanceTraveled,
+      faction: settingsStore.settings.faction,
+      visible: ctx.playerManager.playerHealth > 0,
+    });
   }
   worldCamera.updateMatrixWorld(true);
 
@@ -2035,17 +2082,35 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   if (shouldFire) {
     ctx.pendingFireTrigger.value = false;
     if (cust?.infiniteAmmo) activeSlotState.currentAmmo = activeWp.magCapacity;
+    const subtickShot = ctx.pendingSubtickShot ?? null;
+    const savedCamX = worldCamera.position.x;
+    const savedCamY = worldCamera.position.y;
+    const savedCamZ = worldCamera.position.z;
+    if (subtickShot) {
+      const predOff = net.predictionErrorOffset;
+      worldCamera.position.set(
+        subtickShot.origin.x + predOff.x,
+        subtickShot.origin.y + predOff.y,
+        subtickShot.origin.z + predOff.z
+      );
+      worldCamera.updateMatrixWorld(true);
+    }
     wc.handlePrimaryFire(
       worldCamera,
-      hozSpeed,
-      ctx.player.state.isGrounded,
-      inputMgr.input.crouch,
-      inputMgr.input.yaw,
-      inputMgr.input.pitch,
+      subtickShot ? subtickShot.horizontalSpeed : hozSpeed,
+      subtickShot ? subtickShot.isGrounded : ctx.player.state.isGrounded,
+      subtickShot ? subtickShot.isCrouching : inputMgr.input.crouch,
+      subtickShot ? subtickShot.yaw : inputMgr.input.yaw,
+      subtickShot ? subtickShot.pitch : inputMgr.input.pitch,
       ctx.blocks,
       ctx.bots,
       ctx.spatialGrid
     );
+    if (subtickShot) {
+      worldCamera.position.set(savedCamX, savedCamY, savedCamZ);
+      worldCamera.updateMatrixWorld(true);
+      ctx.pendingSubtickShot = null;
+    }
   }
 
   const walkBob = Math.sin(s.distanceTraveled * 4) * 0.008 * (hozSpeed / 5.45);

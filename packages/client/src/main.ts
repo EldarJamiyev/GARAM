@@ -27,7 +27,7 @@ import { PerfMonitor } from './core/PerfMonitor.js';
 import {
   GameContext, buildUtilityCallbacks, buildBotAICallbacks, buildWeaponControllerCallbacks,
   buildRoundCallbacks, buildInputManagerCallbacks, buildBuyMenuCallbacks, buildLobbyCallbacks,
-  buildNetworkCallbacks, stepMatchFrame, applyUpdatedMapGeometry, buildArenaMap, getBotMapConfigForMap, initCS16Systems,
+  buildNetworkCallbacks, stepMatchFrame, stepLocalPlayerSubtickTick, applyUpdatedMapGeometry, buildArenaMap, getBotMapConfigForMap, initCS16Systems,
 } from './core/GameEventWire.js';
 
 const _playerFeet = new THREE.Vector3();
@@ -244,28 +244,9 @@ export class GaramGame {
     const isFreezeTime = rm.phase === 'FREEZE_TIME';
     const activeDesc = getMapDescriptor(settingsStore.settings.mapId);
 
-    // 128Hz Fixed Kinematics Accumulator
+    // 128Hz Fixed + Sub-Tick Kinematics Accumulator
     while (this.accumulator >= this.FIXED_DT) {
-      if (!ctx.spectator.isSpectating) {
-        inputMgr.update(this.FIXED_DT, ctx.player.state.isGrounded);
-        if (isFreezeTime) {
-          inputMgr.input.forward = inputMgr.input.backward = inputMgr.input.left = inputMgr.input.right = inputMgr.input.jump = false;
-          ctx.player.state.vx = ctx.player.state.vy = ctx.player.state.vz = 0;
-          ctx.player.prevState.x = ctx.player.state.x;
-          ctx.player.prevState.y = ctx.player.state.y;
-          ctx.player.prevState.z = ctx.player.state.z;
-          ctx.player.prevState.currentEyeHeight = ctx.player.state.currentEyeHeight;
-        } else {
-          const wasGrounded = ctx.player.state.isGrounded;
-          const prevVy = ctx.player.state.vy;
-          const moveSpeed = activeWp.id === 'tactical-shield' && ctx.viewmodel.isShieldRaised ? KINEMATICS.SPEED_SHIELD_UP : activeWp.movementSpeed;
-          ctx.player.update(inputMgr.input, this.FIXED_DT, moveSpeed, ctx.colliders, activeDesc.bounds, ctx.spatialGrid, activeDesc.ladders);
-          if (!wasGrounded && ctx.player.state.isGrounded && prevVy < -2.2) { ctx.viewmodel.notifyLanding(prevVy); ctx.audio.playLanding('CONCRETE', Math.abs(prevVy)); }
-        }
-        if (net.isConnected) {
-          net.sendInput(inputMgr.input, this.FIXED_DT, activeWp.movementSpeed, ctx.player, activeWp.id);
-        }
-      }
+      stepLocalPlayerSubtickTick(ctx, this.FIXED_DT, isFreezeTime, activeWp, activeDesc, now - this.accumulator * 1000);
       this.accumulator -= this.FIXED_DT;
     }
 

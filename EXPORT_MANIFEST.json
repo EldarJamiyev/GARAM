@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12045,
-    "totalWorkspaceBytes": 8215945019,
+    "totalWorkspaceFiles": 12053,
+    "totalWorkspaceBytes": 8216009318,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 2993,
-    "gitTrackedTextBytes": 1726801703,
+    "gitTrackedTextFilesCount": 2997,
+    "gitTrackedTextBytes": 1726839462,
     "gitLfsFilesCount": 6911,
     "gitLfsBytes": 6118876638,
     "excludedSecretFilesCount": 1,
-    "excludedBuildOutputFilesCount": 2140,
-    "excludedBuildOutputBytes": 370265786,
+    "excludedBuildOutputFilesCount": 2144,
+    "excludedBuildOutputBytes": 370292326,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -99061,7 +99061,7 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/client/dist/assets/CustomizerUI-CdXQlmdM.js",
+      "path": "packages/client/dist/assets/CustomizerUI-BWAlEroy.js",
       "sizeBytes": 41298,
       "fileType": ".js",
       "sha256": null,
@@ -99073,8 +99073,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/garam-shared-B90NDUB6.js",
-      "sizeBytes": 8636293,
+      "path": "packages/client/dist/assets/garam-shared-F4BayhLX.js",
+      "sizeBytes": 8636424,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -99085,8 +99085,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/index-CEfZ2IAa.js",
-      "sizeBytes": 932622,
+      "path": "packages/client/dist/assets/index-kbpURP9A.js",
+      "sizeBytes": 932734,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -146862,6 +146862,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/__tests__/first-person-body.test.ts",
+      "sizeBytes": 1264,
+      "fileType": ".ts",
+      "sha256": "ddde6da215b5634a8f3ccf5e9ad6aba17f29c691ee582c3f0d5a17287c4d3406",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/__tests__/hud-presentation.test.ts",
       "sizeBytes": 6827,
       "fileType": ".ts",
@@ -147173,9 +147186,9 @@
     },
     {
       "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 76162,
+      "sizeBytes": 82067,
       "fileType": ".ts",
-      "sha256": "df99322eba822dcf9e38005f640b3e22be6a73a723bcfc69d29ef42df7d55a0b",
+      "sha256": "2a121e0961fee82f61368c1a652118c49c064c41de7105074f4c25cb113d37e4",
       "requiredFor": [
         "development",
         "build",
@@ -147187,9 +147200,9 @@
     },
     {
       "path": "packages/client/src/core/InputManager.ts",
-      "sizeBytes": 18468,
+      "sizeBytes": 22239,
       "fileType": ".ts",
-      "sha256": "c5c8bd8b4d482769c325c6769c6a2869259c5b0fef07d29af26e8f42c49560ee",
+      "sha256": "47d94aa9de25fd2934d44fe8d8ca6388cb80433347839b4385bbc2184402d4be",
       "requiredFor": [
         "development",
         "build",
@@ -147229,9 +147242,9 @@
     },
     {
       "path": "packages/client/src/main.ts",
-      "sizeBytes": 15363,
+      "sizeBytes": 14174,
       "fileType": ".ts",
-      "sha256": "8c6986b9a383cb122d77e65d68660bebc1c5a5441073be7c0bc5adbfec321e5a",
+      "sha256": "a49b9dda39683b3b1a60af946b6b71723a2739cd07ea12af4e24208f66c6705f",
       "requiredFor": [
         "development",
         "build",
@@ -147299,9 +147312,9 @@
     },
     {
       "path": "packages/client/src/maps/CsOfficeMap.ts",
-      "sizeBytes": 32579,
+      "sizeBytes": 32603,
       "fileType": ".ts",
-      "sha256": "e4e181f400a999d0c1724b106cba66d07e0368cf89ad19814f498eb94939e655",
+      "sha256": "36e5d001e71043bc27aa6519cb329134eea3cf352f3374b27abe053b55267e4b",
       "requiredFor": [
         "development",
         "build",
@@ -147565,9 +147578,9 @@
     },
     {
       "path": "packages/client/src/net/NetworkClient.ts",
-      "sizeBytes": 25706,
+      "sizeBytes": 26678,
       "fileType": ".ts",
-      "sha256": "47c79dd5f16156ab78ff5bcd65465de013195f97ddfcf64a68cd257d8c75a630",
+      "sha256": "0091afd503935a53641f42309835523b6215abb848e563762fc8c5709f334ae7",
       "requiredFor": [
         "development",
         "build",
@@ -147596,6 +147609,20 @@
       "sizeBytes": 30093,
       "fileType": ".ts",
       "sha256": "fa9ca37d89f325a866b6b429487179abef48d9f61baa4971b7bce64980a966e3",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/render/FirstPersonBodyRig.ts",
+      "sizeBytes": 8040,
+      "fileType": ".ts",
+      "sha256": "bf959a2bf97da0b8014545d6043ce3b6999d3ea1dde31fa5396b4c100c36f840",
       "requiredFor": [
         "development",
         "build",
@@ -147733,9 +147760,9 @@
     },
     {
       "path": "packages/client/src/render/SceneManager.ts",
-      "sizeBytes": 43134,
+      "sizeBytes": 43587,
       "fileType": ".ts",
-      "sha256": "a855efadcf13c0021caf6359391695469c96414c4aec21f523e4c90219fd5343",
+      "sha256": "39e76fe5bb038b79c1d4a586836625499451aaaa59030d070f67db4a1edc075e",
       "requiredFor": [
         "development",
         "build",
@@ -148279,7 +148306,7 @@
     },
     {
       "path": "packages/server/dist/exportRoute.js",
-      "sizeBytes": 15207,
+      "sizeBytes": 15326,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -148291,7 +148318,7 @@
     },
     {
       "path": "packages/server/dist/exportRoute.js.map",
-      "sizeBytes": 10067,
+      "sizeBytes": 10218,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -148600,9 +148627,9 @@
     },
     {
       "path": "packages/server/src/GameRoom.ts",
-      "sizeBytes": 102011,
+      "sizeBytes": 103108,
       "fileType": ".ts",
-      "sha256": "82e2f92c59aeae642c562608572e15e02d066773cdef3de9b17b421ed043867e",
+      "sha256": "ad96554970e4b9ce89200fbb96702f880150bc5779e33adb87a23f8d19d06f70",
       "requiredFor": [
         "development",
         "build",
@@ -148669,7 +148696,7 @@
     },
     {
       "path": "packages/shared/dist/.tsbuildinfo",
-      "sizeBytes": 94114,
+      "sizeBytes": 94351,
       "fileType": "(none)",
       "sha256": null,
       "requiredFor": [
@@ -149305,7 +149332,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts",
-      "sizeBytes": 2326,
+      "sizeBytes": 2370,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -149317,7 +149344,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts.map",
-      "sizeBytes": 1343,
+      "sizeBytes": 1366,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -149329,7 +149356,7 @@
     },
     {
       "path": "packages/shared/dist/index.js",
-      "sizeBytes": 2324,
+      "sizeBytes": 2368,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -149341,7 +149368,7 @@
     },
     {
       "path": "packages/shared/dist/index.js.map",
-      "sizeBytes": 1341,
+      "sizeBytes": 1364,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -150265,7 +150292,7 @@
     },
     {
       "path": "packages/shared/dist/net/Protocol.d.ts",
-      "sizeBytes": 4923,
+      "sizeBytes": 5054,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -150277,7 +150304,7 @@
     },
     {
       "path": "packages/shared/dist/net/Protocol.d.ts.map",
-      "sizeBytes": 5842,
+      "sizeBytes": 5955,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -150337,7 +150364,7 @@
     },
     {
       "path": "packages/shared/dist/net/Validator.js",
-      "sizeBytes": 11162,
+      "sizeBytes": 13363,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -150349,7 +150376,7 @@
     },
     {
       "path": "packages/shared/dist/net/Validator.js.map",
-      "sizeBytes": 11347,
+      "sizeBytes": 13260,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -150638,6 +150665,54 @@
     {
       "path": "packages/shared/dist/physics/SpatialGrid.js.map",
       "sizeBytes": 7563,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/physics/SubtickEngine.d.ts",
+      "sizeBytes": 2781,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/physics/SubtickEngine.d.ts.map",
+      "sizeBytes": 2028,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/physics/SubtickEngine.js",
+      "sizeBytes": 8603,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/physics/SubtickEngine.js.map",
+      "sizeBytes": 7886,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -151488,6 +151563,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/__tests__/subtick-and-boost.test.ts",
+      "sizeBytes": 5858,
+      "fileType": ".ts",
+      "sha256": "ee7ed30843126850dd733b0f0b8e80f0187646eaed5a44fe350373cd75f2f955",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/__tests__/tactical-ai-blueprint.test.ts",
       "sizeBytes": 36829,
       "fileType": ".ts",
@@ -151697,9 +151785,9 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "sizeBytes": 2307,
+      "sizeBytes": 2351,
       "fileType": ".ts",
-      "sha256": "1ddebc5380afffd58816e6e6ac6b2f03bb4b6828118f8973dc0be0fe1078ed14",
+      "sha256": "ae958289853848efa09a21c65656f2d8b4d1e1190b865a5a2fe4f67e06fbf735",
       "requiredFor": [
         "development",
         "build",
@@ -151977,9 +152065,9 @@
     },
     {
       "path": "packages/shared/src/net/Protocol.ts",
-      "sizeBytes": 4089,
+      "sizeBytes": 4212,
       "fileType": ".ts",
-      "sha256": "7b39eb5fe8182352a51a6cab6e395bece71aba53f25851915014c665f3d01cae",
+      "sha256": "d3fe5f6e2d7c68734923d8f63504c89c0d7f0639797688cec27b1b3c0a5a8f7f",
       "requiredFor": [
         "development",
         "build",
@@ -151991,9 +152079,9 @@
     },
     {
       "path": "packages/shared/src/net/Validator.ts",
-      "sizeBytes": 9907,
+      "sizeBytes": 11843,
       "fileType": ".ts",
-      "sha256": "c342fceb5f44c38617dca043d67a284aa4f5d4b9def3acf126d77a589b282af4",
+      "sha256": "1335265a03c21f9cb23ba98da2742c1c934e90b8b9c65b9bde0a59459bc14b25",
       "requiredFor": [
         "development",
         "build",
@@ -152078,6 +152166,20 @@
       "sizeBytes": 5911,
       "fileType": ".ts",
       "sha256": "5d5da1a63a6af48cb4334ba42cc009178a0f2d711fc385865288edab1bc0ee45",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/physics/SubtickEngine.ts",
+      "sizeBytes": 9461,
+      "fileType": ".ts",
+      "sha256": "7aa3a602962cc737071e6a7e9e2e4c03e529284a651008c380941c853f19bbaf",
       "requiredFor": [
         "development",
         "build",
