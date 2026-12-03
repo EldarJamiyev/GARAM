@@ -24,6 +24,7 @@ import {
   type EvaluatedSubtickShot,
   type RoundHighlight,
   type SmokeCarveWeaponKind,
+  selectBotForTeammateWeaponDrop,
 } from '@garam/shared';
 import {
   settingsStore,
@@ -54,6 +55,7 @@ import { ChickenAmbientManager } from '../maps/ChickenAmbientManager.js';
 import { BreakablePropManager } from '../maps/BreakablePropManager.js';
 import { SprayManager, SprayEmblemId } from '../combat/SprayManager.js';
 import { RadioCommsManager } from '../match/RadioCommsManager.js';
+import { PracticeSuite } from '../match/PracticeSuite.js';
 import { HostageManager } from '../match/HostageManager.js';
 import { SceneManager } from '../render/SceneManager.js';
 import type { MapVisibilityCuller } from '../render/MapVisibilityCuller.js';
@@ -133,6 +135,7 @@ export interface GameContext {
   pendingSubtickShot?: EvaluatedSubtickShot | null;
   activeBoostCarrierId?: string | null;
   tacticalPings?: TacticalPingSystem;
+  practiceSuite?: PracticeSuite;
 }
 
 const _boostCarriersScratch: BoostCarrierActor[] = [];
@@ -1322,7 +1325,11 @@ export function buildCustomizerCallbacks(ctx: GameContext): CustomizerCallbacks 
       ctx.hud.addRadioMessage('Practice Mode: $16,000 Cash + Infinite Utility Granted');
     },
     onToggleInfiniteAmmo: (en: boolean) => ctx.hud.addRadioMessage(`Infinite Ammo: ${en ? 'ON' : 'OFF'}`),
-    onToggleShowImpacts: (en: boolean) => ctx.hud.addRadioMessage(`Show Impacts: ${en ? 'ON' : 'OFF'}`),
+    onToggleShowImpacts: (en: boolean) => {
+      if (!ctx.practiceSuite) ctx.practiceSuite = new PracticeSuite(ctx.worldScene);
+      ctx.practiceSuite.showImpacts = en;
+      ctx.hud.addRadioMessage(`Show Impacts: ${en ? 'ON' : 'OFF'}`);
+    },
     onToggleFreezeBots: (fr: boolean) => ctx.hud.addRadioMessage(`Freeze Bots: ${fr ? 'FROZEN' : 'ACTIVE'}`),
     onToggleHitboxes: (sh: boolean) => {
       ctx.bots.forEach((b) => b.rig?.setWireframesVisible(sh));
@@ -1638,6 +1645,24 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
         callout,
         ctx.bots
       );
+      if (
+        cmd?.id === 'need_drop' &&
+        (ctx.roundManager?.phase === 'FREEZE_TIME' || ctx.economy.practiceInfiniteUtility) &&
+        !ctx.inventory.slots[1]
+      ) {
+        const dropPick = selectBotForTeammateWeaponDrop(ctx.bots, settingsStore.settings.faction);
+        const donor = dropPick ? ctx.bots.find((b) => b.id === dropPick.botId) : null;
+        const wpDef = dropPick ? WEAPONS[dropPick.dropWeaponId] : null;
+        if (donor && wpDef) {
+          const dropDir = new THREE.Vector3()
+            .subVectors(_playerFeetScratch, donor.mesh.position)
+            .setY(0.15)
+            .normalize();
+          const dropPos = donor.mesh.position.clone().add(new THREE.Vector3(0, 1.1, 0)).addScaledVector(dropDir, 0.7);
+          ctx.droppedWeapons.dropWeapon(wpDef.id, wpDef.magCapacity, wpDef.reserveAmmo, dropPos, dropDir);
+          ctx.hud.addRadioMessage(`${donor.name} dropped ${wpDef.name} for you!`);
+        }
+      }
       if (cmd) ctx.networkClient?.sendRadioCmd(cmd.id, callout);
     },
     onSprayLogo: () => {
@@ -2070,6 +2095,22 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   }
 
   ctx.utilityManager.update(frameDelta, ctx.colliders, ctx.blocks, playerFeet, worldCamera, ctx.bots, ctx.spatialGrid);
+  if (ctx.economy.practiceInfiniteUtility || ctx.practiceSuite) {
+    if (!ctx.practiceSuite) ctx.practiceSuite = new PracticeSuite(ctx.worldScene);
+    const activeGrenade =
+      activeWp.category === 'grenade' ? (activeWp.id as UtilityType) : null;
+    const previewMode = inputMgr.isDualMouseHeld() ? 'medium' : 'long';
+    ctx.practiceSuite.update(
+      ctx.economy.practiceInfiniteUtility,
+      activeGrenade,
+      previewMode,
+      worldCamera,
+      { x: ctx.player.state.vx, y: ctx.player.state.vy, z: ctx.player.state.vz },
+      ctx.blocks,
+      ctx.spatialGrid,
+      getMapDescriptor(settingsStore.settings.mapId).bounds
+    );
+  }
   const smokeOccluders = ctx.utilityManager.getActiveSmokeOccluders();
 
   if (!cust?.freezeBots && !net.isConnected) {

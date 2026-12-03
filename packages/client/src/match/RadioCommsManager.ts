@@ -21,7 +21,7 @@ export const RADIO_COMMANDS: readonly RadioCommandDef[] = [
   { key: 6, id: 'regroup', label: 'Regroup Team', playerLine: 'Regroup team!', botResponseEvent: 'ON_MY_WAY' },
   { key: 7, id: 'enemy_spotted', label: 'Enemy Spotted', playerLine: 'Enemy spotted!', botResponseEvent: 'AFFIRMATIVE' },
   { key: 8, id: 'sector_clear', label: 'Sector Clear', playerLine: 'Sector clear.', botResponseEvent: 'CLEAR' },
-  { key: 9, id: 'report_in', label: 'Report In', playerLine: 'Team, report in!', botResponseEvent: 'CLEAR' },
+  { key: 9, id: 'need_drop', label: 'Need Weapon Drop', playerLine: 'Can someone drop me a rifle?', botResponseEvent: 'AFFIRMATIVE' },
 ];
 
 export class RadioCommsManager {

@@ -56,6 +56,7 @@ export * from './ai/NavigationEngine.js';
 export * from './ai/SensoryMemory.js';
 export * from './ai/CombatController.js';
 export * from './ai/UtilityPlanner.js';
+export * from './ai/ExecuteLineups.js';
 export * from './ai/TacticalBlackboard.js';
 export * from './ai/TacticalBehaviorTree.js';
 export * from './ai/TacticalAIKernel.js';

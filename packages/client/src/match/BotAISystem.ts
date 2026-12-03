@@ -37,8 +37,11 @@ import {
   resolveBotArchetype,
   BotArchetype,
   WEAPONS,
+  findBestAuthoredLineup,
+  evaluateRetakeSaveDecision,
 } from '@garam/shared';
 import { BotEntity } from '../maps/DeCitadelMap.js';
+import { settingsStore } from '../core/SettingsStore.js';
 import type { RadioCommsManager } from './RadioCommsManager.js';
 import type { RoundManager } from './RoundManager.js';
 
@@ -1263,6 +1266,61 @@ export class BotAISystem {
         }
       }
 
+      // --- 0B. CS2 Pro Retake Save IQ (Preserve Rifle/AWP in unwinnable 1v3+ or impossible timer) ---
+      if (
+        roundManager &&
+        bot.team === 'Vanguard' &&
+        roundManager.bombPosition &&
+        roundManager.c4State === 'PLANTED' &&
+        roundManager.activeDefuserId !== bot.id
+      ) {
+        let aliveVg = playerTeam === 'Vanguard' && playerHealth > 0 ? 1 : 0;
+        let aliveSyn = playerTeam === 'Syndicate' && playerHealth > 0 ? 1 : 0;
+        for (let k = 0; k < bots.length; k++) {
+          if (bots[k].isDead) continue;
+          if (bots[k].team === 'Vanguard') aliveVg++;
+          else aliveSyn++;
+        }
+        const distBomb = botPos.distanceTo(roundManager.bombPosition);
+        const saveDec = evaluateRetakeSaveDecision({
+          aliveDefenders: aliveVg,
+          aliveAttackers: aliveSyn,
+          weaponId: bot.weaponId || 'm4a4',
+          remainingBombSec: roundManager.phaseTimer,
+          hasDefuseKit: bot.hasDefuseKit ?? true,
+          distanceToBombMeters: distBomb,
+        });
+        if (saveDec.shouldSave && distBomb > 6.5) {
+          const awayX = botPos.x - roundManager.bombPosition.x;
+          const awayZ = botPos.z - roundManager.bombPosition.z;
+          const awayLen = Math.hypot(awayX, awayZ) || 1;
+          const moveRes = this.applyHorizontalMovement(
+            bot,
+            state,
+            awayX / awayLen,
+            awayZ / awayLen,
+            config.patrolSpeed,
+            clampedDt,
+            colliders
+          );
+          bot.rig?.update(clampedDt, {
+            isMoving: moveRes.isMoving,
+            speed: moveRes.speed,
+            isDead: false,
+            healthRatio: Math.max(0, bot.health / bot.maxHealth),
+            team: bot.team,
+            name: bot.name,
+            isCrouching: false,
+            isReloading: state.isReloading,
+            pitch: state.currentPitch,
+            cameraDistance: camDist,
+            isBehindCamera,
+            velocity: { x: bot.vx, z: bot.vz },
+          });
+          continue;
+        }
+      }
+
       // --- 1. Human-Perception Player Engagement (ZERO Prefires, 3-Point LOS @ 20Hz) ---
       let engagedPlayer = false;
       const distToPlayer = botPos.distanceTo(playerFeetPos);
@@ -2264,26 +2322,42 @@ export class BotAISystem {
         }
       }
 
-      // Choke smokes for support role
+      // Authored CS2 Map Execute Lineups + Choke Smokes for support/entry roles
       if (
         config.canUseUtility &&
         !state.hasThrownSmoke &&
-        roundElapsed > 7.5 &&
-        roundElapsed < 32 &&
-        state.role === 'support'
+        roundElapsed > 6.5 &&
+        roundElapsed < 34 &&
+        (state.role === 'support' || state.role === 'entry')
       ) {
-        const chokeKey = this.mapConfig.smokeChokes[bIdx % this.mapConfig.smokeChokes.length];
-        const chokeNode = this.mapConfig.navGraph[chokeKey];
-        if (chokeNode) {
-          const distChoke = dist3D({ x: botPos.x, y: botPos.y, z: botPos.z }, chokeNode.pos);
-          if (distChoke > 9 && distChoke < 24) {
-            state.hasThrownSmoke = true;
-            this.callbacks.onBotThrowUtility?.(
-              bot,
-              'smoke',
-              new THREE.Vector3(chokeNode.pos.x, chokeNode.pos.y, chokeNode.pos.z)
-            );
-            this.callbacks.onBotRadioCallout?.(bot, `Smoking ${chokeNode.callout}!`);
+        const authored = findBestAuthoredLineup(
+          settingsStore.settings.mapId,
+          bot.team,
+          { x: botPos.x, y: botPos.y, z: botPos.z },
+          'smoke'
+        );
+        if (authored) {
+          state.hasThrownSmoke = true;
+          this.callbacks.onBotThrowUtility?.(
+            bot,
+            'smoke',
+            new THREE.Vector3(authored.targetPos.x, authored.targetPos.y, authored.targetPos.z)
+          );
+          this.callbacks.onBotRadioCallout?.(bot, `Executing ${authored.callout} smoke!`);
+        } else if (state.role === 'support') {
+          const chokeKey = this.mapConfig.smokeChokes[bIdx % this.mapConfig.smokeChokes.length];
+          const chokeNode = this.mapConfig.navGraph[chokeKey];
+          if (chokeNode) {
+            const distChoke = dist3D({ x: botPos.x, y: botPos.y, z: botPos.z }, chokeNode.pos);
+            if (distChoke > 9 && distChoke < 24) {
+              state.hasThrownSmoke = true;
+              this.callbacks.onBotThrowUtility?.(
+                bot,
+                'smoke',
+                new THREE.Vector3(chokeNode.pos.x, chokeNode.pos.y, chokeNode.pos.z)
+              );
+              this.callbacks.onBotRadioCallout?.(bot, `Smoking ${chokeNode.callout}!`);
+            }
           }
         }
       }
