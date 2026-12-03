@@ -13,7 +13,12 @@ import {
 } from './CS2AudioCatalog.js';
 import { getKutuzaKnifeSpec } from '../render/KutuzaAssetCatalog.js';
 import { settingsStore } from '../core/SettingsStore.js';
-import { NativeAcoustics, SpatialAcousticsEngine, SoundRange } from './SpatialAcoustics.js';
+import {
+  NativeAcoustics,
+  SpatialAcousticsEngine,
+  SoundRange,
+  classifyCalloutAcousticZone,
+} from './SpatialAcoustics.js';
 import { KitMusicPlayer, MusicCueName } from './KitMusicPlayer.js';
 import { fetchGzipped } from '../render/AssetManager.js';
 import {
@@ -396,6 +401,14 @@ export class ProceduralAudio {
   public setIndoorZone(isIndoor: boolean): void {
     if (this.ctx && this.reverbGain) {
       this.reverbGain.gain.setTargetAtTime(isIndoor ? 0.38 : 0.05, this.ctx.currentTime, 0.12);
+    }
+  }
+
+  public setAcousticCalloutZone(callout: string): void {
+    const profile = classifyCalloutAcousticZone(callout);
+    if (this.ctx && this.reverbGain) {
+      const targetSend = Math.min(0.48, profile.shortSend + profile.longSend * 0.5);
+      this.reverbGain.gain.setTargetAtTime(targetSend, this.ctx.currentTime, 0.16);
     }
   }
 
@@ -1524,6 +1537,31 @@ export class ProceduralAudio {
     gain.connect(dest);
     osc.start(t);
     osc.stop(t + 0.06);
+  }
+
+  /**
+   * CS2 10-Second Bomb Defuse Threshold Warning Cue:
+   * Signals that no-kit defusal (10.0s) is closing and only a Defuse Kit (5.0s) can succeed after this mark.
+   */
+  public playTenSecondBombWarning(): void {
+    this.initContext();
+    if (!this.ctx || !this.masterGain) return;
+    const t = this.ctx.currentTime;
+    const dest = this.musicGain ?? this.masterGain;
+    for (let i = 0; i < 2; i++) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      const start = t + i * 0.18;
+      osc.frequency.setValueAtTime(i === 0 ? 587.33 : 880.0, start);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.22, start + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.15);
+      osc.connect(g);
+      g.connect(dest);
+      osc.start(start);
+      osc.stop(start + 0.16);
+    }
   }
 
   public playGrenadeExplosion(worldPos?: THREE.Vector3, listenerPos?: THREE.Vector3, blocks: MapBlockCollider[] = []): void {

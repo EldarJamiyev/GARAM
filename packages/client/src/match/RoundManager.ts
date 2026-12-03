@@ -64,6 +64,7 @@ export class RoundManager {
   private wasDefusing = false;
   private lastKeypadStep = 0;
   private beepTimerSec = 0;
+  private tenSecondWarningPlayed = false;
   private droppedBeaconPhase = 0;
 
   private scene: THREE.Scene;
@@ -486,6 +487,11 @@ export class RoundManager {
       else if (this.phaseTimer <= 10) beepIntervalSec = 0.25;
       else if (this.phaseTimer <= 20) beepIntervalSec = 0.5;
 
+      if (!this.tenSecondWarningPlayed && this.phaseTimer <= 10.0) {
+        this.tenSecondWarningPlayed = true;
+        this.audio.playTenSecondBombWarning?.();
+      }
+
       if (this.beepTimerSec >= beepIntervalSec) {
         this.beepTimerSec = 0;
         this.audio.playBombBeep(this.bombPosition ?? undefined, undefined, [], this.phaseTimer <= 10);
@@ -619,6 +625,7 @@ export class RoundManager {
     this.activePlanterId = null;
     this.lastKeypadStep = 0;
     this.beepTimerSec = 0;
+    this.tenSecondWarningPlayed = false;
     this.isBombPlanted = true;
     this.bombPlantSite = site;
     const groundedPos = new THREE.Vector3(feetPos.x, Math.max(0, feetPos.y), feetPos.z);

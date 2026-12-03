@@ -16,13 +16,13 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12084,
-    "totalWorkspaceBytes": 8224517613,
+    "totalWorkspaceFiles": 12119,
+    "totalWorkspaceBytes": 8227993779,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3009,
-    "gitTrackedTextBytes": 1728038008,
-    "gitLfsFilesCount": 6914,
-    "gitLfsBytes": 6126088494,
+    "gitTrackedTextFilesCount": 3015,
+    "gitTrackedTextBytes": 1731325618,
+    "gitLfsFilesCount": 6943,
+    "gitLfsBytes": 6126277050,
     "excludedSecretFilesCount": 1,
     "excludedBuildOutputFilesCount": 2160,
     "excludedBuildOutputBytes": 370390219,
@@ -35,7 +35,7 @@
     "largestWorkspaceFileBytes": 80316963,
     "exceedsSingleBlobLimit": false,
     "freeLfsStorageQuotaBytes": 1073741824,
-    "currentWorkspaceLfsBytes": 6126088494,
+    "currentWorkspaceLfsBytes": 6126277050,
     "fitsFreeLfsStorageQuota": false,
     "externalReleases": {
       "releaseTag": "cs2go-assets-v1",
@@ -97267,6 +97267,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/assets/public/skins/gloves/paints/5030_1410.json",
+      "sizeBytes": 305491,
+      "fileType": ".json",
+      "sha256": "3a6e1ce8d138da069e99567e3c267e28250ce68c1caa70c8d0fa688b8e979e56",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/assets/public/skins/gloves/thumbs/5028_0.webp",
       "sizeBytes": 7454,
       "fileType": ".webp",
@@ -97839,6 +97852,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/assets/public/skins/paints/9_344.json",
+      "sizeBytes": 29109,
+      "fileType": ".json",
+      "sha256": "35b5b624d8031d17693d2b1ead4f3c85ec953934c804fd64ebc7c0aa6c6b6945",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/assets/public/skins/textures/16176b19456d5560.rgba.gz",
       "sizeBytes": 1380046,
       "fileType": ".gz",
@@ -97865,6 +97891,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/assets/public/skins/textures/4fdb2328e9a2dc7b.rgba.gz",
+      "sizeBytes": 1538560,
+      "fileType": ".gz",
+      "sha256": "fb50ef46581b4c8f1550301157754acd92d9f77825d960ff9c4ee95b0a94b14f",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/assets/public/skins/textures/7d8ef004abe04194.rgba.gz",
       "sizeBytes": 1079912,
       "fileType": ".gz",
@@ -97882,6 +97921,19 @@
       "sizeBytes": 2112714,
       "fileType": ".gz",
       "sha256": "b582e0648d16653f0bfe393cce693bac10c6f4603ad509208ab9f5b29474ffd4",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/assets/public/skins/textures/e34a1356838abbd5.rgba.gz",
+      "sizeBytes": 1392760,
+      "fileType": ".gz",
+      "sha256": "1ffdd7d7def5682edaaa80a1aa757a4c8222a1565391cbc40cd7800eceec508e",
       "requiredFor": [
         "runtime",
         "build"
@@ -98376,6 +98428,383 @@
       "sizeBytes": 6356,
       "fileType": ".webp",
       "sha256": "cc45feb797b74989947b4ef43157549480059ce6bb48783ff8433461440ed4d6",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1026.webp",
+      "sizeBytes": 6110,
+      "fileType": ".webp",
+      "sha256": "ccabf400e4382f3fb544ad69e918f3e01486c5cb6c4f9703ee4a5ba1688d56d2",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1029.webp",
+      "sizeBytes": 6494,
+      "fileType": ".webp",
+      "sha256": "869b71a4e168f33d9a206b6daa0f4c7c07d9002f70f05736c10a9c87d9d114d5",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1058.webp",
+      "sizeBytes": 6506,
+      "fileType": ".webp",
+      "sha256": "38cf15e72488fb2a26fdcfe10655653dd07196240129b96a755e3cbaf99383c6",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1144.webp",
+      "sizeBytes": 6344,
+      "fileType": ".webp",
+      "sha256": "6caa88c61f14892a2e0cd8482acbd1e51fab7120b8a0210cb55dfc5f4b47ed0e",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1170.webp",
+      "sizeBytes": 6280,
+      "fileType": ".webp",
+      "sha256": "c1611804a3acd043b2f4e8f919ea8b173ee53599b2b9fab9005cdd205f567678",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1206.webp",
+      "sizeBytes": 7162,
+      "fileType": ".webp",
+      "sha256": "b0bd64a7293459b260810e4c4c7c442a8f84ae24d899331f193a893dc4b5f0d1",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1213.webp",
+      "sizeBytes": 7192,
+      "fileType": ".webp",
+      "sha256": "18f0dd1d3d7f14b669cfc825371a067949902be4f99dde0e914d741b8ea4afe1",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1222.webp",
+      "sizeBytes": 5618,
+      "fileType": ".webp",
+      "sha256": "cfcf06daf84df94d0e2315ff0e901810467618c00d88ac8c03f8f5f5d0e245e2",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1239.webp",
+      "sizeBytes": 5968,
+      "fileType": ".webp",
+      "sha256": "8499de9d36072712319b1a776c2b58047eaa1d76cdcda6e19369e50b8b8e2086",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1280.webp",
+      "sizeBytes": 6916,
+      "fileType": ".webp",
+      "sha256": "98b984d5ffa11ae9b90a2b4480931f04833161c894354d19fa46c1aee3e8e254",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1324.webp",
+      "sizeBytes": 6460,
+      "fileType": ".webp",
+      "sha256": "26c0c057f92d17eadcfaea59eaee053e909a69cc5b4fd27f141490332912095b",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1346.webp",
+      "sizeBytes": 6634,
+      "fileType": ".webp",
+      "sha256": "8518a130a14799b6a2f80f473dd7021c157928030344ff70837a55568cf9a5bf",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1356.webp",
+      "sizeBytes": 7344,
+      "fileType": ".webp",
+      "sha256": "0f316e6f1cbdd4a0de78ff0a2d97e221f31493f9f046de1ca305205914c94530",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_137.webp",
+      "sizeBytes": 7184,
+      "fileType": ".webp",
+      "sha256": "c2fb0a878599f0f1b89ca22c528fde130cd09b7c88ac7f52acbcce477c12bd5d",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1378.webp",
+      "sizeBytes": 6908,
+      "fileType": ".webp",
+      "sha256": "51531ffc44bc20a8b10c93935a4fed91863a9a5ed810a519b1d177a5a8c429c1",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1422.webp",
+      "sizeBytes": 7262,
+      "fileType": ".webp",
+      "sha256": "e943bb99cf21b24a29e6b76536ec1cfe9bbe46e32ddc75c789d0acd895d605b2",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1465.webp",
+      "sizeBytes": 6748,
+      "fileType": ".webp",
+      "sha256": "4d49097b0d8a2f83bc39be4649e447daa7c7c6632583440f2eb334e173377e29",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_1467.webp",
+      "sizeBytes": 6348,
+      "fileType": ".webp",
+      "sha256": "1125251206a736c3956ecae1ef5b5e39b31e89933c60421177b40cccba5b7bdb",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_163.webp",
+      "sizeBytes": 6520,
+      "fileType": ".webp",
+      "sha256": "3351683bc4f909a943b3eb01d255a0f958f9bcc3c65b41023f79a0cbf4abeb95",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_344.webp",
+      "sizeBytes": 6550,
+      "fileType": ".webp",
+      "sha256": "70907940abf26f7e7645592e129661c2d0b2e75c61cec25b8685c1a869a3d8a7",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_640.webp",
+      "sizeBytes": 6190,
+      "fileType": ".webp",
+      "sha256": "141c0d642bc5750bb979a7c2f3e35d1a19cc22087e91e812753d0eef55053f3d",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_691.webp",
+      "sizeBytes": 5962,
+      "fileType": ".webp",
+      "sha256": "0d7572bacbf044202ed3976e177c36ac61ad3bea88568af2d896d638fe1a4052",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_718.webp",
+      "sizeBytes": 6142,
+      "fileType": ".webp",
+      "sha256": "583618336ae60ba4b8ea25c98f397a0d0a940b3f570713f0e2cbd9ea5ab0290d",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_788.webp",
+      "sizeBytes": 6234,
+      "fileType": ".webp",
+      "sha256": "a5d0420f94037ca872449e1da3e2a06575eb6f6bc939659b9610e1bc414566a2",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_819.webp",
+      "sizeBytes": 6776,
+      "fileType": ".webp",
+      "sha256": "bd648bfe0de33db95f4b1f4be408b00ee76cbb7429d75fc9ba06e15dfbc4f590",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_838.webp",
+      "sizeBytes": 6396,
+      "fileType": ".webp",
+      "sha256": "c78ae059a137c226bfd73cfa60f5ed6f8502f834d4ab4f102c2cfceb4d981907",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_917.webp",
+      "sizeBytes": 6196,
+      "fileType": ".webp",
+      "sha256": "a74671e4d1de847b5f47413cf42807a2767d44862bedb5019ebfb505db79de23",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_943.webp",
+      "sizeBytes": 6388,
+      "fileType": ".webp",
+      "sha256": "8bafc5d5db0734a440cb9e8212f163add95c8df34e21dc5138023762695333f4",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/assets/public/skins/thumbs/9_975.webp",
+      "sizeBytes": 5724,
+      "fileType": ".webp",
+      "sha256": "8e5342c6ea52d9a85098075cef5b73421484196905323e26c884eeab03f9ae2a",
       "requiredFor": [
         "runtime",
         "build"
@@ -147070,6 +147499,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/__tests__/spatial-audio-and-pings.test.ts",
+      "sizeBytes": 3015,
+      "fileType": ".ts",
+      "sha256": "9385c620df1ef24a21c071d25f460de7140fa1e25f736b2f1832d988f1bcaabf",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/__tests__/three-patch-and-loader.test.ts",
       "sizeBytes": 3560,
       "fileType": ".ts",
@@ -147151,9 +147593,9 @@
     },
     {
       "path": "packages/client/src/audio/ProceduralAudio.ts",
-      "sizeBytes": 77666,
+      "sizeBytes": 78944,
       "fileType": ".ts",
-      "sha256": "a6e3cd40c7619454300b1f48aeaf8d43d53d8a39d3b0f688139ce09df15ad877",
+      "sha256": "f17b8c0701549e9de7c2d7867303cec05dff6445fe015db6a398acf128270d6c",
       "requiredFor": [
         "development",
         "build",
@@ -147179,9 +147621,9 @@
     },
     {
       "path": "packages/client/src/audio/SpatialAcoustics.ts",
-      "sizeBytes": 11758,
+      "sizeBytes": 15565,
       "fileType": ".ts",
-      "sha256": "ef635068f6228fde99210e7b362fc5ea13617ca538c342b4c3b3ea242348b363",
+      "sha256": "e8fbba6576777cfd9dfcf1b6b48a3a25f80d6f3ff4fa7c7f510bc474944db7f4",
       "requiredFor": [
         "development",
         "build",
@@ -147277,9 +147719,9 @@
     },
     {
       "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 83555,
+      "sizeBytes": 85199,
       "fileType": ".ts",
-      "sha256": "745ccd366e68b787c0566c665aa369db18372a312423585561afcfec4c2091be",
+      "sha256": "64455c6df687add712474e6561dd3c91335af48ecc98251b3545eb0efdae44a6",
       "requiredFor": [
         "development",
         "build",
@@ -147655,9 +148097,9 @@
     },
     {
       "path": "packages/client/src/match/RoundManager.ts",
-      "sizeBytes": 26056,
+      "sizeBytes": 26310,
       "fileType": ".ts",
-      "sha256": "b3c4e4831c04ea1d9efdeb186c20f24a0b6b59c999332b319481a3a9167cf7a7",
+      "sha256": "e077619c4e8c3c6350836a0ced1b6a1a7d24459cff3a6fa32e077ec223248dae",
       "requiredFor": [
         "development",
         "build",
@@ -148092,6 +148534,20 @@
       "sizeBytes": 4557,
       "fileType": ".ts",
       "sha256": "6412e90d5332dcc1691e04ea039c950871714ac8b8c983e7aa2c6febc8b87555",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/ui/TacticalPingSystem.ts",
+      "sizeBytes": 11692,
+      "fileType": ".ts",
+      "sha256": "f7ce70c851f7146aebcfba8f8d390a9310f188cbe191085cee727ce2e1ce24bf",
       "requiredFor": [
         "development",
         "build",

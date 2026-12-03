@@ -77,6 +77,7 @@ import { SpectatorManager } from '../match/SpectatorManager.js';
 import { NetworkClient, NetworkClientCallbacks } from '../net/NetworkClient.js';
 import { WeaponViewmodel } from '../viewmodel/WeaponViewmodel.js';
 import { RadarRenderer } from '../ui/RadarRenderer.js';
+import { TacticalPingSystem, resolveContextualPing } from '../ui/TacticalPingSystem.js';
 import {
   buildTeamHeaderRosters,
   computeTeammateItemOwners,
@@ -131,6 +132,7 @@ export interface GameContext {
   nvgActive?: { value: boolean };
   pendingSubtickShot?: EvaluatedSubtickShot | null;
   activeBoostCarrierId?: string | null;
+  tacticalPings?: TacticalPingSystem;
 }
 
 const _boostCarriersScratch: BoostCarrierActor[] = [];
@@ -1232,6 +1234,7 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
       }
       ctx.breakableProps?.resetRound();
       ctx.radioComms?.resetRound();
+      ctx.tacticalPings?.resetRound();
       ctx.hostageManager?.resetRound(desc.hostageSpawns);
       if (ctx.nvgActive) ctx.nvgActive.value = false;
       ctx.hud.setNightVision?.(false);
@@ -1578,14 +1581,41 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
       );
     },
     onTacticalPing: () => {
-      const zone = getMapDescriptor(settingsStore.settings.mapId).getCalloutName(
-        ctx.player.state.x,
-        ctx.player.state.y,
-        ctx.player.state.z
-      );
+      if (!ctx.tacticalPings) ctx.tacticalPings = new TacticalPingSystem();
+      const desc = getMapDescriptor(settingsStore.settings.mapId);
+      ctx.worldCamera.getWorldDirection(_forward);
+      const localTeam = settingsStore.settings.faction;
+      const hostiles = ctx.bots
+        .filter((b) => b.team !== localTeam && !b.isDead)
+        .map((b) => ({
+          id: b.id,
+          name: b.name,
+          pos: { x: b.mesh.position.x, y: b.mesh.position.y, z: b.mesh.position.z },
+          isDead: b.isDead,
+        }));
+      const bombPos = ctx.roundManager?.bombPosition ?? ctx.roundManager?.droppedBombPosition ?? null;
+      const pingRes = resolveContextualPing({
+        origin: {
+          x: ctx.worldCamera.position.x,
+          y: ctx.worldCamera.position.y,
+          z: ctx.worldCamera.position.z,
+        },
+        direction: { x: _forward.x, y: _forward.y, z: _forward.z },
+        blocks: ctx.blocks,
+        smokeOccluders: ctx.utilityManager.getActiveSmokeOccluders(),
+        spatialGrid: ctx.spatialGrid,
+        hostiles,
+        bombPos: bombPos ? { x: bombPos.x, y: bombPos.y, z: bombPos.z } : null,
+        isBombPlanted: ctx.roundManager?.isBombPlanted ?? false,
+        bombsites: desc.bombsites,
+        getCalloutName: desc.getCalloutName,
+      });
+      const sender = settingsStore.settings.callsign || 'Operator';
+      ctx.tacticalPings.spawnPing(pingRes, sender);
       ctx.audio.playRadioChirp();
+      const prefix = pingRes.kind === 'hostile' ? '⚠️ DANGER' : '📍 PING';
       ctx.hud.addRadioMessage(
-        `[PING] ${settingsStore.settings.callsign || 'Operator'} marked ${zone}`
+        `[${prefix}] ${sender}: ${pingRes.label} (${Math.round(pingRes.distanceMeters)}m @ ${pingRes.callout})`
       );
     },
     onToggleRadarOverview: () => {
@@ -1973,7 +2003,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   if (!inputMgr || !wc || !rm || !botAI || !net) return;
 
   ctx.audio.updateListener(worldCamera);
-  ctx.audio.setIndoorZone(currentZone === 'CT SPAWN' || currentZone === 'A SHORT');
+  ctx.audio.setAcousticCalloutZone?.(currentZone);
 
   const invUpdate = ctx.inventory.update(frameDelta);
   if (invUpdate.reloadCompleted) {
@@ -2229,6 +2259,9 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   );
   ctx.hud.updateTeamEquipmentBar(teamRosters, isFreezeTime || Boolean(ctx.buyMenuUI?.isOpen));
   ctx.hud.updateCallout(currentZone);
+  if (ctx.tacticalPings && typeof window !== 'undefined') {
+    ctx.tacticalPings.updateScreenProjection(worldCamera, window.innerWidth, window.innerHeight);
+  }
   if (typeof document !== 'undefined' && document.getElementById('scoreboard-modal')?.style.display === 'block') {
     ctx.hud.updateScoreboard?.(
       ctx.playerManager.kills,

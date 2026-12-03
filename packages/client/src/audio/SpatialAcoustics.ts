@@ -19,6 +19,145 @@ export interface SoundRange {
   occlusionMix?: number;
 }
 
+export type AcousticZoneKind =
+  | 'open_courtyard'
+  | 'stone_corridor'
+  | 'concrete_bunker'
+  | 'metallic_silo'
+  | 'water_canal';
+
+export interface ZoneReverbProfile {
+  kind: AcousticZoneKind;
+  shortSend: number;
+  longSend: number;
+  hfDampingHz: number;
+}
+
+export function classifyCalloutAcousticZone(callout: string): ZoneReverbProfile {
+  const upper = (callout || '').toUpperCase();
+  if (/CANAL|WATER|SEWER/.test(upper)) {
+    return { kind: 'water_canal', shortSend: 0.24, longSend: 0.16, hfDampingHz: 6200 };
+  }
+  if (/SILO|VENT|LOBBY|HEAVEN|NUKE|RAMP|HUT/.test(upper)) {
+    return { kind: 'metallic_silo', shortSend: 0.28, longSend: 0.19, hfDampingHz: 7800 };
+  }
+  if (/TUNNEL|CAVE|UNDERPASS|APARTMENTS|PALACE|OFFICE|HALL|DONUT/.test(upper)) {
+    return { kind: 'concrete_bunker', shortSend: 0.34, longSend: 0.14, hfDampingHz: 4800 };
+  }
+  if (/SHORT|CONNECTOR|BANANA|MAIN|ARCH|DOORS/.test(upper)) {
+    return { kind: 'stone_corridor', shortSend: 0.18, longSend: 0.08, hfDampingHz: 9600 };
+  }
+  return { kind: 'open_courtyard', shortSend: 0.05, longSend: 0.04, hfDampingHz: 16000 };
+}
+
+export interface CornerDiffractionSolution {
+  diffracted: boolean;
+  apparentPosition: THREE.Vector3;
+  level: number;
+  cutoffHz: number;
+  excessPathMeters: number;
+}
+
+const _diffCandidate = new THREE.Vector3();
+
+/**
+ * Multi-portal CS2 corner/doorway acoustic diffraction solver.
+ * Searches lateral & overhead corridor portals at 28%, 50%, and 72% along the blocked segment
+ * and routes the apparent HRTF source position through the lowest-detour open portal.
+ */
+export function computeCornerDiffractionPath(
+  listenerPos: THREE.Vector3,
+  sourcePos: THREE.Vector3,
+  obstructed: (from: THREE.Vector3, to: THREE.Vector3) => boolean,
+  outApparent = new THREE.Vector3()
+): CornerDiffractionSolution {
+  const directDist = listenerPos.distanceTo(sourcePos);
+  if (directDist < 0.05 || !obstructed(listenerPos, sourcePos)) {
+    return {
+      diffracted: false,
+      apparentPosition: outApparent.copy(sourcePos),
+      level: 1.0,
+      cutoffHz: 18000,
+      excessPathMeters: 0,
+    };
+  }
+
+  const dx = sourcePos.x - listenerPos.x;
+  const dz = sourcePos.z - listenerPos.z;
+  const hDist = Math.hypot(dx, dz) || 1;
+  const nx = -dz / hDist;
+  const nz = dx / hDist;
+
+  let bestDetour = Infinity;
+  let foundPortal = false;
+  const bestPortal = _diffCandidate;
+  let portalX = sourcePos.x;
+  let portalY = sourcePos.y;
+  let portalZ = sourcePos.z;
+
+  const fractions = [0.5, 0.28, 0.72] as const;
+  const lateralOffsets = [2.0, -2.0, 4.5, -4.5, 7.5, -7.5] as const;
+
+  for (const t of fractions) {
+    for (const lat of lateralOffsets) {
+      bestPortal.copy(listenerPos).lerp(sourcePos, t);
+      bestPortal.x += nx * lat;
+      bestPortal.z += nz * lat;
+      if (obstructed(listenerPos, bestPortal) || obstructed(bestPortal, sourcePos)) {
+        continue;
+      }
+      const detour = listenerPos.distanceTo(bestPortal) + bestPortal.distanceTo(sourcePos);
+      if (detour < bestDetour) {
+        bestDetour = detour;
+        foundPortal = true;
+        portalX = bestPortal.x;
+        portalY = bestPortal.y;
+        portalZ = bestPortal.z;
+      }
+    }
+    if (foundPortal) break;
+  }
+
+  // Also test vertical balcony/stairwell portal (+2.4m overhead) if horizontal corners were sealed
+  if (!foundPortal) {
+    bestPortal.copy(listenerPos).lerp(sourcePos, 0.5);
+    bestPortal.y += 2.4;
+    if (!obstructed(listenerPos, bestPortal) && !obstructed(bestPortal, sourcePos)) {
+      bestDetour = listenerPos.distanceTo(bestPortal) + bestPortal.distanceTo(sourcePos);
+      foundPortal = true;
+      portalX = bestPortal.x;
+      portalY = bestPortal.y;
+      portalZ = bestPortal.z;
+    }
+  }
+
+  if (!foundPortal) {
+    return {
+      diffracted: false,
+      apparentPosition: outApparent.copy(sourcePos),
+      level: 0.065,
+      cutoffHz: 680,
+      excessPathMeters: directDist * 0.5,
+    };
+  }
+
+  const excess = Math.max(0, bestDetour - directDist);
+  // Apparent HRTF direction points from listener toward the open doorway/corner at total acoustic path distance
+  outApparent
+    .set(portalX - listenerPos.x, portalY - listenerPos.y, portalZ - listenerPos.z)
+    .normalize()
+    .multiplyScalar(bestDetour)
+    .add(listenerPos);
+
+  return {
+    diffracted: true,
+    apparentPosition: outApparent,
+    level: Math.min(0.82, 0.44 / (1 + excess * 0.16)),
+    cutoffHz: Math.max(520, 3200 / (1 + excess * 0.18)),
+    excessPathMeters: excess,
+  };
+}
+
 export function audibleGain(distance: number, range: SoundRange): number {
   if (range.curve && range.curve.length > 0) {
     if (distance >= range.maxDistance) return 0;
@@ -289,33 +428,17 @@ export class SpatialAcousticsEngine {
           level = (0.28 * Math.sqrt(path.ratio)) / (1 + path.deviation * 0.1);
           cutoff = 2400 / (1 + path.deviation * 0.25);
         }
-        const dx = voice.position.x - this.position.x;
-        const dz = voice.position.z - this.position.z;
-        const hDist = Math.hypot(dx, dz) || 1;
-        for (const offset of [2, -2, 5, -5]) {
-          if (budget < 2) break;
-          budget -= 2;
-          this.bend.copy(this.position).lerp(voice.position, 0.5);
-          this.bend.x += (-dz / hDist) * offset;
-          this.bend.z += (dx / hDist) * offset;
-          if (
-            this.obstructed?.(this.position, this.bend) ||
-            this.obstructed?.(this.bend, voice.position)
-          ) {
-            continue;
-          }
-          const detour =
-            this.position.distanceTo(this.bend) + this.bend.distanceTo(voice.position);
-          const excess = detour - distance;
-          level = Math.max(level, 0.38 / (1 + excess * 0.2));
-          cutoff = 2800 / (1 + excess * 0.15);
+        const diff = computeCornerDiffractionPath(
+          this.position,
+          voice.position,
+          this.obstructed ?? (() => false),
           this.bend
-            .sub(this.position)
-            .normalize()
-            .multiplyScalar(detour)
-            .add(this.position);
-          apparent = this.bend;
-          break;
+        );
+        if (diff.diffracted && budget >= 2) {
+          budget -= 2;
+          level = Math.max(level, diff.level);
+          cutoff = Math.max(cutoff, diff.cutoffHz);
+          apparent = diff.apparentPosition;
         }
       }
 
