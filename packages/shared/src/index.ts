@@ -41,6 +41,8 @@ export * from './physics/BallisticsSpread.js';
 export * from './physics/UtilitySimulation.js';
 export * from './maps/DeNukeData.js';
 export * from './maps/DeInfernoData.js';
+export * from './maps/DeAnubisData.js';
+export * from './maps/DeAncientData.js';
 export * from './maps/FySnowData.js';
 export * from './maps/cs2go/DeMirageData.js';
 export * from './maps/cs2go/DeVertigoData.js';

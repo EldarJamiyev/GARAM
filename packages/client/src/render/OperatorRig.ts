@@ -153,6 +153,57 @@ function damp(current: number, target: number, lambda: number, dt: number): numb
   return current + (target - current) * (1 - Math.exp(-lambda * dt));
 }
 
+const CS2_CONTRAST_OPAQUE_HOOK = `
+vec3 cs2ViewDir = normalize( vViewPosition );
+float cs2NdotV = clamp( abs( dot( normalize( normal ), cs2ViewDir ) ), 0.0, 1.0 );
+float cs2Rim = pow( 1.0 - cs2NdotV, 2.6 );
+float cs2Luma = dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) );
+float cs2ShadowLift = smoothstep( 0.22, 0.02, cs2Luma ) * 0.045;
+outgoingLight = outgoingLight * 1.06 + vec3( cs2ShadowLift ) + vec3( 0.88, 0.93, 1.0 ) * ( cs2Rim * 0.13 );
+#include <opaque_fragment>`;
+
+const CS2_CONTRAST_DITHER_FALLBACK = `#include <dithering_fragment>
+vec3 cs2ViewDir = normalize( vViewPosition );
+float cs2NdotV = clamp( abs( dot( normalize( normal ), cs2ViewDir ) ), 0.0, 1.0 );
+float cs2Rim = pow( 1.0 - cs2NdotV, 2.6 );
+float cs2Luma = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+float cs2ShadowLift = smoothstep( 0.22, 0.02, cs2Luma ) * 0.045;
+gl_FragColor.rgb = gl_FragColor.rgb * 1.06 + vec3( cs2ShadowLift ) + vec3( 0.88, 0.93, 1.0 ) * ( cs2Rim * 0.13 );`;
+
+/**
+ * CS2 Boost Player Contrast shader hook: injects subtle view-space Fresnel silhouette
+ * rim contrast + dark-corner shadow-floor lift with deterministic WebGL program caching.
+ */
+export function applyPlayerContrastBoost(
+  material: THREE.MeshStandardMaterial,
+  enabled: boolean
+): void {
+  const prev = material.userData?.cs2ContrastBoost;
+  material.customProgramCacheKey = () => (enabled ? 'cs2_contrast_1' : 'cs2_contrast_0');
+  if (enabled) {
+    material.onBeforeCompile = (shader) => {
+      if (shader.fragmentShader.includes('#include <opaque_fragment>')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          CS2_CONTRAST_OPAQUE_HOOK
+        );
+      } else if (shader.fragmentShader.includes('#include <dithering_fragment>')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          CS2_CONTRAST_DITHER_FALLBACK
+        );
+      }
+    };
+  } else {
+    material.onBeforeCompile = () => {};
+  }
+  material.userData = material.userData || {};
+  material.userData.cs2ContrastBoost = enabled;
+  if (prev !== enabled) {
+    material.needsUpdate = true;
+  }
+}
+
 export class OperatorRig {
   public root: THREE.Group;
   public headCollider: THREE.Mesh;
@@ -209,6 +260,7 @@ export class OperatorRig {
   private ragdollBlocks: readonly MapBlockCollider[] = [];
   private ragdollGrid?: SpatialGrid;
   private lodTickCounter = 0;
+  private lastContrastBoost = settingsStore.settings.boostPlayerContrast;
 
   constructor(
     team: 'Vanguard' | 'Syndicate',
@@ -396,6 +448,7 @@ export class OperatorRig {
     );
     this.ownedGeometries.push(wfHead.geometry, wfChest.geometry, wfStomach.geometry, wfLegs.geometry);
 
+    this.applyContrastToSubtree(this.proceduralGroup, settingsStore.settings.boostPlayerContrast);
     this.updateBillboard(1.0, team, name);
 
     if (!skipAsyncLoad) {
@@ -496,6 +549,7 @@ export class OperatorRig {
         mesh.frustumCulled = true;
       }
     });
+    this.applyContrastToSubtree(agentModel, settingsStore.settings.boostPlayerContrast);
     this.proceduralGroup.visible = false;
     this.root.add(agentModel);
 
@@ -985,7 +1039,29 @@ export class OperatorRig {
     }
   }
 
+  private applyContrastToSubtree(subtree: THREE.Object3D, enabled: boolean): void {
+    subtree.traverse((node) => {
+      if (!(node as THREE.Mesh).isMesh) return;
+      const mesh = node as THREE.Mesh;
+      if (mesh === this.headCollider || mesh === this.bodyCollider || !mesh.visible) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of mats) {
+        if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
+        if (!mat.visible || mat.wireframe) continue;
+        applyPlayerContrastBoost(mat, enabled);
+      }
+    });
+  }
+
   public update(dt: number, state: OperatorVisualState): void {
+    const contrastPref = settingsStore.settings.boostPlayerContrast;
+    if (contrastPref !== this.lastContrastBoost) {
+      this.lastContrastBoost = contrastPref;
+      this.applyContrastToSubtree(this.proceduralGroup, contrastPref);
+      if (this.glbRig) {
+        this.applyContrastToSubtree(this.glbRig.root, contrastPref);
+      }
+    }
     if (state.blocks) this.ragdollBlocks = state.blocks;
     if (state.spatialGrid) this.ragdollGrid = state.spatialGrid;
 

@@ -55,6 +55,32 @@ import {
   DE_INFERNO_NAV_GRAPH,
 } from './DeInfernoData.js';
 import {
+  DE_ANUBIS_BOUNDS,
+  DE_ANUBIS_BLOCKS,
+  DE_ANUBIS_COLLIDERS,
+  DE_ANUBIS_LADDERS,
+  DE_ANUBIS_BOMBSITES,
+  DE_ANUBIS_SPAWN_POINTS,
+  DE_ANUBIS_SPAWN_ZONES,
+  DE_ANUBIS_CALLOUT_ZONES,
+  getAnubisCalloutName,
+  DE_ANUBIS_BOTS,
+  DE_ANUBIS_NAV_GRAPH,
+} from './DeAnubisData.js';
+import {
+  DE_ANCIENT_BOUNDS,
+  DE_ANCIENT_BLOCKS,
+  DE_ANCIENT_COLLIDERS,
+  DE_ANCIENT_LADDERS,
+  DE_ANCIENT_BOMBSITES,
+  DE_ANCIENT_SPAWN_POINTS,
+  DE_ANCIENT_SPAWN_ZONES,
+  DE_ANCIENT_CALLOUT_ZONES,
+  getAncientCalloutName,
+  DE_ANCIENT_BOTS,
+  DE_ANCIENT_NAV_GRAPH,
+} from './DeAncientData.js';
+import {
   FloorWeaponSpawnSpec,
   FY_SNOW_BOUNDS,
   FY_SNOW_BLOCKS,
@@ -196,6 +222,8 @@ export type MapId =
   | 'cs_italy'
   | 'de_nuke'
   | 'de_inferno'
+  | 'de_anubis'
+  | 'de_ancient'
   | 'fy_snow'
   | 'de_mirage'
   | 'de_vertigo'
@@ -1004,6 +1032,88 @@ export const MAP_REGISTRY: Readonly<Record<MapId, MapDescriptor>> = Object.freez
       ),
     },
   },
+  de_anubis: {
+    id: 'de_anubis',
+    displayName: 'DE_ANUBIS',
+    objectiveType: 'bomb',
+    bounds: DE_ANUBIS_BOUNDS,
+    blocks: DE_ANUBIS_BLOCKS,
+    colliders: DE_ANUBIS_COLLIDERS,
+    ladders: DE_ANUBIS_LADDERS,
+    breakables: [],
+    hostageSpawns: [],
+    rescueZones: [],
+    floorWeaponSpawns: [],
+    bombsites: DE_ANUBIS_BOMBSITES,
+    spawnPoints: DE_ANUBIS_SPAWN_POINTS,
+    spawnZones: DE_ANUBIS_SPAWN_ZONES,
+    calloutZones: DE_ANUBIS_CALLOUT_ZONES,
+    getCalloutName: getAnubisCalloutName,
+    tacticalBots: DE_ANUBIS_BOTS,
+    aiConfig: {
+      navGraph: DE_ANUBIS_NAV_GRAPH,
+      vanguardHolds: ['anu_a_site', 'anu_mid_doors', 'anu_connector', 'anu_b_site'],
+      syndicateExecutes: ['anu_a_fountain', 'anu_mid_bridge', 'anu_canal_east', 'anu_b_main'],
+      smokeChokes: ['anu_a_ct_stairs', 'anu_mid_doors', 'anu_connector', 'anu_b_main'],
+      postPlantFallbackNode: 'anu_a_fountain',
+      strategyRoutes: buildStrategyRoutes(DE_ANUBIS_NAV_GRAPH, DE_ANUBIS_BOMBSITES, {
+        lanes: {
+          longA: ['anu_t_north', 'anu_a_main', 'anu_a_fountain', 'anu_a_site'],
+          shortA: ['anu_t_mid', 'anu_mid_bridge', 'anu_mid_doors', 'anu_a_ct_stairs'],
+          tunnelsB: ['anu_t_south', 'anu_b_main', 'anu_b_site'],
+          midB: ['anu_t_mid', 'anu_canal_west', 'anu_canal_east', 'anu_connector', 'anu_b_site'],
+        },
+        anchorsA: ['anu_a_site', 'anu_a_ct_stairs', 'anu_mid_doors'],
+        anchorsB: ['anu_b_site', 'anu_connector', 'anu_b_ct'],
+      }),
+    },
+    isGlbArena: true,
+    initialYaw: {
+      Vanguard: Math.PI * 0.5,
+      Syndicate: -Math.PI * 0.5,
+    },
+  },
+  de_ancient: {
+    id: 'de_ancient',
+    displayName: 'DE_ANCIENT',
+    objectiveType: 'bomb',
+    bounds: DE_ANCIENT_BOUNDS,
+    blocks: DE_ANCIENT_BLOCKS,
+    colliders: DE_ANCIENT_COLLIDERS,
+    ladders: DE_ANCIENT_LADDERS,
+    breakables: [],
+    hostageSpawns: [],
+    rescueZones: [],
+    floorWeaponSpawns: [],
+    bombsites: DE_ANCIENT_BOMBSITES,
+    spawnPoints: DE_ANCIENT_SPAWN_POINTS,
+    spawnZones: DE_ANCIENT_SPAWN_ZONES,
+    calloutZones: DE_ANCIENT_CALLOUT_ZONES,
+    getCalloutName: getAncientCalloutName,
+    tacticalBots: DE_ANCIENT_BOTS,
+    aiConfig: {
+      navGraph: DE_ANCIENT_NAV_GRAPH,
+      vanguardHolds: ['anc_a_site', 'anc_donut', 'anc_cave', 'anc_b_site'],
+      syndicateExecutes: ['anc_a_entry', 'anc_mid', 'anc_cave', 'anc_b_ramp'],
+      smokeChokes: ['anc_donut', 'anc_red_room', 'anc_cave', 'anc_b_ramp'],
+      postPlantFallbackNode: 'anc_a_entry',
+      strategyRoutes: buildStrategyRoutes(DE_ANCIENT_NAV_GRAPH, DE_ANCIENT_BOMBSITES, {
+        lanes: {
+          longA: ['anc_t_north', 'anc_a_main', 'anc_a_entry', 'anc_a_site'],
+          shortA: ['anc_elbow', 'anc_mid', 'anc_donut', 'anc_a_site'],
+          tunnelsB: ['anc_t_south', 'anc_b_ramp', 'anc_b_site'],
+          midB: ['anc_elbow', 'anc_mid', 'anc_cave', 'anc_b_site'],
+        },
+        anchorsA: ['anc_a_site', 'anc_donut', 'anc_a_ct'],
+        anchorsB: ['anc_b_site', 'anc_cave', 'anc_b_ct'],
+      }),
+    },
+    isGlbArena: true,
+    initialYaw: {
+      Vanguard: Math.PI * 0.5,
+      Syndicate: -Math.PI * 0.5,
+    },
+  },
 });
 
 export function isValidMapId(value: unknown): value is MapId {
@@ -1015,6 +1125,8 @@ export function isValidMapId(value: unknown): value is MapId {
     value === 'cs_italy' ||
     value === 'de_nuke' ||
     value === 'de_inferno' ||
+    value === 'de_anubis' ||
+    value === 'de_ancient' ||
     value === 'fy_snow' ||
     value === 'de_mirage' ||
     value === 'de_vertigo' ||

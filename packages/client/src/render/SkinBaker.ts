@@ -11,10 +11,22 @@ export interface SkinCatalogEntry {
   image?: string;
 }
 
+export interface StickerSlotPlacement {
+  slot: 0 | 1 | 2 | 3 | 4;
+  stickerId: string;
+  u: number;
+  v: number;
+  rotationDeg: number;
+  scale?: number;
+  scrape: number;
+}
+
 export interface SkinSelection {
   id: string;
   wear: number;
   seed: number;
+  stickers?: ReadonlyArray<StickerSlotPlacement>;
+  nameTag?: string;
 }
 
 export interface BakedSkinResult {
@@ -78,11 +90,39 @@ export function wearConditionLabel(wear: number): WearConditionLabel {
   return 'Battle-Scarred';
 }
 
+export function sanitizeNameTag(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 20);
+}
+
 export function sanitizeSkinSelection(raw?: Partial<SkinSelection> | null): SkinSelection {
+  const seenSlots = new Set<number>();
+  const stickers: StickerSlotPlacement[] = [];
+  if (Array.isArray(raw?.stickers)) {
+    for (const s of raw!.stickers!) {
+      if (!s || typeof s.stickerId !== 'string' || !s.stickerId.trim()) continue;
+      const slot = Math.max(0, Math.min(4, Math.trunc(Number(s.slot) || 0))) as 0 | 1 | 2 | 3 | 4;
+      if (seenSlots.has(slot)) continue;
+      seenSlots.add(slot);
+      stickers.push({
+        slot,
+        stickerId: s.stickerId.trim().slice(0, 48),
+        u: Number.isFinite(s.u) ? Math.max(0, Math.min(1, s.u)) : 0.2 + slot * 0.15,
+        v: Number.isFinite(s.v) ? Math.max(0, Math.min(1, s.v)) : 0.5,
+        rotationDeg: Number.isFinite(s.rotationDeg) ? Math.max(-180, Math.min(180, s.rotationDeg)) : 0,
+        scale: Number.isFinite(s.scale) ? Math.max(0.5, Math.min(1.6, s.scale!)) : 1.0,
+        scrape: Number.isFinite(s.scrape) ? Math.max(0, Math.min(1, s.scrape)) : 0,
+      });
+      if (stickers.length >= 5) break;
+    }
+  }
+  const nameTag = sanitizeNameTag(raw?.nameTag);
   return {
     id: typeof raw?.id === 'string' ? raw.id : '',
     wear: Number.isFinite(raw?.wear) ? Math.max(0, Math.min(1, raw!.wear!)) : 0.01,
     seed: Number.isFinite(raw?.seed) ? Math.max(0, Math.min(1000, Math.round(raw!.seed!))) : 1,
+    ...(stickers.length > 0 ? { stickers } : {}),
+    ...(nameTag ? { nameTag } : {}),
   };
 }
 
@@ -269,7 +309,12 @@ export class SkinBaker {
     wgslShaderId?: string
   ): Promise<BakedSkinResult> {
     const sel = sanitizeSkinSelection(rawSelection);
-    const cacheKey = `${sel.id}|${sel.wear.toFixed(4)}|${sel.seed}`;
+    const stickerSig = sel.stickers?.length
+      ? sel.stickers
+          .map((s) => `${s.slot}:${s.stickerId}@${s.u.toFixed(2)},${s.v.toFixed(2)},${s.rotationDeg.toFixed(0)},${(s.scale ?? 1).toFixed(2)},${s.scrape.toFixed(2)}`)
+          .join(';')
+      : '';
+    const cacheKey = `${sel.id}|${sel.wear.toFixed(4)}|${sel.seed}|${stickerSig}|${sel.nameTag ?? ''}`;
     const cached = this.bakedCache.get(cacheKey);
     if (cached) return cached;
 
@@ -308,6 +353,9 @@ export class SkinBaker {
     let albedoMap = await this.bakeRealPaintTexture(texMap, vars, sel.wear);
     if (!albedoMap) {
       albedoMap = this.synthesizeFinishTexture(entry, sel.wear, sel.seed, realColors);
+    }
+    if (albedoMap && ((sel.stickers && sel.stickers.length > 0) || sel.nameTag)) {
+      this.compositeStickersAndNameTag(albedoMap, sel.stickers, sel.nameTag, sel.seed);
     }
 
     const paintRough = typeof vars['g_flPaintRoughness'] === 'number' ? vars['g_flPaintRoughness'] : 0.28;
@@ -513,6 +561,102 @@ export class SkinBaker {
     tex.wrapT = THREE.RepeatWrapping;
     tex.needsUpdate = true;
     return tex;
+  }
+
+  private compositeStickersAndNameTag(
+    albedoMap: THREE.Texture,
+    stickers: ReadonlyArray<StickerSlotPlacement> | undefined,
+    nameTag: string | undefined,
+    seed: number
+  ): void {
+    const canvas = albedoMap.image as HTMLCanvasElement | undefined;
+    if (!canvas || typeof canvas.getContext !== 'function') return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width || 512;
+    const h = canvas.height || 512;
+
+    if (stickers && stickers.length > 0) {
+      for (const st of stickers) {
+        const rand = parkMillerStream(seed * 31 + st.slot * 97 + st.stickerId.length * 13);
+        const cx = st.u * w;
+        const cy = st.v * h;
+        const rad = Math.max(18, Math.round(30 * (st.scale ?? 1.0)));
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((st.rotationDeg * Math.PI) / 180);
+        ctx.globalAlpha = Math.max(0.18, 1.0 - st.scrape * 0.78);
+
+        // Brushed metallic esports shield emblem with subtle foil gradient (zero cartoon colors)
+        const foilGrad = ctx.createLinearGradient(-rad, -rad, rad, rad);
+        foilGrad.addColorStop(0.0, '#1e293b');
+        foilGrad.addColorStop(0.5, '#cbd5e1');
+        foilGrad.addColorStop(1.0, '#ca8a04');
+        ctx.fillStyle = foilGrad;
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 2.0;
+
+        ctx.beginPath();
+        ctx.moveTo(0, -rad);
+        ctx.lineTo(rad * 0.86, -rad * 0.35);
+        ctx.lineTo(rad * 0.68, rad * 0.82);
+        ctx.lineTo(0, rad);
+        ctx.lineTo(-rad * 0.68, rad * 0.82);
+        ctx.lineTo(-rad * 0.86, -rad * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `800 ${Math.max(9, Math.round(rad * 0.42))}px "Barlow Condensed", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(st.stickerId.slice(0, 6).toUpperCase(), 0, 1);
+
+        // Scrape abrasion wear peeling
+        if (st.scrape > 0.04) {
+          ctx.globalCompositeOperation = 'destination-out';
+          const peelCount = Math.floor(st.scrape * 34);
+          for (let p = 0; p < peelCount; p++) {
+            const px = (rand() - 0.5) * rad * 1.8;
+            const py = (rand() - 0.5) * rad * 1.8;
+            ctx.beginPath();
+            ctx.arc(px, py, 1.5 + rand() * (5.5 * st.scrape), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalCompositeOperation = 'source-over';
+        }
+        ctx.restore();
+      }
+    }
+
+    if (nameTag) {
+      ctx.save();
+      const pw = 148;
+      const ph = 24;
+      const px = Math.round(w * 0.5 - pw * 0.5);
+      const py = Math.round(h * 0.78);
+      ctx.fillStyle = '#18181b';
+      ctx.strokeStyle = '#a1a1aa';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+      // Rivet pins
+      ctx.fillStyle = '#d4d4d8';
+      ctx.beginPath();
+      ctx.arc(px + 6, py + ph * 0.5, 2, 0, Math.PI * 2);
+      ctx.arc(px + pw - 6, py + ph * 0.5, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e4e4e7';
+      ctx.font = '700 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(nameTag, px + pw * 0.5, py + ph * 0.5 + 0.5);
+      ctx.restore();
+    }
+
+    albedoMap.needsUpdate = true;
   }
 
   public applyFinishToObject3D(root: THREE.Object3D, finish: BakedSkinResult | null): void {

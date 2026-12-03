@@ -48,6 +48,7 @@ import { buildCsOfficeMap } from '../maps/CsOfficeMap.js';
 import { buildFySnowMap } from '../maps/FySnowMap.js';
 import { buildCs2goArenaMap } from '../maps/CS2GoMapBuilder.js';
 import { buildImportedGlbMap } from '../maps/ImportedGlbMapBuilder.js';
+import { buildProceduralActiveDutyMap } from '../maps/ProceduralActiveDutyMapBuilder.js';
 import type { Cs2goMapConfig } from '../maps/Cs2goMapMaterialHydrator.js';
 import { ChickenAmbientManager } from '../maps/ChickenAmbientManager.js';
 import { BreakablePropManager } from '../maps/BreakablePropManager.js';
@@ -310,14 +311,24 @@ export function buildArenaMap(
           sceneManager?.invalidateShadows();
         },
       });
+    case 'de_anubis':
+    case 'de_ancient':
+      return buildProceduralActiveDutyMap(mapId, worldScene, () => {
+        sceneManager?.prewarmShaders();
+        onDust2Ready?.(null, null);
+      });
     case 'cs_assault':
     case 'cs_italy':
     case 'cs_office_glb':
-      return buildImportedGlbMap(mapId, worldScene, (updated) =>
-        onDust2Ready?.(null, null, updated)
-      );
+      return buildImportedGlbMap(mapId, worldScene, (updated) => {
+        sceneManager?.prewarmShaders();
+        onDust2Ready?.(null, null, updated);
+      });
     default:
-      return buildDeDust2Map(worldScene, () => onDust2Ready?.(null, null));
+      return buildDeDust2Map(worldScene, () => {
+        sceneManager?.prewarmShaders();
+        onDust2Ready?.(null, null);
+      });
   }
 }
 

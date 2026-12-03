@@ -32,6 +32,29 @@ export function computeRadarRotationRad(playerYaw: number): number {
   return playerYaw;
 }
 
+/**
+ * CS2 Multi-Layer Altitude Radar Deck Switch:
+ * Automatically switches radar floorplan to the lower deck when the observer descends
+ * into Nuke B-Site/Decon (`y < -2.0`), Vertigo Lower Deck (`y < 252.0`), or Anubis Canal (`y < -1.0`).
+ */
+export function isLowerRadarDeck(mapId: string, playerY: number): boolean {
+  if (mapId === 'de_nuke' || mapId === 'cs2_nuke') return playerY < -2.0;
+  if (mapId === 'de_vertigo') return playerY < 252.0;
+  if (mapId === 'de_anubis') return playerY < -1.0;
+  return false;
+}
+
+export function computeRadarAltitudeChevron(
+  entityY: number,
+  observerY: number,
+  thresholdMeters = 2.2
+): 'up' | 'down' | 'level' {
+  const dy = entityY - observerY;
+  if (dy >= thresholdMeters) return 'up';
+  if (dy <= -thresholdMeters) return 'down';
+  return 'level';
+}
+
 export class RadarRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -295,9 +318,9 @@ export class RadarRenderer {
     const focusX = this.overviewMode ? (this.bakeBounds.minX + this.bakeBounds.maxX) * 0.5 : playerX;
     const focusZ = this.overviewMode ? (this.bakeBounds.minZ + this.bakeBounds.maxZ) * 0.5 : playerZ;
 
-    // CS2GO radar map overlay (including lower-deck elevation switch on Nuke & Vertigo)
+    // CS2GO radar map overlay (including lower-deck elevation switch on Nuke, Vertigo & Anubis)
     const activeMapId = settingsStore.settings.mapId;
-    const isMultiDeckLower = false;
+    const isMultiDeckLower = isLowerRadarDeck(activeMapId, playerPos.y);
     const cs2goRadarImg = this.getCs2goRadarImage(activeMapId, isMultiDeckLower);
     let drewCs2goRadar = false;
     if (cs2goRadarImg && cs2goRadarImg.complete && cs2goRadarImg.naturalWidth > 0) {
@@ -412,6 +435,26 @@ export class RadarRenderer {
       ctx.fill();
     }
 
+    const drawAltitudeChevron = (cx: number, cy: number, dir: 'up' | 'down', color: string) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-radarRot);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (dir === 'up') {
+        ctx.moveTo(0, -8.2);
+        ctx.lineTo(3.2, -4.4);
+        ctx.lineTo(-3.2, -4.4);
+      } else {
+        ctx.moveTo(0, 8.2);
+        ctx.lineTo(3.2, 4.4);
+        ctx.lineTo(-3.2, 4.4);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
     // 4. Armed Bomb Pulse Marker
     if (isBombPlanted && bombPos) {
       const bx = (bombPos.x - playerX) * s;
@@ -421,6 +464,8 @@ export class RadarRenderer {
       ctx.beginPath();
       ctx.arc(bx, by, 5 + pulse * 4, 0, Math.PI * 2);
       ctx.fill();
+      const bombAlt = computeRadarAltitudeChevron(bombPos.y, playerPos.y);
+      if (bombAlt !== 'level') drawAltitudeChevron(bx, by, bombAlt, '#ff5252');
     }
 
     // 5. Allied Teammates & Smoke-Respecting LOS Enemy Spotting
@@ -435,6 +480,8 @@ export class RadarRenderer {
         ctx.beginPath();
         ctx.arc(tx, ty, 3.8, 0, Math.PI * 2);
         ctx.fill();
+        const alt = computeRadarAltitudeChevron(bot.mesh.position.y, playerPos.y);
+        if (alt !== 'level') drawAltitudeChevron(tx, ty, alt, '#bae6fd');
       } else {
         const eyeB = { x: bot.mesh.position.x, y: bot.mesh.position.y + 1.65, z: bot.mesh.position.z };
         if (hasLineOfSight(eyeA, eyeB, blocks, smokeOccluders, spatialGrid)) {
@@ -449,6 +496,8 @@ export class RadarRenderer {
           ctx.beginPath();
           ctx.arc(ex, ey, 4.2, 0, Math.PI * 2);
           ctx.fill();
+          const alt = computeRadarAltitudeChevron(bot.mesh.position.y, playerPos.y);
+          if (alt !== 'level') drawAltitudeChevron(ex, ey, alt, `rgba(255, 140, 140, ${alpha})`);
         }
       }
     }

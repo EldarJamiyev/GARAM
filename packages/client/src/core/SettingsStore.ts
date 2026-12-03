@@ -6,12 +6,20 @@ export type GameMode = 'offline' | 'multiplayer';
 export type ActiveMapId =
   | 'de_dust2'
   | 'de_mirage'
+  | 'de_anubis'
+  | 'de_ancient'
   | 'cs_assault'
   | 'cs_italy'
   | 'cs_office_glb';
 export type GraphicsQuality = 'AUTO' | 'POTATO' | 'LOW' | 'MEDIUM' | 'HIGH';
 export type QualityTier = 'POTATO' | 'LOW' | 'MEDIUM' | 'HIGH';
 export type FpsLimit = 'VSYNC' | '120' | '240' | 'UNLIMITED';
+
+export interface DamagePredictionSettings {
+  body: boolean;
+  headshot: boolean;
+  ragdoll: boolean;
+}
 
 export interface CrosshairConfig {
   thickness: number;
@@ -75,6 +83,8 @@ export interface UserSettings {
   serviceMedalYear: number;
   serviceMedalTier: number;
   equippedPinId: string;
+  boostPlayerContrast: boolean;
+  damagePrediction: DamagePredictionSettings;
 }
 
 export const DEFAULT_KEY_BINDINGS: Readonly<Record<string, string>> = {
@@ -146,6 +156,12 @@ const DEFAULT_SETTINGS: UserSettings = {
   serviceMedalYear: 2026,
   serviceMedalTier: 1,
   equippedPinId: 'dust-ii-pin',
+  boostPlayerContrast: true,
+  damagePrediction: {
+    body: true,
+    headshot: false,
+    ragdoll: false,
+  },
   crosshair: {
     thickness: 2,
     length: 8,
@@ -175,6 +191,8 @@ const VALID_FPS_LIMITS: ReadonlySet<FpsLimit> = new Set([
 const VALID_MAP_IDS: ReadonlySet<ActiveMapId> = new Set([
   'de_dust2',
   'de_mirage',
+  'de_anubis',
+  'de_ancient',
   'cs_assault',
   'cs_italy',
   'cs_office_glb',
@@ -228,6 +246,25 @@ export class SettingsStore {
               : DEFAULT_SETTINGS.competitiveRank;
           const competitiveIconStyle: 'svg' | 'cs2-new' =
             parsed.competitiveIconStyle === 'cs2-new' ? 'cs2-new' : 'svg';
+          const boostPlayerContrast =
+            typeof parsed.boostPlayerContrast === 'boolean'
+              ? parsed.boostPlayerContrast
+              : DEFAULT_SETTINGS.boostPlayerContrast;
+          const rawDp = parsed.damagePrediction;
+          const damagePrediction: DamagePredictionSettings = {
+            body:
+              typeof rawDp?.body === 'boolean'
+                ? rawDp.body
+                : DEFAULT_SETTINGS.damagePrediction.body,
+            headshot:
+              typeof rawDp?.headshot === 'boolean'
+                ? rawDp.headshot
+                : DEFAULT_SETTINGS.damagePrediction.headshot,
+            ragdoll:
+              typeof rawDp?.ragdoll === 'boolean'
+                ? rawDp.ragdoll
+                : DEFAULT_SETTINGS.damagePrediction.ragdoll,
+          };
           return {
             ...DEFAULT_SETTINGS,
             ...parsed,
@@ -238,6 +275,8 @@ export class SettingsStore {
             profileXp,
             competitiveRank,
             competitiveIconStyle,
+            boostPlayerContrast,
+            damagePrediction,
             crosshair: { ...DEFAULT_SETTINGS.crosshair, ...(parsed.crosshair ?? {}) },
             keyBindings: { ...DEFAULT_KEY_BINDINGS, ...(parsed.keyBindings ?? {}) },
             equippedSkins: { ...(parsed.equippedSkins ?? {}) },
@@ -249,6 +288,7 @@ export class SettingsStore {
     }
     return {
       ...DEFAULT_SETTINGS,
+      damagePrediction: { ...DEFAULT_SETTINGS.damagePrediction },
       crosshair: { ...DEFAULT_SETTINGS.crosshair },
       keyBindings: { ...DEFAULT_KEY_BINDINGS },
       equippedSkins: {},

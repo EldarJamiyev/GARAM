@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12065,
-    "totalWorkspaceBytes": 8216071638,
+    "totalWorkspaceFiles": 12084,
+    "totalWorkspaceBytes": 8224517613,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3001,
-    "gitTrackedTextBytes": 1726870513,
-    "gitLfsFilesCount": 6911,
-    "gitLfsBytes": 6118876638,
+    "gitTrackedTextFilesCount": 3009,
+    "gitTrackedTextBytes": 1728038008,
+    "gitLfsFilesCount": 6914,
+    "gitLfsBytes": 6126088494,
     "excludedSecretFilesCount": 1,
-    "excludedBuildOutputFilesCount": 2152,
-    "excludedBuildOutputBytes": 370323595,
+    "excludedBuildOutputFilesCount": 2160,
+    "excludedBuildOutputBytes": 370390219,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -35,7 +35,7 @@
     "largestWorkspaceFileBytes": 80316963,
     "exceedsSingleBlobLimit": false,
     "freeLfsStorageQuotaBytes": 1073741824,
-    "currentWorkspaceLfsBytes": 6118876638,
+    "currentWorkspaceLfsBytes": 6126088494,
     "fitsFreeLfsStorageQuota": false,
     "externalReleases": {
       "releaseTag": "cs2go-assets-v1",
@@ -97813,6 +97813,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/assets/public/skins/paints/7_1352.json",
+      "sizeBytes": 31353,
+      "fileType": ".json",
+      "sha256": "6d2594d28087d227c77b516f937f6ec480523cccf877f8166787ab4f3a311b11",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/assets/public/skins/paints/7_1449.json",
       "sizeBytes": 31994,
       "fileType": ".json",
@@ -97843,6 +97856,19 @@
       "sizeBytes": 1228900,
       "fileType": ".gz",
       "sha256": "7a955ba0f161e9d135c0f0d0790a7299104122fd617e73e8a5d03dba19ddbe0d",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/assets/public/skins/textures/7d8ef004abe04194.rgba.gz",
+      "sizeBytes": 1079912,
+      "fileType": ".gz",
+      "sha256": "58748c06233e41f3ff67e09d9bc54842588d2078dcaa548a7c64929865ab0c42",
       "requiredFor": [
         "runtime",
         "build"
@@ -143105,6 +143131,19 @@
       "exportDestination": "git-lfs"
     },
     {
+      "path": "packages/client/public/models/cosmetics/tactical_charm.glb",
+      "sizeBytes": 33496,
+      "fileType": ".glb",
+      "sha256": "19a271deae5021773913d2f228118a41dc3c9f7507e3f98aeaaaabd6147b1692",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
       "path": "packages/client/public/models/cs_office.glb",
       "sizeBytes": 15549116,
       "fileType": ".glb",
@@ -143252,6 +143291,32 @@
       "sizeBytes": 5037812,
       "fileType": ".glb",
       "sha256": "638f56634a963c3718d9df6bf1eb3298c8ad78492d0a19c9691e55396a1ce298",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/client/public/models/maps/de_ancient.glb",
+      "sizeBytes": 4577016,
+      "fileType": ".glb",
+      "sha256": "45323068f0dfb036db4cfd6b9b250a1e3d029f404a813100961497537c3b4b6f",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git-lfs"
+    },
+    {
+      "path": "packages/client/public/models/maps/de_anubis.glb",
+      "sizeBytes": 2601344,
+      "fileType": ".glb",
+      "sha256": "b5e1ca55d6fa3d1447b31189fe35f8a9b599de406f5d4bc1f1ca668886fa849f",
       "requiredFor": [
         "runtime",
         "build"
@@ -146966,6 +147031,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/__tests__/rendering-skins-and-charms.test.ts",
+      "sizeBytes": 3264,
+      "fileType": ".ts",
+      "sha256": "0a1fa48f320bdc56d488fb288aa65a46d3322fa83030e5ede6905d2e3cbe689a",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/__tests__/scoreboard-and-arms-p4.test.ts",
       "sizeBytes": 5075,
       "fileType": ".ts",
@@ -147199,9 +147277,9 @@
     },
     {
       "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 83162,
+      "sizeBytes": 83555,
       "fileType": ".ts",
-      "sha256": "c33169ec4e74b8288aa40791ab95d5e9e20045c3577aa190fa86ed8a1d78f8f9",
+      "sha256": "745ccd366e68b787c0566c665aa369db18372a312423585561afcfec4c2091be",
       "requiredFor": [
         "development",
         "build",
@@ -147241,9 +147319,9 @@
     },
     {
       "path": "packages/client/src/core/SettingsStore.ts",
-      "sizeBytes": 7979,
+      "sizeBytes": 9272,
       "fileType": ".ts",
-      "sha256": "7526360e570e3adb89288bd162a9283f883d4d105b2514cfe787287ab2d2c9b1",
+      "sha256": "73c4b8d65a718650a0514a8c990ec44b838c4c68ffeca88a0534c8c32cd36d1a",
       "requiredFor": [
         "development",
         "build",
@@ -147506,6 +147584,20 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/maps/ProceduralActiveDutyMapBuilder.ts",
+      "sizeBytes": 5885,
+      "fileType": ".ts",
+      "sha256": "c09fdeacc9d4bc3714eea681cae39c6a964b65ce1f0ed9fcf3ef1f55cbfac0c5",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/match/BotAISystem.ts",
       "sizeBytes": 112155,
       "fileType": ".ts",
@@ -147717,9 +147809,9 @@
     },
     {
       "path": "packages/client/src/render/OperatorRig.ts",
-      "sizeBytes": 45145,
+      "sizeBytes": 48523,
       "fileType": ".ts",
-      "sha256": "556ee8d6efd471b279791fae76c3544af93162c09c8fc73497a795d512579abc",
+      "sha256": "d3022c6a95aaab58787a4f26deb8abd6a6c0cac4e99a3d08e9868d85cbd4c382",
       "requiredFor": [
         "development",
         "build",
@@ -147773,9 +147865,9 @@
     },
     {
       "path": "packages/client/src/render/SceneManager.ts",
-      "sizeBytes": 43587,
+      "sizeBytes": 44029,
       "fileType": ".ts",
-      "sha256": "39e76fe5bb038b79c1d4a586836625499451aaaa59030d070f67db4a1edc075e",
+      "sha256": "06f1c0a17f5bf52fd1aa5e1b08ccd24dfa94e0cb522cc5c1c76731eee4189443",
       "requiredFor": [
         "development",
         "build",
@@ -147787,9 +147879,9 @@
     },
     {
       "path": "packages/client/src/render/SkinBaker.ts",
-      "sizeBytes": 19858,
+      "sizeBytes": 25256,
       "fileType": ".ts",
-      "sha256": "efb5506ece5ebc005b975404cc067d1d95919d5981b2105a7c236fbaa84ed32a",
+      "sha256": "5538564bce582c9b129b066ffa6a65e43bb73b78d445048586edb5a22d6109c4",
       "requiredFor": [
         "development",
         "build",
@@ -147969,9 +148061,9 @@
     },
     {
       "path": "packages/client/src/ui/RadarRenderer.ts",
-      "sizeBytes": 17163,
+      "sizeBytes": 19029,
       "fileType": ".ts",
-      "sha256": "905d8b8ee61baa21b602eacda0b927e9f22c8e2c3beb669e00d996490388039e",
+      "sha256": "bcb851bf6a0a09b8825647f823cdff66bd4a24101abab1f0fe1d5eea71752350",
       "requiredFor": [
         "development",
         "build",
@@ -148150,10 +148242,24 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/client/src/viewmodel/WeaponViewmodel.ts",
-      "sizeBytes": 118936,
+      "path": "packages/client/src/viewmodel/WeaponCharmPendulum.ts",
+      "sizeBytes": 5449,
       "fileType": ".ts",
-      "sha256": "ff57c129e3761e4e2c9a8f743f297d5f6823cc0f0d850d88577e7416d1d36e9b",
+      "sha256": "569ce95d2a00104ebaf0a6d68aa1decc63cdcdad7bdbc4f46dfb2b6dc2b743e3",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/viewmodel/WeaponViewmodel.ts",
+      "sizeBytes": 119755,
+      "fileType": ".ts",
+      "sha256": "734de800fd0d8a5e8ea6d43aa888b255efb4cf763d9bfbdd77c9b57bcf759fba",
       "requiredFor": [
         "development",
         "build",
@@ -148709,7 +148815,7 @@
     },
     {
       "path": "packages/shared/dist/.tsbuildinfo",
-      "sizeBytes": 94777,
+      "sizeBytes": 95189,
       "fileType": "(none)",
       "sha256": null,
       "requiredFor": [
@@ -149393,7 +149499,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts",
-      "sizeBytes": 2464,
+      "sizeBytes": 2545,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -149405,7 +149511,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts.map",
-      "sizeBytes": 1412,
+      "sizeBytes": 1458,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -149417,7 +149523,7 @@
     },
     {
       "path": "packages/shared/dist/index.js",
-      "sizeBytes": 2462,
+      "sizeBytes": 2543,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -149429,7 +149535,7 @@
     },
     {
       "path": "packages/shared/dist/index.js.map",
-      "sizeBytes": 1410,
+      "sizeBytes": 1456,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -149766,6 +149872,102 @@
     {
       "path": "packages/shared/dist/maps/CsOfficeData.js.map",
       "sizeBytes": 22086,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/maps/DeAncientData.d.ts",
+      "sizeBytes": 1845,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/maps/DeAncientData.d.ts.map",
+      "sizeBytes": 882,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/maps/DeAncientData.js",
+      "sizeBytes": 10017,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/maps/DeAncientData.js.map",
+      "sizeBytes": 14874,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/maps/DeAnubisData.d.ts",
+      "sizeBytes": 1939,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/maps/DeAnubisData.d.ts.map",
+      "sizeBytes": 882,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/maps/DeAnubisData.js",
+      "sizeBytes": 11752,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/maps/DeAnubisData.js.map",
+      "sizeBytes": 16692,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -150161,7 +150363,7 @@
     },
     {
       "path": "packages/shared/dist/maps/MapRegistry.d.ts",
-      "sizeBytes": 2761,
+      "sizeBytes": 2790,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -150173,7 +150375,7 @@
     },
     {
       "path": "packages/shared/dist/maps/MapRegistry.d.ts.map",
-      "sizeBytes": 2587,
+      "sizeBytes": 2608,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -150185,7 +150387,7 @@
     },
     {
       "path": "packages/shared/dist/maps/MapRegistry.js",
-      "sizeBytes": 32205,
+      "sizeBytes": 36411,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -150197,7 +150399,7 @@
     },
     {
       "path": "packages/shared/dist/maps/MapRegistry.js.map",
-      "sizeBytes": 25630,
+      "sizeBytes": 28449,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -151373,6 +151575,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/__tests__/active-duty-maps-and-radar.test.ts",
+      "sizeBytes": 1832,
+      "fileType": ".ts",
+      "sha256": "018f7ba6423fdf7b90419fb369ea87309f9906340544ae8b08fa43b5b30173fa",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/__tests__/ballistics-smoke-p1.test.ts",
       "sizeBytes": 3678,
       "fileType": ".ts",
@@ -151921,9 +152136,9 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "sizeBytes": 2445,
+      "sizeBytes": 2526,
       "fileType": ".ts",
-      "sha256": "656414b74721af5d5445af4389f323f5e4641aa04fbb144564f402ccd1d2da64",
+      "sha256": "50af32365116b3837bd10feb4d3922041acb67d1c0b3b7be5d7a7c65ff49d7f6",
       "requiredFor": [
         "development",
         "build",
@@ -152022,6 +152237,34 @@
       "sizeBytes": 21072,
       "fileType": ".ts",
       "sha256": "e73831cc9f0c529b28451f48435e245380ff83640d85b47ed73b66a22a530d89",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/maps/DeAncientData.ts",
+      "sizeBytes": 10300,
+      "fileType": ".ts",
+      "sha256": "8a37c600d412ff3da9a9669ef5c68a4858ccda7e81049f8516caafc75de4cab2",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/maps/DeAnubisData.ts",
+      "sizeBytes": 11991,
+      "fileType": ".ts",
+      "sha256": "4c7e6ec46a7a3749280bb727ebd86f8721631efd17cb5694a231011dae8187da",
       "requiredFor": [
         "development",
         "build",
@@ -152145,9 +152388,9 @@
     },
     {
       "path": "packages/shared/src/maps/MapRegistry.ts",
-      "sizeBytes": 32218,
+      "sizeBytes": 36057,
       "fileType": ".ts",
-      "sha256": "a06df1c8e386322f3fcad514224aab324eca1f571320e3e110fed94fd2e34ba1",
+      "sha256": "ce32cfb7d72654e91dacb936af006e9b04548fb0ffdb7b62b07f8a068a8aaea3",
       "requiredFor": [
         "development",
         "build",

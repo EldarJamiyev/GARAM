@@ -1186,6 +1186,21 @@ export class SceneManager {
     this.boundPacedTick();
   }
 
+  public prewarmShaders(): boolean {
+    if (this.isSoftwareGl || typeof this.renderer?.compile !== 'function') {
+      return false;
+    }
+    try {
+      this.worldCamera.updateMatrixWorld();
+      this.viewmodelCamera.updateMatrixWorld();
+      this.renderer.compile(this.worldScene, this.worldCamera);
+      this.renderer.compile(this.viewmodelScene, this.viewmodelCamera);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   public dispose(): void {
     this.pendingFrameCb = null;
     this.pacingTargetCb = null;

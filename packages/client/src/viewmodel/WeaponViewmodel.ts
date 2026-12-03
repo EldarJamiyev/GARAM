@@ -13,6 +13,7 @@ import { settingsStore } from '../core/SettingsStore.js';
 import { buildProceduralCS2Weapon } from '../render/ProceduralWeaponBuilder.js';
 import { ArmIKSolver } from './ArmIKSolver.js';
 import { Cs2goViewmodelRig } from './Cs2goViewmodelRig.js';
+import { WeaponCharmAttachment } from './WeaponCharmPendulum.js';
 import {
   classifyCS2ArmMaterialRole,
   remasterCS2ArmsMaterials,
@@ -915,6 +916,7 @@ export class WeaponViewmodel {
   private statTrakCanvas: HTMLCanvasElement | null = null;
   private statTrakTexture: THREE.CanvasTexture | null = null;
   private statTrakLoading = false;
+  private activeCharm: WeaponCharmAttachment | null = null;
 
   // Spring physics states
   private targetPos = new THREE.Vector3(0.14, -0.13, -0.32);
@@ -2621,6 +2623,15 @@ export class WeaponViewmodel {
       swayX: THREE.MathUtils.clamp(-mouseDeltaX * 0.00022, -0.012, 0.012),
     });
 
+    if (this.activeCharm) {
+      this.activeCharm.update(
+        safeDt,
+        mouseDeltaX * 0.018 + strafeRoll * 2.5,
+        walkBob * 18 + this.landingDipVel * 0.15,
+        mouseDeltaY * 0.014 + this.recoilPitch * 2.8
+      );
+    }
+
     if (usesCs2goRig) {
       this.armsContainer.visible = false;
       this.weaponContainer.visible = false;
@@ -3096,7 +3107,23 @@ export class WeaponViewmodel {
     }
   }
 
+  public setWeaponCharm(charmId: string | null): void {
+    if (this.activeCharm) {
+      this.activeCharm.dispose();
+      this.activeCharm = null;
+    }
+    if (!charmId) return;
+    const charm = new WeaponCharmAttachment(charmId);
+    charm.root.position.set(0.055, -0.045, -0.34);
+    this.mesh.add(charm.root);
+    this.activeCharm = charm;
+  }
+
   public dispose(): void {
+    if (this.activeCharm) {
+      this.activeCharm.dispose();
+      this.activeCharm = null;
+    }
     this.cs2goRig.dispose();
     this.armsMixer?.stopAllAction();
     this.armsMixer = null;
