@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12119,
-    "totalWorkspaceBytes": 8227993779,
+    "totalWorkspaceFiles": 12127,
+    "totalWorkspaceBytes": 8228034151,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3015,
-    "gitTrackedTextBytes": 1731325618,
+    "gitTrackedTextFilesCount": 3019,
+    "gitTrackedTextBytes": 1731351400,
     "gitLfsFilesCount": 6943,
     "gitLfsBytes": 6126277050,
     "excludedSecretFilesCount": 1,
-    "excludedBuildOutputFilesCount": 2160,
-    "excludedBuildOutputBytes": 370390219,
+    "excludedBuildOutputFilesCount": 2164,
+    "excludedBuildOutputBytes": 370404809,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -147434,6 +147434,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/__tests__/practice-suite.test.ts",
+      "sizeBytes": 1821,
+      "fileType": ".ts",
+      "sha256": "bf343e233b38b9f545f62d43bbba2985af67c89dfa9c8577ece76df7f3165321",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/__tests__/pvs-doors-p2.test.ts",
       "sizeBytes": 3218,
       "fileType": ".ts",
@@ -147719,9 +147732,9 @@
     },
     {
       "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 85199,
+      "sizeBytes": 87075,
       "fileType": ".ts",
-      "sha256": "64455c6df687add712474e6561dd3c91335af48ecc98251b3545eb0efdae44a6",
+      "sha256": "059419f0cbd5ecb5156d3d2473c7111cba039be6c384f3669232848e7fbc103f",
       "requiredFor": [
         "development",
         "build",
@@ -148041,9 +148054,9 @@
     },
     {
       "path": "packages/client/src/match/BotAISystem.ts",
-      "sizeBytes": 112155,
+      "sizeBytes": 115028,
       "fileType": ".ts",
-      "sha256": "a92695a166b7cb933db8b148dc83b97bca972ddc98b32f9b019d95cb07b57318",
+      "sha256": "269bab0169089fa88b7c82b26749ef8c1c1045cf86789dce1eb498b1fc5bbfa9",
       "requiredFor": [
         "development",
         "build",
@@ -148082,10 +148095,24 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/client/src/match/RadioCommsManager.ts",
-      "sizeBytes": 5875,
+      "path": "packages/client/src/match/PracticeSuite.ts",
+      "sizeBytes": 10464,
       "fileType": ".ts",
-      "sha256": "254f31d4e499937d13c4ae192c348bb5f3b8686505a511b82d26685a37e74886",
+      "sha256": "3514b34fb74fe08c34baa2797c02f61d5e64e52b3037d77e32492ff2e5eb7f16",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/match/RadioCommsManager.ts",
+      "sizeBytes": 5900,
+      "fileType": ".ts",
+      "sha256": "5090d3e4a8e4a2864d93c051eb3f22ef33c57963af80e6ec098719ded089c1fb",
       "requiredFor": [
         "development",
         "build",
@@ -149271,7 +149298,7 @@
     },
     {
       "path": "packages/shared/dist/.tsbuildinfo",
-      "sizeBytes": 95189,
+      "sizeBytes": 95406,
       "fileType": "(none)",
       "sha256": null,
       "requiredFor": [
@@ -149416,6 +149443,54 @@
     {
       "path": "packages/shared/dist/ai/CombatController.js.map",
       "sizeBytes": 9202,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ai/ExecuteLineups.d.ts",
+      "sizeBytes": 1959,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ai/ExecuteLineups.d.ts.map",
+      "sizeBytes": 1502,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ai/ExecuteLineups.js",
+      "sizeBytes": 5291,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ai/ExecuteLineups.js.map",
+      "sizeBytes": 5495,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -149955,7 +150030,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts",
-      "sizeBytes": 2545,
+      "sizeBytes": 2585,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -149967,7 +150042,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts.map",
-      "sizeBytes": 1458,
+      "sizeBytes": 1481,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -149979,7 +150054,7 @@
     },
     {
       "path": "packages/shared/dist/index.js",
-      "sizeBytes": 2543,
+      "sizeBytes": 2583,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -149991,7 +150066,7 @@
     },
     {
       "path": "packages/shared/dist/index.js.map",
-      "sizeBytes": 1456,
+      "sizeBytes": 1479,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -152369,6 +152444,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/__tests__/tactical-bots-and-practice.test.ts",
+      "sizeBytes": 2720,
+      "fileType": ".ts",
+      "sha256": "d8cd5a06299e0135bd017ab803a5c98178c12fe1d4d6cea66e80117029f550ba",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/__tests__/voxel-smoke-and-arsenal.test.ts",
       "sizeBytes": 5475,
       "fileType": ".ts",
@@ -152427,6 +152515,20 @@
       "sizeBytes": 11519,
       "fileType": ".ts",
       "sha256": "61733e45c504a5c428ed25674dc1106182c9eecb2d78f180cb5bf56caf556e6a",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/ai/ExecuteLineups.ts",
+      "sizeBytes": 5963,
+      "fileType": ".ts",
+      "sha256": "20559e8f4118b43e848d0602a1cf68290736331305193386ae1ebe63c7c60d79",
       "requiredFor": [
         "development",
         "build",
@@ -152592,9 +152694,9 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "sizeBytes": 2526,
+      "sizeBytes": 2566,
       "fileType": ".ts",
-      "sha256": "50af32365116b3837bd10feb4d3922041acb67d1c0b3b7be5d7a7c65ff49d7f6",
+      "sha256": "a7262b8e283f01cb2173470dda521a686d934190f906c584582cfc0ede44831b",
       "requiredFor": [
         "development",
         "build",

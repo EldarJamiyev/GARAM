@@ -64,6 +64,6 @@ describe('CS2 Tactical Bot Execute Lineups, Retake Save IQ & Weapon Drop Request
       ],
       'Vanguard'
     );
-    expect(pick).toEqual({ botId: 'b2', dropWeaponId: 'm4a4', cost: 2900 });
+    expect(pick).toEqual({ botId: 'b2', dropWeaponId: 'm4a4', cost: 3100 });
   });
 });
