@@ -84,6 +84,7 @@ import {
   buildTeamHeaderRosters,
   computeTeammateItemOwners,
 } from '../ui/TeamLoadoutTracker.js';
+import { ConsoleBridge } from './ConsoleBridge.js';
 
 export interface GameContext {
   canvas: HTMLCanvasElement;
@@ -136,6 +137,8 @@ export interface GameContext {
   activeBoostCarrierId?: string | null;
   tacticalPings?: TacticalPingSystem;
   practiceSuite?: PracticeSuite;
+  noclipActive?: { value: boolean };
+  consoleBridge?: ConsoleBridge;
 }
 
 const _boostCarriersScratch: BoostCarrierActor[] = [];
@@ -154,6 +157,42 @@ export function stepLocalPlayerSubtickTick(
 
   inputMgr.update(dt, ctx.player.state.isGrounded);
   const subtickEvents = inputMgr.consumeSubtickEvents(tickNowMs);
+
+  if (ctx.noclipActive?.value) {
+    ctx.player.prevState.x = ctx.player.state.x;
+    ctx.player.prevState.y = ctx.player.state.y;
+    ctx.player.prevState.z = ctx.player.state.z;
+    ctx.player.prevState.currentEyeHeight = ctx.player.state.currentEyeHeight;
+    const flySpeed = ctx.consoleBridge?.registry.getNumber('noclip_speed', 12) ?? 12;
+    const yaw = inputMgr.input.yaw;
+    const pitch = inputMgr.input.pitch;
+    const cosP = Math.cos(pitch);
+    const fx = -Math.sin(yaw) * cosP;
+    const fy = Math.sin(pitch);
+    const fz = -Math.cos(yaw) * cosP;
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+    const fwdAxis = (inputMgr.input.forward ? 1 : 0) - (inputMgr.input.backward ? 1 : 0);
+    const sideAxis = (inputMgr.input.right ? 1 : 0) - (inputMgr.input.left ? 1 : 0);
+    const upAxis = (inputMgr.input.jump ? 1 : 0) - (inputMgr.input.crouch ? 1 : 0);
+    let mx = fx * fwdAxis + rx * sideAxis;
+    let my = fy * fwdAxis + upAxis;
+    let mz = fz * fwdAxis + rz * sideAxis;
+    const mag = Math.hypot(mx, my, mz);
+    if (mag > 1e-4) {
+      const step = (flySpeed * dt) / mag;
+      mx *= step;
+      my *= step;
+      mz *= step;
+      ctx.player.state.x += mx;
+      ctx.player.state.y += my;
+      ctx.player.state.z += mz;
+    }
+    ctx.player.state.vx = 0;
+    ctx.player.state.vy = 0;
+    ctx.player.state.vz = 0;
+    return;
+  }
 
   if (isFreezeTime) {
     inputMgr.input.forward = inputMgr.input.backward = inputMgr.input.left = inputMgr.input.right = inputMgr.input.jump = false;
@@ -591,6 +630,11 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
   ctx.chickens?.dispose();
   ctx.chickens = new ChickenAmbientManager(ctx.worldScene);
   ctx.nvgActive = { value: false };
+  ctx.noclipActive = { value: false };
+  if (!ctx.consoleBridge) {
+    ctx.consoleBridge = new ConsoleBridge(ctx);
+  }
+  ctx.consoleBridge.runAutoexecIfSaved();
   ctx.weaponController?.setBreakableManager(ctx.breakableProps);
   bindTeamChatAndMvpModals(ctx);
 
@@ -1660,6 +1704,12 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
       const ov = ctx.radar.toggleOverview();
       ctx.hud.addRadioMessage(ov ? 'Radar: Tactical Overview' : 'Radar: Player Follow');
     },
+    onToggleConsole: () => {
+      if (!ctx.consoleBridge) ctx.consoleBridge = new ConsoleBridge(ctx);
+      ctx.consoleBridge.toggleConsole();
+    },
+    onConsoleBindTrigger: (keyCode: string) =>
+      ctx.consoleBridge?.handleBoundKey(keyCode) ?? false,
     onCycleRadarZoom: () => {
       const z = ctx.radar.cycleZoom();
       ctx.hud.addRadioMessage(`Radar Zoom: ${z.toFixed(2)}x`);

@@ -48,6 +48,8 @@ export interface InputCallbacks {
   onCycleSpectatorMode?: () => void; // Space while spectating
   onOpenTeamChat?: () => void; // U key
   onCancelTeamChat?: () => void; // Escape while typing team chat
+  onToggleConsole?: () => void; // ~ / Backquote key
+  onConsoleBindTrigger?: (keyCode: string) => boolean;
   isRadioMenuOpen?: () => boolean;
   isSpectating?: () => boolean;
 }
@@ -237,8 +239,20 @@ export class InputManager {
     };
 
     window.addEventListener('keydown', (e) => {
+      const targetEl = e.target instanceof HTMLElement ? e.target : null;
+      if (e.code === 'Backquote' && (!isEditableElement(e.target) || targetEl?.id === 'dev-console-input')) {
+        if (e.repeat) return;
+        e.preventDefault();
+        this.callbacks.onToggleConsole?.();
+        return;
+      }
+
       // Never intercept typing inside callsign, server URL, or customizer form fields
       if (isEditableElement(e.target) && e.code !== 'Escape') {
+        return;
+      }
+
+      if (this.uiState === 'PLAYING' && !e.repeat && this.callbacks.onConsoleBindTrigger?.(e.code)) {
         return;
       }
 

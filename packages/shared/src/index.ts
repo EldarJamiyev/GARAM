@@ -65,3 +65,4 @@ export * from './ai/TacticalBehaviorTree.js';
 export * from './ai/TacticalAIKernel.js';
 export * from './economy/BuyPresets.js';
 export * from './simulation/MatchMvp.js';
+export * from './console/ConVarRegistry.js';

@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12148,
-    "totalWorkspaceBytes": 8235448702,
+    "totalWorkspaceFiles": 12157,
+    "totalWorkspaceBytes": 8235567531,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3025,
-    "gitTrackedTextBytes": 1731412939,
+    "gitTrackedTextFilesCount": 3030,
+    "gitTrackedTextBytes": 1731461658,
     "gitLfsFilesCount": 6943,
     "gitLfsBytes": 6126277050,
     "excludedSecretFilesCount": 1,
-    "excludedBuildOutputFilesCount": 2179,
-    "excludedBuildOutputBytes": 377757821,
+    "excludedBuildOutputFilesCount": 2183,
+    "excludedBuildOutputBytes": 377827931,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -99516,8 +99516,8 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/client/dist/assets/CustomizerUI-qEx4QABI.js",
-      "sizeBytes": 41298,
+      "path": "packages/client/dist/assets/CustomizerUI-CbDSeOEI.js",
+      "sizeBytes": 49940,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -99528,8 +99528,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/garam-shared-DF06vrdU.js",
-      "sizeBytes": 8662036,
+      "path": "packages/client/dist/assets/garam-shared-Ce4qSuVA.js",
+      "sizeBytes": 8666757,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -99540,8 +99540,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/index-BYu5Quxg.js",
-      "sizeBytes": 976495,
+      "path": "packages/client/dist/assets/index-DCV8_rrq.js",
+      "sizeBytes": 985972,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -118537,7 +118537,7 @@
     },
     {
       "path": "packages/client/dist/index.html",
-      "sizeBytes": 155800,
+      "sizeBytes": 156107,
       "fileType": ".html",
       "sha256": null,
       "requiredFor": [
@@ -147392,6 +147392,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/__tests__/dev-console.test.ts",
+      "sizeBytes": 975,
+      "fileType": ".ts",
+      "sha256": "c56cc59fea062c334bf2db89ca00c10945010e267d71e02a5fc83d1365f3696d",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/__tests__/first-person-body.test.ts",
       "sizeBytes": 1264,
       "fileType": ".ts",
@@ -147780,10 +147793,24 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 88790,
+      "path": "packages/client/src/core/ConsoleBridge.ts",
+      "sizeBytes": 12501,
       "fileType": ".ts",
-      "sha256": "a678335e231f9c7eb60d727c001feee1558423e8c16694ca63f84b63af576b74",
+      "sha256": "9641f58966e7f52ac48ffc317d55399c065029142ff5e4e9d2ad0205fbb22421",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/core/GameEventWire.ts",
+      "sizeBytes": 90699,
+      "fileType": ".ts",
+      "sha256": "3fe0fb96395ae4c3b8c72ba61329b47af0458db0a420a668e4a3aaf75d461c02",
       "requiredFor": [
         "development",
         "build",
@@ -147795,9 +147822,9 @@
     },
     {
       "path": "packages/client/src/core/InputManager.ts",
-      "sizeBytes": 22459,
+      "sizeBytes": 23005,
       "fileType": ".ts",
-      "sha256": "550c67c29e162d211e61b2a2517ce809a7f20b190eaa88ae67e79424139875ff",
+      "sha256": "192ba84c6abcddc780f1edb8b16e60ea7cecce2ebece7766ee2041b96c012b13",
       "requiredFor": [
         "development",
         "build",
@@ -147823,9 +147850,9 @@
     },
     {
       "path": "packages/client/src/core/SettingsStore.ts",
-      "sizeBytes": 10061,
+      "sizeBytes": 10561,
       "fileType": ".ts",
-      "sha256": "33a939fce779cfa1d53c72abb8c6e02bc1f9ce9a3c754b3a84581089669383f3",
+      "sha256": "71b01de89023fe57dd6ea9822cd16db22b5dd06b119c79d8d4ca069197e0aafa",
       "requiredFor": [
         "development",
         "build",
@@ -148512,6 +148539,20 @@
       "sizeBytes": 66877,
       "fileType": ".ts",
       "sha256": "1647d36b306e1a7bc12a2750d4dc4201e8ed30240c941aef0f79a907d687b1e3",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/ui/DevConsoleUI.ts",
+      "sizeBytes": 10041,
+      "fileType": ".ts",
+      "sha256": "66f69dd11a4b1c56e5ad50cc1828a3a7758985aea46db7ef865693098f49205b",
       "requiredFor": [
         "development",
         "build",
@@ -149361,7 +149402,7 @@
     },
     {
       "path": "packages/shared/dist/.tsbuildinfo",
-      "sizeBytes": 96092,
+      "sizeBytes": 96283,
       "fileType": "(none)",
       "sha256": null,
       "requiredFor": [
@@ -149852,6 +149893,54 @@
       "exportDestination": "excluded-build-output"
     },
     {
+      "path": "packages/shared/dist/console/ConVarRegistry.d.ts",
+      "sizeBytes": 2512,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/console/ConVarRegistry.d.ts.map",
+      "sizeBytes": 2765,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/console/ConVarRegistry.js",
+      "sizeBytes": 21303,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/console/ConVarRegistry.js.map",
+      "sizeBytes": 20056,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
       "path": "packages/shared/dist/constants/economy.d.ts",
       "sizeBytes": 1307,
       "fileType": ".d.ts",
@@ -150093,7 +150182,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts",
-      "sizeBytes": 2731,
+      "sizeBytes": 2776,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -150105,7 +150194,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts.map",
-      "sizeBytes": 1550,
+      "sizeBytes": 1573,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -150117,7 +150206,7 @@
     },
     {
       "path": "packages/shared/dist/index.js",
-      "sizeBytes": 2729,
+      "sizeBytes": 2774,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -150129,7 +150218,7 @@
     },
     {
       "path": "packages/shared/dist/index.js.map",
-      "sizeBytes": 1548,
+      "sizeBytes": 1571,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -152404,6 +152493,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/__tests__/convar-registry.test.ts",
+      "sizeBytes": 1897,
+      "fileType": ".ts",
+      "sha256": "0dab3271b863b8d1d81ff731e41a5f430c32b8e21596d590623dfdd5e5206317",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/__tests__/cs16-pack.test.ts",
       "sizeBytes": 4313,
       "fileType": ".ts",
@@ -152843,6 +152945,20 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/console/ConVarRegistry.ts",
+      "sizeBytes": 20305,
+      "fileType": ".ts",
+      "sha256": "8f9ef443ecdfdcc017258eb3ad1549de5b2a5edb1b7a4526a9c839120b17b04e",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/constants/economy.ts",
       "sizeBytes": 2379,
       "fileType": ".ts",
@@ -152914,9 +153030,9 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "sizeBytes": 2712,
+      "sizeBytes": 2757,
       "fileType": ".ts",
-      "sha256": "24172d6f09547021549172464e7cd64380e71092ab879948a6a5bababd47a94a",
+      "sha256": "3e883af3b87d3e784d1e4ce824fd3725b8c44cc9ff2aa4211e337b0f49fa2e25",
       "requiredFor": [
         "development",
         "build",

@@ -102,6 +102,8 @@ export interface UserSettings {
   equippedPinId: string;
   boostPlayerContrast: boolean;
   damagePrediction: DamagePredictionSettings;
+  autoexecScript: string;
+  consoleBinds: Record<string, string>;
 }
 
 export const DEFAULT_KEY_BINDINGS: Readonly<Record<string, string>> = {
@@ -181,6 +183,8 @@ const DEFAULT_SETTINGS: UserSettings = {
     headshot: false,
     ragdoll: false,
   },
+  autoexecScript: '',
+  consoleBinds: {},
   crosshair: {
     thickness: 2,
     length: 8,
@@ -289,6 +293,12 @@ export class SettingsStore {
             typeof parsed.equippedCharmId === 'string' && parsed.equippedCharmId.trim()
               ? parsed.equippedCharmId.trim()
               : null;
+          const autoexecScript =
+            typeof parsed.autoexecScript === 'string' ? parsed.autoexecScript : '';
+          const consoleBinds =
+            parsed.consoleBinds && typeof parsed.consoleBinds === 'object'
+              ? { ...(parsed.consoleBinds as Record<string, string>) }
+              : {};
           return {
             ...DEFAULT_SETTINGS,
             ...parsed,
@@ -303,6 +313,8 @@ export class SettingsStore {
             damagePrediction,
             equippedCharmId,
             loadoutDecks,
+            autoexecScript,
+            consoleBinds,
             crosshair: { ...DEFAULT_SETTINGS.crosshair, ...(parsed.crosshair ?? {}) },
             keyBindings: { ...DEFAULT_KEY_BINDINGS, ...(parsed.keyBindings ?? {}) },
             equippedSkins: { ...(parsed.equippedSkins ?? {}) },
@@ -316,6 +328,7 @@ export class SettingsStore {
       ...DEFAULT_SETTINGS,
       damagePrediction: { ...DEFAULT_SETTINGS.damagePrediction },
       loadoutDecks: createDefaultLoadoutDecks(),
+      consoleBinds: {},
       crosshair: { ...DEFAULT_SETTINGS.crosshair },
       keyBindings: { ...DEFAULT_KEY_BINDINGS },
       equippedSkins: {},
