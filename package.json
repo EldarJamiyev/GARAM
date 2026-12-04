@@ -6,7 +6,8 @@
   "workspaces": [
     "packages/shared",
     "packages/client",
-    "packages/server"
+    "packages/server",
+    "third_party/cs2-inspect-lib"
   ],
   "scripts": {
     "dev:client": "npm --workspace=@garam/client run dev",

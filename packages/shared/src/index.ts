@@ -72,3 +72,5 @@ export * from './simulation/VoteSession.js';
 export * from './telemetry/GsiPayloadBuilder.js';
 export * from './tournament/MatchZyController.js';
 export * from './ai/HltvBotImprover.js';
+export * from './physics/UnsurfMovementAdapter.js';
+export * from './economy/Cs2LibBridge.js';

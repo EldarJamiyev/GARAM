@@ -80,6 +80,3 @@ export function decodeMaskedUrl(url: string, config?: CS2InspectConfig): EconIte
 export function decodeInspectUrl(url: string, config?: CS2InspectConfig): EconItem {
     return decodeMaskedUrl(url, config);
 }
-
-
-export * from './batch';

@@ -1,0 +1,21 @@
+{
+  "name": "@garam/vendor-cs2-inspect",
+  "version": "5.1.1",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/core.js",
+  "types": "./dist/core.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/core.d.ts",
+      "import": "./dist/core.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --emitDeclarationOnly && esbuild src/core.ts --bundle --format=esm --platform=neutral --outfile=dist/core.js --target=es2022 && node -e \"require('fs').copyFileSync('src/item-data.json','dist/item-data.json')\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

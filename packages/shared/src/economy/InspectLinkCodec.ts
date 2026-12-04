@@ -1,3 +1,15 @@
+import {
+  ProtobufReader,
+  ProtobufWriter,
+  UrlAnalyzer,
+  decodeMaskedFromAnalyzed,
+  type EconItem,
+  type Sticker,
+} from '@garam/vendor-cs2-inspect';
+
+export { ProtobufReader, ProtobufWriter, UrlAnalyzer, decodeMaskedFromAnalyzed };
+export type { EconItem, Sticker };
+
 export interface InspectStickerSpec {
   slot: number;
   stickerId: number;
@@ -72,162 +84,7 @@ export const WEAPON_ID_TO_DEFINDEX: Readonly<Record<string, number>> = Object.fr
   Object.entries(DEFINDEX_TO_WEAPON_ID).map(([k, v]) => [v, Number(k)])
 );
 
-function float32ToUint32Bits(val: number): number {
-  const buf = new ArrayBuffer(4);
-  new DataView(buf).setFloat32(0, val, true);
-  return new DataView(buf).getUint32(0, true);
-}
-
-function uint32BitsToFloat32(bits: number): number {
-  const buf = new ArrayBuffer(4);
-  new DataView(buf).setUint32(0, bits >>> 0, true);
-  return new DataView(buf).getFloat32(0, true);
-}
-
-function crc32Bytes(data: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < data.length; i++) {
-    crc ^= data[i];
-    for (let j = 0; j < 8; j++) {
-      const mask = -(crc & 1);
-      crc = (crc >>> 1) ^ (0xedb88320 & mask);
-    }
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-class ProtoWriter {
-  private buf: number[] = [];
-
-  public writeVarint(value: number | bigint): void {
-    let v = typeof value === 'bigint' ? value : BigInt(value >>> 0);
-    while (v >= 0x80n) {
-      this.buf.push(Number((v & 0x7fn) | 0x80n));
-      v >>= 7n;
-    }
-    this.buf.push(Number(v));
-  }
-
-  public writeTag(fieldNumber: number, wireType: number): void {
-    this.writeVarint((fieldNumber << 3) | wireType);
-  }
-
-  public writeUint32Field(fieldNumber: number, value: number): void {
-    this.writeTag(fieldNumber, 0);
-    this.writeVarint(value >>> 0);
-  }
-
-  public writeFloat32Field(fieldNumber: number, value: number): void {
-    this.writeTag(fieldNumber, 5);
-    const bits = float32ToUint32Bits(value);
-    this.buf.push(bits & 0xff, (bits >>> 8) & 0xff, (bits >>> 16) & 0xff, (bits >>> 24) & 0xff);
-  }
-
-  public writeStringField(fieldNumber: number, value: string): void {
-    const encoded = new TextEncoder().encode(value);
-    this.writeTag(fieldNumber, 2);
-    this.writeVarint(encoded.length);
-    for (let i = 0; i < encoded.length; i++) this.buf.push(encoded[i]);
-  }
-
-  public writeBytesField(fieldNumber: number, bytes: Uint8Array): void {
-    this.writeTag(fieldNumber, 2);
-    this.writeVarint(bytes.length);
-    for (let i = 0; i < bytes.length; i++) this.buf.push(bytes[i]);
-  }
-
-  public finish(): Uint8Array {
-    return Uint8Array.from(this.buf);
-  }
-}
-
-function readVarint(bytes: Uint8Array, offset: number): { value: number; next: number } {
-  let result = 0n;
-  let shift = 0n;
-  let pos = offset;
-  while (pos < bytes.length && pos < offset + 10) {
-    const b = bytes[pos++];
-    result |= BigInt(b & 0x7f) << shift;
-    if ((b & 0x80) === 0) break;
-    shift += 7n;
-  }
-  return { value: Number(result & 0xffffffffn), next: pos };
-}
-
-function decodeStickerBytes(bytes: Uint8Array): InspectStickerSpec {
-  let slot = 0;
-  let stickerId = 0;
-  let wear = 0;
-  let scale: number | undefined;
-  let rotation: number | undefined;
-  let offsetX: number | undefined;
-  let offsetY: number | undefined;
-  let pos = 0;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
-  while (pos < bytes.length) {
-    const tag = readVarint(bytes, pos);
-    pos = tag.next;
-    const field = tag.value >>> 3;
-    const wire = tag.value & 7;
-    if (wire === 0) {
-      const v = readVarint(bytes, pos);
-      pos = v.next;
-      if (field === 1) slot = v.value;
-      else if (field === 2) stickerId = v.value;
-    } else if (wire === 5 && pos + 4 <= bytes.length) {
-      const f = view.getFloat32(pos, true);
-      pos += 4;
-      if (field === 3) wear = f;
-      else if (field === 4) scale = f;
-      else if (field === 5) rotation = f;
-      else if (field === 8) offsetX = f;
-      else if (field === 9) offsetY = f;
-    } else if (wire === 2) {
-      const len = readVarint(bytes, pos);
-      pos = Math.min(bytes.length, len.next + len.value);
-    } else {
-      break;
-    }
-  }
-  return {
-    slot,
-    stickerId,
-    wear,
-    ...(scale !== undefined ? { scale } : {}),
-    ...(rotation !== undefined ? { rotation } : {}),
-    ...(offsetX !== undefined ? { offsetX } : {}),
-    ...(offsetY !== undefined ? { offsetY } : {}),
-  };
-}
-
-function decodeKeychainBytes(bytes: Uint8Array): InspectKeychainSpec {
-  let slot = 0;
-  let charmId = 0;
-  let pattern: number | undefined;
-  let pos = 0;
-  while (pos < bytes.length) {
-    const tag = readVarint(bytes, pos);
-    pos = tag.next;
-    const field = tag.value >>> 3;
-    const wire = tag.value & 7;
-    if (wire === 0) {
-      const v = readVarint(bytes, pos);
-      pos = v.next;
-      if (field === 1) slot = v.value;
-      else if (field === 2) charmId = v.value;
-      else if (field === 7) pattern = v.value;
-    } else if (wire === 5 && pos + 4 <= bytes.length) {
-      pos += 4;
-    } else if (wire === 2) {
-      const len = readVarint(bytes, pos);
-      pos = Math.min(bytes.length, len.next + len.value);
-    } else {
-      break;
-    }
-  }
-  return { slot, charmId, ...(pattern !== undefined ? { pattern } : {}) };
-}
+const urlAnalyzer = new UrlAnalyzer();
 
 export function encodeCs2InspectLink(spec: {
   weaponId?: string;
@@ -245,57 +102,51 @@ export function encodeCs2InspectLink(spec: {
 }): string {
   const defindex =
     spec.defindex ?? (spec.weaponId ? WEAPON_ID_TO_DEFINDEX[spec.weaponId] : undefined) ?? 7;
-  const w = new ProtoWriter();
-  w.writeUint32Field(3, defindex);
-  w.writeUint32Field(4, Math.max(0, Math.floor(spec.paintindex)));
-  if (spec.rarity !== undefined) w.writeUint32Field(5, spec.rarity);
-  if (spec.quality !== undefined) w.writeUint32Field(6, spec.quality);
-  const clampedWear = Math.max(0.0001, Math.min(0.9999, spec.paintwear ?? 0.01));
-  w.writeUint32Field(7, float32ToUint32Bits(clampedWear));
-  w.writeUint32Field(8, Math.max(0, Math.min(1000, Math.floor(spec.paintseed ?? 1))));
+  const paintindex = Math.max(0, Math.floor(spec.paintindex));
+  const paintseed = Math.max(0, Math.min(1000, Math.floor(spec.paintseed ?? 1)));
+  const paintwear = Math.max(0.0001, Math.min(0.9999, spec.paintwear ?? 0.01));
 
-  if (spec.statTrak) {
-    w.writeUint32Field(9, 0);
-    w.writeUint32Field(10, Math.max(0, Math.floor(spec.statTrakKills ?? 0)));
-  }
-  if (spec.customName && spec.customName.trim().length > 0) {
-    w.writeStringField(11, spec.customName.trim().slice(0, 20));
-  }
-  if (spec.stickers) {
-    for (const s of spec.stickers.slice(0, 5)) {
-      const sw = new ProtoWriter();
-      sw.writeUint32Field(1, s.slot);
-      sw.writeUint32Field(2, s.stickerId);
-      sw.writeFloat32Field(3, s.wear ?? 0);
-      if (s.scale !== undefined) sw.writeFloat32Field(4, s.scale);
-      if (s.rotation !== undefined) sw.writeFloat32Field(5, s.rotation);
-      if (s.offsetX !== undefined) sw.writeFloat32Field(8, s.offsetX);
-      if (s.offsetY !== undefined) sw.writeFloat32Field(9, s.offsetY);
-      w.writeBytesField(12, sw.finish());
-    }
-  }
-  if (spec.keychains) {
-    for (const kc of spec.keychains.slice(0, 2)) {
-      const kw = new ProtoWriter();
-      kw.writeUint32Field(1, kc.slot);
-      kw.writeUint32Field(2, kc.charmId);
-      if (kc.pattern !== undefined) kw.writeUint32Field(7, kc.pattern);
-      w.writeBytesField(21, kw.finish());
-    }
-  }
+  const econItem: EconItem = {
+    defindex,
+    paintindex,
+    paintseed,
+    paintwear,
+    ...(spec.rarity !== undefined ? { rarity: spec.rarity } : {}),
+    ...(spec.quality !== undefined ? { quality: spec.quality } : {}),
+    ...(spec.statTrak
+      ? {
+          killeaterscoretype: 0,
+          killeatervalue: Math.max(0, Math.floor(spec.statTrakKills ?? 0)),
+        }
+      : {}),
+    ...(spec.customName && spec.customName.trim().length > 0
+      ? { customnames: [spec.customName.trim().slice(0, 20)] }
+      : {}),
+    ...(spec.stickers && spec.stickers.length > 0
+      ? {
+          stickers: spec.stickers.slice(0, 5).map((s): Sticker => ({
+            slot: s.slot,
+            sticker_id: s.stickerId,
+            wear: s.wear ?? 0,
+            ...(s.scale !== undefined ? { scale: s.scale } : {}),
+            ...(s.rotation !== undefined ? { rotation: s.rotation } : {}),
+            ...(s.offsetX !== undefined ? { offset_x: s.offsetX } : {}),
+            ...(s.offsetY !== undefined ? { offset_y: s.offsetY } : {}),
+          })),
+        }
+      : {}),
+    ...(spec.keychains && spec.keychains.length > 0
+      ? {
+          keychains: spec.keychains.slice(0, 2).map((kc): Sticker => ({
+            slot: kc.slot,
+            sticker_id: kc.charmId,
+            ...(kc.pattern !== undefined ? { pattern: kc.pattern } : {}),
+          })),
+        }
+      : {}),
+  };
 
-  const proto = w.finish();
-  const payload = new Uint8Array(1 + proto.length + 4);
-  payload[0] = 0x00;
-  payload.set(proto, 1);
-  const crc = crc32Bytes(payload.subarray(0, 1 + proto.length));
-  const xored = (crc & 0xffff) ^ (proto.length * crc);
-  new DataView(payload.buffer).setUint32(1 + proto.length, xored >>> 0, false);
-
-  const hex = Array.from(payload, (b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .toUpperCase();
-  return `steam://rungame/730/76561202255233023/+csgo_econ_action_preview%20${hex}`;
+  return ProtobufWriter.createInspectUrl(econItem);
 }
 
 export function decodeCs2InspectLink(rawInput: string): DecodedInspectItem | null {
@@ -313,7 +164,11 @@ export function decodeCs2InspectLink(rawInput: string): DecodedInspectItem | nul
     const stickers: InspectStickerSpec[] = [];
     for (let i = 4, slot = 0; i + 1 < parts.length && slot < 5; i += 2, slot++) {
       if (parts[i] > 0) {
-        stickers.push({ slot, stickerId: Math.floor(parts[i]), wear: Math.max(0, Math.min(1, parts[i + 1])) });
+        stickers.push({
+          slot,
+          stickerId: Math.floor(parts[i]),
+          wear: Math.max(0, Math.min(1, parts[i + 1])),
+        });
       }
     }
     return {
@@ -331,88 +186,47 @@ export function decodeCs2InspectLink(rawInput: string): DecodedInspectItem | nul
     };
   }
 
-  const match = input.match(/csgo_econ_action_preview(?:%20|\s)+([0-9A-Fa-f]+)$/i) ??
-    input.match(/^([0-9A-Fa-f]{12,})$/);
-  if (!match) return null;
+  try {
+    const analyzed = urlAnalyzer.analyzeInspectUrl(input);
+    const decodedItem = decodeMaskedFromAnalyzed(analyzed);
+    const defindex = Number(decodedItem.defindex ?? 7);
+    const rawCustomName = decodedItem.customname ?? decodedItem.customnames?.[0];
 
-  const hexStr = match[1];
-  if (hexStr.length < 12 || hexStr.length % 2 !== 0) return null;
-  const rawBytes = new Uint8Array(hexStr.length / 2);
-  for (let i = 0; i < rawBytes.length; i++) {
-    rawBytes[i] = parseInt(hexStr.slice(i * 2, i * 2 + 2), 16);
+    const stickers: InspectStickerSpec[] = (decodedItem.stickers ?? []).map((s) => ({
+      slot: s.slot,
+      stickerId: s.sticker_id,
+      wear: s.wear ?? 0,
+      ...(s.scale !== undefined ? { scale: s.scale } : {}),
+      ...(s.rotation !== undefined ? { rotation: s.rotation } : {}),
+      ...(s.offset_x !== undefined ? { offsetX: s.offset_x } : {}),
+      ...(s.offset_y !== undefined ? { offsetY: s.offset_y } : {}),
+    }));
+
+    const keychains: InspectKeychainSpec[] = (decodedItem.keychains ?? []).map((kc) => ({
+      slot: kc.slot,
+      charmId: kc.sticker_id,
+      ...(kc.pattern !== undefined ? { pattern: kc.pattern } : {}),
+    }));
+
+    return {
+      defindex,
+      weaponId: DEFINDEX_TO_WEAPON_ID[defindex] ?? 'garam-47',
+      paintindex: Number(decodedItem.paintindex ?? 0),
+      paintseed: decodedItem.paintseed ?? 1,
+      paintwear: Number.isFinite(decodedItem.paintwear)
+        ? Math.max(0, Math.min(1, decodedItem.paintwear))
+        : 0.01,
+      rarity: Number(decodedItem.rarity ?? 0),
+      quality: decodedItem.quality ?? 0,
+      statTrak:
+        decodedItem.killeaterscoretype !== undefined ||
+        decodedItem.killeatervalue !== undefined,
+      statTrakKills: decodedItem.killeatervalue ?? 0,
+      ...(rawCustomName ? { customName: rawCustomName } : {}),
+      stickers,
+      keychains,
+    };
+  } catch {
+    return null;
   }
-
-  // Strip Valve masked frame header byte (0x00) and trailing 4-byte checksum if masked
-  const protoBytes =
-    rawBytes[0] === 0x00 && rawBytes.length > 6
-      ? rawBytes.subarray(1, rawBytes.length - 4)
-      : rawBytes;
-
-  let defindex = 7;
-  let paintindex = 0;
-  let rarity = 0;
-  let quality = 0;
-  let paintwear = 0.01;
-  let paintseed = 1;
-  let statTrak = false;
-  let statTrakKills = 0;
-  let customName: string | undefined;
-  const stickers: InspectStickerSpec[] = [];
-  const keychains: InspectKeychainSpec[] = [];
-
-  let pos = 0;
-  while (pos < protoBytes.length) {
-    const tag = readVarint(protoBytes, pos);
-    pos = tag.next;
-    const field = tag.value >>> 3;
-    const wire = tag.value & 7;
-
-    if (wire === 0) {
-      const val = readVarint(protoBytes, pos);
-      pos = val.next;
-      if (field === 3) defindex = val.value;
-      else if (field === 4) paintindex = val.value;
-      else if (field === 5) rarity = val.value;
-      else if (field === 6) quality = val.value;
-      else if (field === 7) paintwear = uint32BitsToFloat32(val.value);
-      else if (field === 8) paintseed = val.value;
-      else if (field === 9) statTrak = true;
-      else if (field === 10) {
-        statTrak = true;
-        statTrakKills = val.value;
-      }
-    } else if (wire === 2) {
-      const len = readVarint(protoBytes, pos);
-      pos = len.next;
-      const end = Math.min(protoBytes.length, pos + len.value);
-      const slice = protoBytes.subarray(pos, end);
-      pos = end;
-      if (field === 11) {
-        customName = new TextDecoder().decode(slice).slice(0, 20);
-      } else if (field === 12) {
-        stickers.push(decodeStickerBytes(slice));
-      } else if (field === 21 || field === 19) {
-        keychains.push(decodeKeychainBytes(slice));
-      }
-    } else if (wire === 5 && pos + 4 <= protoBytes.length) {
-      pos += 4;
-    } else {
-      break;
-    }
-  }
-
-  return {
-    defindex,
-    weaponId: DEFINDEX_TO_WEAPON_ID[defindex] ?? 'garam-47',
-    paintindex,
-    paintseed,
-    paintwear: Number.isFinite(paintwear) ? Math.max(0, Math.min(1, paintwear)) : 0.01,
-    rarity,
-    quality,
-    statTrak,
-    statTrakKills,
-    ...(customName ? { customName } : {}),
-    stickers,
-    keychains,
-  };
 }
