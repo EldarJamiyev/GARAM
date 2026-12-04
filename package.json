@@ -18,6 +18,7 @@
     "lint": "npm run typecheck",
     "test": "vitest run",
     "postinstall": "node scripts/patch-three.cjs",
+    "build:cs2go-pure": "node scripts/build-cs2go-pure.mjs",
     "assets:sync": "node scripts/sync-kutuza-assets.mjs",
     "assets:check": "node scripts/assets-check.mjs",
     "assets:pack-releases": "node scripts/pack-cs2go-release.mjs --pack",

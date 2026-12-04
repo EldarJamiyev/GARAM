@@ -1,6 +1,16 @@
 import { KINEMATICS } from '../constants/kinematics.js';
 import { WeaponDef } from '../constants/weapons.js';
-import { computeSpreadRayDirection, Vec3 } from './RaycastEngine.js';
+import type { SurfaceMaterial } from '../maps/CsOfficeData.js';
+import {
+  applyArmorDamage,
+  hitRegionMultiplier,
+  penetrate,
+  rangeDamage,
+  RecoilRandom,
+  type BulletMaterial,
+  type HitRegion,
+} from '../compat/Cs2goSimulation.js';
+import { computeSpreadRayDirection, type HitZone, type Vec3 } from './RaycastEngine.js';
 
 /**
  * Deterministic 32-bit PRNG (Mulberry32) shared between authoritative server and client.
@@ -12,6 +22,163 @@ export function mulberry32(seed: number): () => number {
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Source-engine Park-Miller + 32-entry shuffle PRNG powered by CS2GO's `RecoilRandom`.
+ */
+export function createCs2goRecoilPrng(seed: number): () => number {
+  const rng = new RecoilRandom(seed);
+  return () => rng.next();
+}
+
+export function toCs2goBulletMaterial(material: SurfaceMaterial): BulletMaterial {
+  switch (material) {
+    case 'CONCRETE':
+    case 'TILE':
+      return 'concrete';
+    case 'METAL_SHEET':
+    case 'VENT_DUCT':
+      return 'metal';
+    case 'GLASS':
+      return 'glass';
+    case 'WOOD_THIN':
+    case 'DRYWALL':
+    case 'SNOW':
+    case 'DIRT':
+      return 'wood';
+  }
+}
+
+export function toCs2goHitRegion(zone: HitZone): HitRegion {
+  switch (zone) {
+    case 'HEAD':
+      return 'head';
+    case 'CHEST':
+      return 'chest';
+    case 'STOMACH':
+      return 'stomach';
+    case 'ARMS':
+      return 'arm';
+    case 'LEGS':
+      return 'leg';
+  }
+}
+
+export function computeCs2goRangeDamage(
+  baseDamage: number,
+  distanceMeters: number,
+  rangeModifier: number
+): number {
+  return rangeDamage(baseDamage, distanceMeters, rangeModifier);
+}
+
+export function computeCs2goWallPenetration(
+  damage: number,
+  penetrationPower: number,
+  thicknessMeters: number,
+  material: BulletMaterial | SurfaceMaterial
+): number {
+  const cs2goMat: BulletMaterial =
+    material === 'flesh' ||
+    material === 'wood' ||
+    material === 'metal' ||
+    material === 'concrete' ||
+    material === 'glass'
+      ? material
+      : toCs2goBulletMaterial(material);
+  return penetrate(damage, penetrationPower, thicknessMeters, cs2goMat);
+}
+
+export function computeCs2goArmorMitigation(
+  damage: number,
+  region: HitRegion | HitZone,
+  armor: number,
+  hasHelmet: boolean,
+  armorRatio: number
+): { healthDamage: number; armorDamage: number; armor: number } {
+  const cs2goRegion: HitRegion =
+    region === 'head' ||
+    region === 'chest' ||
+    region === 'stomach' ||
+    region === 'arm' ||
+    region === 'leg'
+      ? region
+      : toCs2goHitRegion(region);
+  return applyArmorDamage(damage, cs2goRegion, armor, hasHelmet, armorRatio);
+}
+
+export interface Cs2goShotDamageInput {
+  baseDamage: number;
+  distanceMeters: number;
+  rangeModifier: number;
+  region: HitRegion | HitZone;
+  headMultiplier?: number;
+  armor: number;
+  hasHelmet: boolean;
+  armorRatio: number;
+  barrier?: {
+    thicknessMeters: number;
+    material: BulletMaterial | SurfaceMaterial;
+    penetrationPower: number;
+  };
+}
+
+export interface Cs2goShotDamageResult {
+  rangedDamage: number;
+  postBarrierDamage: number;
+  postRegionDamage: number;
+  healthDamage: number;
+  armorDamage: number;
+  remainingArmor: number;
+}
+
+/**
+ * Evaluates full CS2GO ballistic damage chain (`rangeDamage` -> `penetrate` ->
+ * `hitRegionMultiplier` -> `applyArmorDamage`) using unmodified CS2GO simulation rules.
+ */
+export function evaluateCs2goShotDamage(input: Cs2goShotDamageInput): Cs2goShotDamageResult {
+  const rangedDamage = rangeDamage(
+    input.baseDamage,
+    input.distanceMeters,
+    input.rangeModifier
+  );
+  const postBarrierDamage = input.barrier
+    ? computeCs2goWallPenetration(
+        rangedDamage,
+        input.barrier.penetrationPower,
+        input.barrier.thicknessMeters,
+        input.barrier.material
+      )
+    : rangedDamage;
+
+  const region: HitRegion =
+    input.region === 'head' ||
+    input.region === 'chest' ||
+    input.region === 'stomach' ||
+    input.region === 'arm' ||
+    input.region === 'leg'
+      ? input.region
+      : toCs2goHitRegion(input.region);
+
+  const postRegionDamage =
+    postBarrierDamage * hitRegionMultiplier(region, input.headMultiplier);
+  const armored = applyArmorDamage(
+    postRegionDamage,
+    region,
+    input.armor,
+    input.hasHelmet,
+    input.armorRatio
+  );
+
+  return {
+    rangedDamage,
+    postBarrierDamage,
+    postRegionDamage,
+    healthDamage: armored.healthDamage,
+    armorDamage: armored.armorDamage,
+    remainingArmor: armored.armor,
   };
 }
 
