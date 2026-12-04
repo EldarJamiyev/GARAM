@@ -25,6 +25,8 @@ import {
   type RoundHighlight,
   type SmokeCarveWeaponKind,
   selectBotForTeammateWeaponDrop,
+  CstvReplayRecorder,
+  MatchAnalyticsTracker,
 } from '@garam/shared';
 import {
   settingsStore,
@@ -88,6 +90,9 @@ import { ConsoleBridge } from './ConsoleBridge.js';
 import { VotePanelUI } from '../ui/VotePanelUI.js';
 import { GsiPublisher } from '../telemetry/GsiPublisher.js';
 import { BroadcastHudOverlay } from '../ui/BroadcastHudOverlay.js';
+import { NadeAnnotationRenderer } from '../match/NadeAnnotationCatalog.js';
+import { BotMimicRecorder } from '../match/BotMimicRecorder.js';
+import { CstvReplayPlayerUI } from '../ui/CstvReplayPlayerUI.js';
 
 export interface GameContext {
   canvas: HTMLCanvasElement;
@@ -145,6 +150,12 @@ export interface GameContext {
   votePanel?: VotePanelUI;
   gsiPublisher?: GsiPublisher;
   broadcastHud?: BroadcastHudOverlay;
+  nadeAnnotations?: NadeAnnotationRenderer;
+  botMimic?: BotMimicRecorder;
+  cstvRecorder?: CstvReplayRecorder;
+  cstvPlayer?: CstvReplayPlayerUI;
+  analyticsTracker?: MatchAnalyticsTracker;
+  cstvFrameDivider?: { value: number };
 }
 
 const _boostCarriersScratch: BoostCarrierActor[] = [];
@@ -229,6 +240,22 @@ export function stepLocalPlayerSubtickTick(
     );
     if (subtickRes.evaluatedShot) {
       ctx.pendingSubtickShot = subtickRes.evaluatedShot;
+    }
+
+    if (ctx.botMimic) {
+      ctx.botMimic.recordStep({
+        x: ctx.player.state.x,
+        y: ctx.player.state.y,
+        z: ctx.player.state.z,
+        yaw: inputMgr.input.yaw,
+        pitch: inputMgr.input.pitch,
+        crouch: ctx.player.state.isCrouching,
+      });
+      if (ctx.botMimic.isPlaying) {
+        const mimicTarget =
+          ctx.bots.find((b) => b.team !== settingsStore.settings.faction) ?? ctx.bots[0];
+        ctx.botMimic.stepPlayback(mimicTarget);
+      }
     }
 
     // Resolve CS2 2-man head boost, run-boost momentum transfer, and 3-man anti-totem slide
@@ -661,6 +688,14 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
   if (!ctx.broadcastHud) {
     ctx.broadcastHud = new BroadcastHudOverlay();
   }
+  ctx.nadeAnnotations?.dispose();
+  ctx.nadeAnnotations = new NadeAnnotationRenderer(ctx.worldScene);
+  ctx.nadeAnnotations.setMap(mapDesc.id, ctx.economy.practiceInfiniteUtility);
+  if (!ctx.botMimic) ctx.botMimic = new BotMimicRecorder();
+  if (!ctx.analyticsTracker) ctx.analyticsTracker = new MatchAnalyticsTracker();
+  if (!ctx.cstvRecorder) ctx.cstvRecorder = new CstvReplayRecorder(mapDesc.id, 64);
+  if (!ctx.cstvPlayer) ctx.cstvPlayer = new CstvReplayPlayerUI(ctx.cstvRecorder);
+  if (!ctx.cstvFrameDivider) ctx.cstvFrameDivider = { value: 0 };
   ctx.weaponController?.setBreakableManager(ctx.breakableProps);
   bindTeamChatAndMvpModals(ctx);
 
@@ -1273,6 +1308,21 @@ export function buildRoundCallbacks(ctx: GameContext): RoundCallbacks {
 
       ctx.hud.recordRoundOutcome(winner, reason, ctx.roundManager?.matchSim.maxRounds ?? 24);
       ctx.hud.showRoundWinRibbon(winner, reason, mvpName, 4500, funFact, mvpAward?.reason);
+      ctx.analyticsTracker?.recordPlayerRound('local', {
+        kills: ctx.hud.roundKillCount,
+        headshotKills: 0,
+        assists: 0,
+        survived: ctx.playerManager.playerHealth > 0,
+        tradedWithin5Sec: false,
+        damageDealt: ctx.hud.roundKillCount * 100,
+        utilityDamageDealt: 0,
+      });
+      ctx.cstvRecorder?.addBookmark({
+        tick: ctx.cstvFrameDivider?.value ?? 0,
+        round: ctx.roundManager?.roundNumber ?? 1,
+        kind: reason.includes('DETONAT') ? 'bomb_plant' : 'round_start',
+        label: `${winner} — ${reason}`,
+      });
       ctx.audio.playMusicCue?.(didWin ? 'win' : 'lose');
       ctx.combatReport.show();
 
@@ -1604,8 +1654,9 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
     onPracticeToggle: () => {
       if (!ctx.practiceSuite) ctx.practiceSuite = new PracticeSuite(ctx.worldScene);
       ctx.economy.devPracticeMoney();
+      ctx.nadeAnnotations?.setMap(settingsStore.settings.mapId, true);
       ctx.buyMenuUI?.refreshCurrentState();
-      ctx.hud.addRadioMessage('Practice Mode: $16,000 Cash + Infinite Utility Granted');
+      ctx.hud.addRadioMessage('Practice Mode: $16,000 Cash + Infinite Utility + 3D Nade Lineups');
     },
     onRethrowLastGrenade: () => {
       const rec = ctx.practiceSuite?.lastThrownGrenade;
@@ -2534,6 +2585,37 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
     });
     if (emittedGsi && ctx.broadcastHud?.isVisible) {
       ctx.broadcastHud.updateFromGsi(emittedGsi);
+    }
+  }
+
+  if (ctx.cstvRecorder && ctx.cstvFrameDivider) {
+    ctx.cstvFrameDivider.value++;
+    if (ctx.cstvFrameDivider.value % 4 === 0) {
+      ctx.cstvRecorder.recordFrame({
+        tick: ctx.cstvFrameDivider.value,
+        round: rm.roundNumber,
+        timeSec: Math.max(0, ECONOMY.roundLiveSec - rm.phaseTimer),
+        actors: [
+          {
+            id: 'local',
+            team: settingsStore.settings.faction,
+            pos: { x: playerFeet.x, y: playerFeet.y, z: playerFeet.z },
+            yaw: inputMgr.input.yaw,
+            pitch: inputMgr.input.pitch,
+            hp: ctx.playerManager.playerHealth,
+            weaponId: activeWp.id,
+          },
+          ...ctx.bots.map((b) => ({
+            id: b.id,
+            team: b.team,
+            pos: { x: b.mesh.position.x, y: b.mesh.position.y, z: b.mesh.position.z },
+            yaw: b.mesh.rotation.y,
+            pitch: 0,
+            hp: b.health,
+            weaponId: b.weaponId || 'garam-47',
+          })),
+        ],
+      });
     }
   }
 

@@ -16,11 +16,11 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12214,
-    "totalWorkspaceBytes": 8237328597,
+    "totalWorkspaceFiles": 12220,
+    "totalWorkspaceBytes": 8237360662,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3047,
-    "gitTrackedTextBytes": 1731611221,
+    "gitTrackedTextFilesCount": 3053,
+    "gitTrackedTextBytes": 1731643286,
     "gitLfsFilesCount": 6963,
     "gitLfsBytes": 6127784377,
     "excludedSecretFilesCount": 1,
@@ -122485,9 +122485,9 @@
     },
     {
       "path": "packages/client/index.html",
-      "sizeBytes": 154973,
+      "sizeBytes": 155007,
       "fileType": ".html",
-      "sha256": "2e94d55915d4a69902002cda0424563b956b5b3ddd2265f53c88f76e79918db9",
+      "sha256": "38814316474300c6769448b2581a58db073d4df29d50e59f2dafa7f615c16879",
       "requiredFor": [
         "documentation",
         "development"
@@ -147782,6 +147782,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/__tests__/m6-lineups-mimic-replay.test.ts",
+      "sizeBytes": 4191,
+      "fileType": ".ts",
+      "sha256": "c4fd0acdf55efa8d2048bc6dd1dcac9aa9a25b5ca4f9cb83e369501044623f07",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/__tests__/operator-rig.test.ts",
       "sizeBytes": 10539,
       "fileType": ".ts",
@@ -148093,9 +148106,9 @@
     },
     {
       "path": "packages/client/src/core/ConsoleBridge.ts",
-      "sizeBytes": 13823,
+      "sizeBytes": 15405,
       "fileType": ".ts",
-      "sha256": "2f7a62a32131ea25c75cf6b3b730898268126bf689552386b070ce180dfceb8e",
+      "sha256": "4dbeea85c65fc4554bfa55ea486475cd6589dc5d50a6650158f24ea10a8feb60",
       "requiredFor": [
         "development",
         "build",
@@ -148107,9 +148120,9 @@
     },
     {
       "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 95141,
+      "sizeBytes": 98347,
       "fileType": ".ts",
-      "sha256": "1e2d8ffe8261efc52e44f728e81542a49f33c6402b1d1d9f5330588af291ad56",
+      "sha256": "3241456d267d080cf0be4de787e8b9b886a1524716a372347c0180b9982c2bb6",
       "requiredFor": [
         "development",
         "build",
@@ -148442,6 +148455,20 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/match/BotMimicRecorder.ts",
+      "sizeBytes": 1852,
+      "fileType": ".ts",
+      "sha256": "4dd9922592577c1e58cee5835ff7fe061b381b075958699b68473c90825ecdf7",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/match/EconomyManager.ts",
       "sizeBytes": 6630,
       "fileType": ".ts",
@@ -148460,6 +148487,20 @@
       "sizeBytes": 6519,
       "fileType": ".ts",
       "sha256": "b86027f80933a1bd88f2c4c76286f052f9833483e8024f3c9d8f36a23d4304ee",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/match/NadeAnnotationCatalog.ts",
+      "sizeBytes": 4996,
+      "fileType": ".ts",
+      "sha256": "5160114b794d752d01e0107f3e6fcef35434d75ada9564ea4530a2672104854f",
       "requiredFor": [
         "development",
         "build",
@@ -148862,6 +148903,20 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/ui/CstvReplayPlayerUI.ts",
+      "sizeBytes": 8015,
+      "fileType": ".ts",
+      "sha256": "a9815b2d4e511ea829b26158c00e3982264c97e1d4a22f00c28463ba582f7151",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/ui/CustomizerUI.ts",
       "sizeBytes": 71695,
       "fileType": ".ts",
@@ -148975,9 +149030,9 @@
     },
     {
       "path": "packages/client/src/ui/ScoreboardRenderer.ts",
-      "sizeBytes": 10183,
+      "sizeBytes": 11017,
       "fileType": ".ts",
-      "sha256": "cdb871b71613ff04fe7025c6d1d9f20fb2e8412c7272a0ed992266695fde1cd1",
+      "sha256": "f8a98f9984b1f67f93246aa1e4c4c74844efa17c45392e918d87443c2dc8324b",
       "requiredFor": [
         "development",
         "build",
@@ -153231,6 +153286,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/__tests__/hltv-bot-improver.test.ts",
+      "sizeBytes": 2036,
+      "fileType": ".ts",
+      "sha256": "d785c89837fd531d0ab4c423b1e3724981f17cf75c477c4757fe36908fb3d1d1",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/__tests__/inspect-and-coordinator.test.ts",
       "sizeBytes": 3778,
       "fileType": ".ts",
@@ -153495,6 +153563,20 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/ai/HltvBotImprover.ts",
+      "sizeBytes": 4035,
+      "fileType": ".ts",
+      "sha256": "27bc43bc88b95c978893d5812f5005bc62b02fdbd81db7118f8d95c1c9adf628",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/ai/NavigationEngine.ts",
       "sizeBytes": 20763,
       "fileType": ".ts",
@@ -153580,9 +153662,9 @@
     },
     {
       "path": "packages/shared/src/console/ConVarRegistry.ts",
-      "sizeBytes": 21147,
+      "sizeBytes": 22390,
       "fileType": ".ts",
-      "sha256": "bc3967acd0fa21c7a227a97c5d78dda0b7f2e49d892a2833547abc10bec3b368",
+      "sha256": "13272e5ca541fb7d04ee9b6f0c7a02a89313c27eeedeff9861a630b12eb2ef15",
       "requiredFor": [
         "development",
         "build",
@@ -153692,9 +153774,9 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "sizeBytes": 3001,
+      "sizeBytes": 3042,
       "fileType": ".ts",
-      "sha256": "734fa0f53e487dcba54f89af28ee877aa98aac401f165372c95068e90cf02464",
+      "sha256": "c93da4471fd92886e4bea4ed8a5b00d0b95d457dbe5efdde08e3597c924d44bf",
       "requiredFor": [
         "development",
         "build",

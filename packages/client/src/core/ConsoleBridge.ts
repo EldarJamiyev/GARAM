@@ -365,6 +365,40 @@ export class ConsoleBridge {
         this.ctx.gsiPublisher?.setEndpoint(url);
         return url ? `GSI POST endpoint set to ${url}` : 'Cleared external GSI POST endpoint.';
       }
+      case 'bot_mimic_record': {
+        if (!this.ctx.botMimic) return 'BotMimic unavailable.';
+        const mode = (args[0] ?? '').toLowerCase();
+        if (mode === 'stop' || (mode === '' && this.ctx.botMimic.isRecording)) {
+          const count = this.ctx.botMimic.stopRecording();
+          return `bot_mimic: Stopped recording (${count} frames @ 128Hz).`;
+        }
+        this.ctx.botMimic.startRecording();
+        return 'bot_mimic: Recording local 128Hz player movement...';
+      }
+      case 'bot_mimic_play': {
+        if (!this.ctx.botMimic) return 'BotMimic unavailable.';
+        const mode = (args[0] ?? '').toLowerCase();
+        if (mode === 'stop' || (mode === '' && this.ctx.botMimic.isPlaying)) {
+          this.ctx.botMimic.stopPlayback();
+          return 'bot_mimic: Playback stopped.';
+        }
+        const ok = this.ctx.botMimic.startPlayback();
+        return ok ? 'bot_mimic: Looping recorded movement on bot.' : 'bot_mimic: Record frames first.';
+      }
+      case 'cstv_replay': {
+        if (!this.ctx.cstvPlayer) return 'CSTV replay UI unavailable.';
+        if (this.ctx.inputManager) {
+          this.ctx.inputManager.uiState = 'SETTINGS';
+          this.ctx.inputManager.exitPointerLock();
+        }
+        this.ctx.cstvPlayer.open();
+        return 'Opened CSTV .cs2dem Replay & Heatmap Scrubber.';
+      }
+      case 'nade_annotations': {
+        const show = args[0] !== '0';
+        this.ctx.nadeAnnotations?.setMap(settingsStore.settings.mapId, show);
+        return `Pro 3D Nade Annotations: ${show ? 'SHOWN' : 'HIDDEN'}`;
+      }
     }
   }
 }

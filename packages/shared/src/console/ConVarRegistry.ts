@@ -717,5 +717,35 @@ export class ConVarRegistry {
       description: 'Configure Valve GSI JSON POST endpoint for OBS/tournaments.',
       handler: (args, ctx) => ctx.onAction?.('gsi_endpoint', args) ?? 'GSI endpoint updated.',
     });
+
+    this.registerCommand({
+      name: 'bot_mimic_record',
+      usage: 'bot_mimic_record [start|stop]',
+      description: 'Record local 128Hz player movement for a training mimic bot (requires sv_cheats 1).',
+      requiresCheats: true,
+      handler: (args, ctx) => ctx.onAction?.('bot_mimic_record', args) ?? 'Toggled bot_mimic_record.',
+    });
+
+    this.registerCommand({
+      name: 'bot_mimic_play',
+      usage: 'bot_mimic_play [start|stop]',
+      description: 'Replay recorded 128Hz player movement on a training bot (requires sv_cheats 1).',
+      requiresCheats: true,
+      handler: (args, ctx) => ctx.onAction?.('bot_mimic_play', args) ?? 'Toggled bot_mimic_play.',
+    });
+
+    this.registerCommand({
+      name: 'cstv_replay',
+      usage: 'cstv_replay',
+      description: 'Open CSTV .cs2dem overhead replay scrubber & kill heatmap.',
+      handler: (args, ctx) => ctx.onAction?.('cstv_replay', args) ?? 'Opened CSTV replay.',
+    });
+
+    this.registerCommand({
+      name: 'nade_annotations',
+      usage: 'nade_annotations <0|1>',
+      description: 'Toggle 3D pro grenade lineup stand rings & sky reticles.',
+      handler: (args, ctx) => ctx.onAction?.('nade_annotations', args) ?? 'Toggled nade annotations.',
+    });
   }
 }

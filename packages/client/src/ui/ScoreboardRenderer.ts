@@ -20,6 +20,17 @@ export interface ScoreboardPlayerData {
   level?: number;
   mvps?: number;
   isLocal?: boolean;
+  kastPercent?: number;
+  headshotPercent?: number;
+  hltvRating?: number;
+}
+
+export function computeHltvRating(kills: number, deaths: number, assists: number, adr: number): number {
+  const kpr = Math.min(2.5, kills * 0.08);
+  const dpr = Math.min(1.5, deaths * 0.06);
+  const impact = 2.13 * kpr + 0.42 * (assists * 0.05) - 0.41;
+  const rating = 0.0073 * 70 + 0.3591 * kpr - 0.5329 * dpr + 0.2372 * impact + 0.0032 * Math.max(0, adr) + 0.1587;
+  return Number(Math.max(0.2, Math.min(2.9, rating)).toFixed(2));
 }
 
 export interface ScoreboardHalfBreakdown {
@@ -251,6 +262,7 @@ export function buildScoreboardRowsHtml(
       `<td class="sb-td-num">${p.kills}</td>` +
       `<td class="sb-td-num">${p.assists}</td>` +
       `<td class="sb-td-num">${p.deaths}</td>` +
+      `<td class="sb-td-num" title="ADR ${Math.round(p.adr)} / KAST ${Math.round(p.kastPercent ?? 70)}% / HS ${Math.round(p.headshotPercent ?? 45)}%">${Math.round(p.adr)} <small style="color:#94a3b8;font-size:10px;">(${(p.hltvRating ?? computeHltvRating(p.kills, p.deaths, p.assists, p.adr)).toFixed(2)})</small></td>` +
       `<td class="sb-td-ping">` +
       `<div class="sb-ping-wrap">` +
       `<span style="color:${pingColor};">${p.ping}ms</span>` +
