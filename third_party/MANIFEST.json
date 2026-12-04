@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "project": "GARAM: ZERO HOUR",
+  "description": "Sprint R1 Third-Party Governance Manifest defining 4 licensing, isolation, and quarantine tiers.",
+  "tiers": {
+    "tier1": {
+      "tier": 1,
+      "name": "Permissive (MIT / Apache-2.0 / Unlicense)",
+      "policy": "Permitted in third_party/ or npm dependencies with preserved LICENSE/NOTICE or SPDX header.",
+      "allowInThirdPartyDir": true,
+      "repos": [
+        { "repo": "yapb/yapb", "license": "MIT" },
+        { "repo": "unsurf/cs-movement", "license": "MIT" },
+        { "repo": "ianlucas/cs2-lib", "license": "MIT" },
+        { "repo": "sak0a/cs2-inspect-lib", "license": "MIT" },
+        { "repo": "akiver/csgo-sharecode", "license": "MIT" },
+        { "repo": "akiver/cs-demo-manager", "license": "MIT" },
+        { "repo": "LaihoE/demoparser", "license": "MIT" },
+        { "repo": "shobhit-pathak/MatchZy", "license": "MIT" },
+        { "repo": "lexogrine/cs2-react-hud", "license": "MIT" },
+        { "repo": "gkjohnson/source-engine-model-loader", "license": "MIT" },
+        { "repo": "resonance-audio/resonance-audio-web-sdk", "license": "Apache-2.0" },
+        { "repo": "ByMykel/CSGO-API", "license": "MIT" },
+        { "repo": "Flo4604/cs2-cdn", "license": "MIT" },
+        { "repo": "ChetdeJong/cs2-killfeed-generator", "license": "MIT" },
+        { "repo": "sapphyrus/CSGO-Grenades", "license": "MIT" },
+        { "repo": "ValveResourceFormat/ValveResourceFormat", "license": "MIT" },
+        { "repo": "magcius/noclip.website", "license": "MIT" }
+      ]
+    },
+    "tier2": {
+      "tier": 2,
+      "name": "File-level MPL-2.0 (npm isolated)",
+      "policy": "Permitted only via isolated npm package or isolated third_party/ module with LICENSE/NOTICE or SPDX header; file-level MPL-2.0 obligations stay isolated.",
+      "allowInThirdPartyDir": true,
+      "repos": [
+        { "repo": "osztenkurden/cs2parser", "license": "MPL-2.0" }
+      ]
+    },
+    "tier3": {
+      "tier": 3,
+      "name": "Valve-IP Attribution-only Separated Asset Packs",
+      "policy": "Attribution-only asset packs separated from TypeScript source; must not be vendored as code inside third_party/ or packages/*/src.",
+      "allowInThirdPartyDir": false,
+      "repos": [
+        { "repo": "Juknum/counter-strike-icons", "license": "Valve-IP Attribution-only" },
+        { "repo": "MurkyYT/cs2-map-icons", "license": "Valve-IP Attribution-only" },
+        { "repo": "ItzArty/csgo-rank-icons", "license": "Valve-IP Attribution-only" },
+        { "repo": "sourcesounds/csgo", "license": "Valve-IP Attribution-only" },
+        { "repo": "SteamTracking/GameTracking-CS2", "license": "Valve-IP Attribution-only" },
+        { "repo": "schalkburger/cs2-sounds", "license": "Valve-IP Attribution-only" }
+      ]
+    },
+    "tier4": {
+      "tier": 4,
+      "name": "Quarantined FORBIDDEN",
+      "policy": "Strictly forbidden in third_party/, npm dependencies, imports, headers, or code derivation (GPL / AGPL / incompatible).",
+      "allowInThirdPartyDir": false,
+      "repos": [
+        { "repo": "boltgolt/boltobserv", "reason": "Quarantined Tier 4" },
+        { "repo": "B3none/cs2-retakes", "reason": "Quarantined Tier 4" },
+        { "repo": "baldurstod/harmony-browser-utils", "reason": "Quarantined Tier 4" },
+        { "repo": "lakshyaag/CSGO-Visualization", "reason": "Quarantined Tier 4" },
+        { "repo": "yapb/graph", "reason": "Quarantined Tier 4" },
+        { "repo": "Twoos123/cs2-meta-engine", "reason": "Quarantined Tier 4" },
+        { "repo": "zenojunior/cs2d", "reason": "Quarantined Tier 4" },
+        { "repo": "StarKnightt/counter-strike-in-browser", "reason": "Quarantined Tier 4" },
+        { "repo": "rehlds/ReGameDLL_CS:regamedll/dlls/bot/cs_bot.cpp", "reason": "GPL-2.0+ header" }
+      ]
+    }
+  }
+}

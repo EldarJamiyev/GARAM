@@ -16,7 +16,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config ../../vitest.config.ts"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@ianlucas/cs2-lib": "^9.11.0",
+    "@unsurf/cs-movement": "^0.2.0",
+    "csgo-sharecode": "^7.0.1"
+  },
   "devDependencies": {
     "typescript": "^5.7.3"
   }

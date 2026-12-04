@@ -23,7 +23,8 @@
     "assets:fetch-releases": "node scripts/pack-cs2go-release.mjs --fetch",
     "export:manifest": "node scripts/export-audit.mjs --generate",
     "export:check": "node scripts/export-audit.mjs --verify",
-    "export:archive": "node scripts/export-workspace.mjs --archive"
+    "export:archive": "node scripts/export-workspace.mjs --archive",
+    "licenses:check": "node scripts/verify-third-party-licenses.mjs"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
