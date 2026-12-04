@@ -268,6 +268,7 @@ export class ProceduralAudio {
       destination?: AudioNode;
       delaySeconds?: number;
       pitchJitter?: number;
+      playbackRate?: number;
       trackReload?: boolean;
     } = {}
   ): boolean {
@@ -281,7 +282,8 @@ export class ProceduralAudio {
     const nextUrl = pool[(idx + 1) % pool.length];
     const vol = options.volume ?? 0.65;
     const jitter = options.pitchJitter ?? 0.02;
-    const rate = jitter > 0 ? 1 + (Math.random() * 2 - 1) * jitter : 1.0;
+    const baseRate = options.playbackRate ?? 1.0;
+    const rate = jitter > 0 ? baseRate * (1 + (Math.random() * 2 - 1) * jitter) : baseRate;
 
     if (this.audioBufferCache.has(primaryUrl)) {
       if (nextUrl && nextUrl !== primaryUrl) {
@@ -1510,7 +1512,8 @@ export class ProceduralAudio {
     worldPos?: THREE.Vector3,
     listenerPos?: THREE.Vector3,
     blocks: MapBlockCollider[] = [],
-    isUrgent = false
+    isUrgent = false,
+    bombSite: 'A' | 'B' = 'A'
   ): void {
     this.initContext();
     if (!this.ctx) return;
@@ -1520,17 +1523,35 @@ export class ProceduralAudio {
           range: { refDistance: 4.5, maxDistance: 120, occlusionMix: 0.35 },
         }).input
       : this.masterGain!;
+    // Authentic CS2 Site A (higher crisp 1.0x pitch) vs Site B (lower 0.74x deeper pulse)
+    const siteRate = bombSite === 'B' ? 0.74 : 1.0;
     const cs2goBeep = isUrgent ? CS2GO_SOURCE_AUDIO.bombBeepFast : CS2GO_SOURCE_AUDIO.bombBeep;
-    if (this.playSamplePool(cs2goPool(cs2goBeep), { volume: 0.58, destination: dest, pitchJitter: 0 })) return;
+    if (
+      this.playSamplePool(cs2goPool(cs2goBeep), {
+        volume: 0.58,
+        destination: dest,
+        pitchJitter: 0,
+        playbackRate: siteRate,
+      })
+    )
+      return;
     const beepPool = isUrgent ? TACTICAL_AUDIO_POOLS.c4BeepUrgent : TACTICAL_AUDIO_POOLS.c4Beep;
-    if (this.playSamplePool(beepPool, { volume: 0.58, destination: dest, pitchJitter: 0 })) return;
-    if (this.playCachedBuffer('/audio/c4_beep.mp3', 0.58, dest)) return;
+    if (
+      this.playSamplePool(beepPool, {
+        volume: 0.58,
+        destination: dest,
+        pitchJitter: 0,
+        playbackRate: siteRate,
+      })
+    )
+      return;
+    if (this.playCachedBuffer('/audio/c4_beep.mp3', 0.58, dest, 0, siteRate)) return;
 
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(1800, t);
+    osc.frequency.setValueAtTime(bombSite === 'B' ? 1320 : 1820, t);
     gain.gain.setValueAtTime(0.4, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
     osc.connect(gain);

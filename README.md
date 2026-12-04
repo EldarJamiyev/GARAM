@@ -87,9 +87,9 @@ Sixteen map descriptors are registered in the shared `MapRegistry` (classic GARA
 | `cs_assault` | **CS_ASSAULT** | Hostage Rescue | Imported GLB Colliders |
 | `fy_snow` | **FY_SNOW** | Elimination / Warmup | Fast Aim Arena |
 
-Supported match modes include **Premier 5v5** (Pick/Ban Map Veto, MR12 + MR3 `\$10,000` Overtime, 4x 30s Tactical Timeouts, CS Rating tiers), **Competitive 5v5** (MR12), **Wingman 2v2** (MR8), **Casual 10v10**, **Deathmatch**, **Arms Race** (16-tier Golden Knife progression + Zeus demotion), **Hostage Rescue**, and **Practice Mode** (PiP Grenade Camera, bounce trajectory preview, Rethrow Last Grenade, Client/Server Impact Inspector).
+Supported match modes include **Premier 5v5** (interactive 7-map Pick/Ban Map Veto with 7-axis win-rate radar, MR12 + MR3 `\$10,000` Overtime, 4x 30s Tactical Timeouts, CS Rating tiers), **Competitive 5v5** (MR12), **Wingman 2v2** (MR8), **Casual 10v10**, **Deathmatch**, **Arms Race** (16-tier Golden Knife progression + Zeus demotion), **Hostage Rescue**, **MatchZy Tournament Mode** (`.ready`, knife round `.stay`/`.switch`, `.pause`/`.unpause`, `.backup`, `.coach` + authenticated HTTP `/api/rcon` & `/api/gsi`), and **Practice Mode** (PiP Grenade Camera, 3D pro nade lineup annotations with landing accuracy grading, `sv_rethrow_last_grenade`, `bot_mimic_record`/`play`, Client/Server Impact Inspector).
 
-Additional CS2 1:1 parity systems include sub-tick input/shot evaluation, 2-man boost & run-boost mechanics with anti-totem sliding, 1P legs & self-shadows (`FirstPersonBodyRig`), 3D flood-fill volumetric smokes with caliber bullet-hole carving & HE wall-aware dispersion, 15-slot (`5x3`) faction loadout decks, 30-second rechargeable Zeus x27, CS2 Boost Player Contrast, 5-slot free-placement stickers + engraved Name Tags + CNC Titanium Ordnance Charm pendulum, portal corner acoustic diffraction, CSTV `.cs2dem` replay recording with `ADR`/`KAST%`/`HS%` analytics, and `CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx` Crosshair Share Codes.
+Additional CS2 1:1 parity systems include sub-tick input/shot evaluation, native Source 2 `~` Developer Console (`ConVarRegistry`, `noclip`, `bot_place`, `autoexec.cfg`), `ByMykel/CSGO-API` + `InspectLinkCodec` (`steam://rungame/730/...` & `!gen`) + `LocalGameCoordinator` (StatTrak™, Storage Units, weighted Case Unboxing, 10-item Trade-Up Contracts), full CS2 killfeed modifiers (No-Scope, Airborne, Through-Smoke, Attacker-Flashed, Wallbang, Headshot, `+ FlashAssist`), all-16 calibrated local radar PNGs (with multi-level lower decks for Nuke/Vertigo/Anubis), left-side Panorama `F1`/`F2` Vote UI, Valve-compatible live GSI Emitter + Esports Broadcast Observer HUD (Spectator X-Ray `X` & Grenade Follow Cam `Alt`), Distinct Site A vs. Site B C4 beep pitch, HLTV Bot-Improver (minimum-jerk aim, flash-turn dodge, eco consensus, crossfires), 2-man boost & run-boost mechanics, 1P legs & self-shadows (`FirstPersonBodyRig`), 3D flood-fill volumetric smokes, interactive 15-slot (`5x3`) faction loadout decks, 5-slot free-placement stickers + engraved Name Tags + CNC Titanium Charm pendulum, CSTV `.cs2dem` interactive replay/heatmap scrubber with `ADR`/`KAST%`/`HS%`/`HLTV` ratings, and `CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx` Crosshair Share Codes.
 
 ---
 
@@ -145,7 +145,9 @@ The shared kernel (`packages/shared/src/constants/weapons.ts`) defines all firea
 | Contextual Tactical Ping | `Mouse 3` / `AltLeft` |
 | Radar Overview | `M` |
 | Quick-Select Utility | `Z`, `X`, `C`, `V` |
-| Spray Decal / Practice Rethrow | `T` / `P` |
+| Spray Decal / Practice Rethrow | `T` / `P` (`Shift+P` Rethrow) |
+| Source 2 Developer Console / Match Vote | `` ` `` (`Backquote`) / `F1` YES · `F2` NO |
+| Spectator Mode / X-Ray / Grenade Cam / Broadcast HUD | `Space` / `X` / `AltLeft` / `O` |
 
 ---
 

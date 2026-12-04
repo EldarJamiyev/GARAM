@@ -494,7 +494,13 @@ export class RoundManager {
 
       if (this.beepTimerSec >= beepIntervalSec) {
         this.beepTimerSec = 0;
-        this.audio.playBombBeep(this.bombPosition ?? undefined, undefined, [], this.phaseTimer <= 10);
+        this.audio.playBombBeep(
+          this.bombPosition ?? undefined,
+          undefined,
+          [],
+          this.phaseTimer <= 10,
+          this.bombPlantSite ?? 'A'
+        );
       }
 
       // Vanguard Defuse (Human OR Vanguard CT Bot)

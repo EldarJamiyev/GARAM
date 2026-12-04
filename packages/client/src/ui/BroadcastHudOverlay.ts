@@ -51,7 +51,7 @@ export class BroadcastHudOverlay {
     };
 
     this.root.innerHTML = `
-      <div style="position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;
+      <div style="position:fixed;top:98px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;
         padding:6px 18px;background:rgba(9,13,22,0.92);border:1px solid rgba(148,163,184,0.28);border-radius:6px;">
         <div style="text-align:right;font-size:11px;">
           <div style="color:#38bdf8;font-weight:800;">CT EQUIP $${gsi.map.team_ct.equip_value.toLocaleString()}</div>

@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12220,
-    "totalWorkspaceBytes": 8237360662,
+    "totalWorkspaceFiles": 12251,
+    "totalWorkspaceBytes": 8233661530,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3053,
-    "gitTrackedTextBytes": 1731643286,
+    "gitTrackedTextFilesCount": 3054,
+    "gitTrackedTextBytes": 1731646560,
     "gitLfsFilesCount": 6963,
-    "gitLfsBytes": 6127784377,
+    "gitLfsBytes": 6125101117,
     "excludedSecretFilesCount": 1,
-    "excludedBuildOutputFilesCount": 2203,
-    "excludedBuildOutputBytes": 377932107,
+    "excludedBuildOutputFilesCount": 2233,
+    "excludedBuildOutputBytes": 376912961,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -35,7 +35,7 @@
     "largestWorkspaceFileBytes": 80316963,
     "exceedsSingleBlobLimit": false,
     "freeLfsStorageQuotaBytes": 1073741824,
-    "currentWorkspaceLfsBytes": 6127784377,
+    "currentWorkspaceLfsBytes": 6125101117,
     "fitsFreeLfsStorageQuota": false,
     "externalReleases": {
       "releaseTag": "cs2go-assets-v1",
@@ -20750,9 +20750,9 @@
     },
     {
       "path": "docs/ASSET_LICENSES.md",
-      "sizeBytes": 11079,
+      "sizeBytes": 11507,
       "fileType": ".md",
-      "sha256": "45a0c54fb7b5d6c07932f931d3adc45b3851396f14435508b6c392b07a66a205",
+      "sha256": "d0ba0fe57f2553f8397d90759c218580adb09515f38dfaba83043cb3d226486e",
       "requiredFor": [
         "documentation"
       ],
@@ -21314,9 +21314,9 @@
     },
     {
       "path": "docs/assets/roadmap-progress.svg",
-      "sizeBytes": 5567,
+      "sizeBytes": 5593,
       "fileType": ".svg",
-      "sha256": "e04957de606d5b660048bf146d2b0881694a46df2cc438bd09ff4cd32f196656",
+      "sha256": "4d62eaa319e5f3ab7ac539291be8ee8755a17215a459c52109069bdbe9f27fba",
       "requiredFor": [
         "documentation"
       ],
@@ -21340,7 +21340,7 @@
       "path": "docs/assets/stats-dashboard.svg",
       "sizeBytes": 7254,
       "fileType": ".svg",
-      "sha256": "c486843e97446d5f0722fa36b585d607b768293f47698289450ab431dc255449",
+      "sha256": "d9304e58648b5988484b01f09d38519fb8c8316eb40c22b97ea56194d559d730",
       "requiredFor": [
         "documentation"
       ],
@@ -99516,8 +99516,8 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/client/dist/assets/CustomizerUI-CbDSeOEI.js",
-      "sizeBytes": 49940,
+      "path": "packages/client/dist/assets/CustomizerUI-CdTU_1ms.js",
+      "sizeBytes": 53195,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -99528,8 +99528,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/garam-shared-Ce4qSuVA.js",
-      "sizeBytes": 8666757,
+      "path": "packages/client/dist/assets/garam-shared--wZKhsVe.js",
+      "sizeBytes": 8694281,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -99540,8 +99540,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/index-DCV8_rrq.js",
-      "sizeBytes": 985972,
+      "path": "packages/client/dist/assets/index-DpWc4EFx.js",
+      "sizeBytes": 1032495,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -118537,7 +118537,7 @@
     },
     {
       "path": "packages/client/dist/index.html",
-      "sizeBytes": 156107,
+      "sizeBytes": 156142,
       "fileType": ".html",
       "sha256": null,
       "requiredFor": [
@@ -118968,6 +118968,258 @@
       "exportDestination": "excluded-build-output"
     },
     {
+      "path": "packages/client/dist/maps/radars/cs_assault.png",
+      "sizeBytes": 4123,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/cs_italy.png",
+      "sizeBytes": 2502,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/cs_office_glb.png",
+      "sizeBytes": 3780,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/cs_office.png",
+      "sizeBytes": 6272,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/cs2_dust2.png",
+      "sizeBytes": 175761,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/cs2_inferno.png",
+      "sizeBytes": 136914,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/cs2_nuke_lower.png",
+      "sizeBytes": 96487,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/cs2_nuke.png",
+      "sizeBytes": 96995,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_ancient.png",
+      "sizeBytes": 4463,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_anubis_lower.png",
+      "sizeBytes": 5122,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_anubis.png",
+      "sizeBytes": 5594,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_cache.png",
+      "sizeBytes": 93413,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_dust2.png",
+      "sizeBytes": 175761,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_inferno.png",
+      "sizeBytes": 136914,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_mirage.png",
+      "sizeBytes": 143685,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_nuke_lower.png",
+      "sizeBytes": 96487,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_nuke.png",
+      "sizeBytes": 96995,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_vertigo_lower.png",
+      "sizeBytes": 123826,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/de_vertigo.png",
+      "sizeBytes": 97762,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/fy_snow.png",
+      "sizeBytes": 4471,
+      "fileType": ".png",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/maps/radars/overview-coords.json",
+      "sizeBytes": 2310,
+      "fileType": ".json",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
       "path": "packages/client/dist/maps/source-manifest.json",
       "sizeBytes": 591,
       "fileType": ".json",
@@ -119209,7 +119461,7 @@
     },
     {
       "path": "packages/client/dist/models/maps/de_ancient.glb",
-      "sizeBytes": 4577016,
+      "sizeBytes": 2330156,
       "fileType": ".glb",
       "sha256": null,
       "requiredFor": [
@@ -119221,7 +119473,7 @@
     },
     {
       "path": "packages/client/dist/models/maps/de_anubis.glb",
-      "sizeBytes": 2601344,
+      "sizeBytes": 2164944,
       "fileType": ".glb",
       "sha256": null,
       "requiredFor": [
@@ -119354,6 +119606,18 @@
     {
       "path": "packages/client/dist/models/weapon-calibration.json",
       "sizeBytes": 2376,
+      "fileType": ".json",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/skins/bymykel-normalized.json",
+      "sizeBytes": 33344,
       "fileType": ".json",
       "sha256": null,
       "requiredFor": [
@@ -144039,9 +144303,9 @@
     },
     {
       "path": "packages/client/public/models/maps/de_ancient.glb",
-      "sizeBytes": 4577016,
+      "sizeBytes": 2330156,
       "fileType": ".glb",
-      "sha256": "45323068f0dfb036db4cfd6b9b250a1e3d029f404a813100961497537c3b4b6f",
+      "sha256": "6fe2755f0102ea40654da1887b3b7b96152f5db85a6d2611e7f309318ebffbf9",
       "requiredFor": [
         "runtime",
         "build"
@@ -144052,9 +144316,9 @@
     },
     {
       "path": "packages/client/public/models/maps/de_anubis.glb",
-      "sizeBytes": 2601344,
+      "sizeBytes": 2164944,
       "fileType": ".glb",
-      "sha256": "b5e1ca55d6fa3d1447b31189fe35f8a9b599de406f5d4bc1f1ca668886fa849f",
+      "sha256": "df1cc90f2d1228ad3c88930793e0cea29d563e7b233f014b7bb881df17087810",
       "requiredFor": [
         "runtime",
         "build"
@@ -147795,6 +148059,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/src/__tests__/m7-audio-and-maps.test.ts",
+      "sizeBytes": 1170,
+      "fileType": ".ts",
+      "sha256": "9e30181208cca92ef4adb36c976ada46211ffe224f3ba13a3508ef0380aa0b79",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/src/__tests__/operator-rig.test.ts",
       "sizeBytes": 10539,
       "fileType": ".ts",
@@ -147980,9 +148257,9 @@
     },
     {
       "path": "packages/client/src/audio/ProceduralAudio.ts",
-      "sizeBytes": 78944,
+      "sizeBytes": 79416,
       "fileType": ".ts",
-      "sha256": "f17b8c0701549e9de7c2d7867303cec05dff6445fe015db6a398acf128270d6c",
+      "sha256": "8baa019c6267cea25e5d9e88317a049a3fb13951fa3bd067b4855bbbd8ccd2ee",
       "requiredFor": [
         "development",
         "build",
@@ -148540,9 +148817,9 @@
     },
     {
       "path": "packages/client/src/match/RoundManager.ts",
-      "sizeBytes": 26310,
+      "sizeBytes": 26397,
       "fileType": ".ts",
-      "sha256": "e077619c4e8c3c6350836a0ced1b6a1a7d24459cff3a6fa32e077ec223248dae",
+      "sha256": "088d3cb39715c25a87fd1acfcb845fa7322bcfba36e7e81c6a510b35a547c2e3",
       "requiredFor": [
         "development",
         "build",
@@ -148808,7 +149085,7 @@
       "path": "packages/client/src/ui/BroadcastHudOverlay.ts",
       "sizeBytes": 4185,
       "fileType": ".ts",
-      "sha256": "14bf1162d199681d77e39f1c5d7022f748a1473b74005c8ef7bef9562af4f53f",
+      "sha256": "31ce10f46a9a9015f74de662fb9e4475a770fd3e967c60c3409d6eca06d48dcc",
       "requiredFor": [
         "development",
         "build",
@@ -149432,7 +149709,7 @@
     },
     {
       "path": "packages/server/dist/GameRoom.d.ts",
-      "sizeBytes": 4384,
+      "sizeBytes": 4679,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -149444,7 +149721,7 @@
     },
     {
       "path": "packages/server/dist/GameRoom.d.ts.map",
-      "sizeBytes": 3862,
+      "sizeBytes": 4097,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -149456,7 +149733,7 @@
     },
     {
       "path": "packages/server/dist/GameRoom.js",
-      "sizeBytes": 111080,
+      "sizeBytes": 121600,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -149468,7 +149745,7 @@
     },
     {
       "path": "packages/server/dist/GameRoom.js.map",
-      "sizeBytes": 106192,
+      "sizeBytes": 115763,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -149504,7 +149781,7 @@
     },
     {
       "path": "packages/server/dist/index.js",
-      "sizeBytes": 9348,
+      "sizeBytes": 9524,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -149516,7 +149793,7 @@
     },
     {
       "path": "packages/server/dist/index.js.map",
-      "sizeBytes": 9450,
+      "sizeBytes": 9591,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -149575,8 +149852,56 @@
       "exportDestination": "excluded-build-output"
     },
     {
+      "path": "packages/server/dist/RconApi.d.ts",
+      "sizeBytes": 418,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/server/dist/RconApi.d.ts.map",
+      "sizeBytes": 447,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/server/dist/RconApi.js",
+      "sizeBytes": 4113,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/server/dist/RconApi.js.map",
+      "sizeBytes": 4406,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
       "path": "packages/server/dist/RoomRegistry.d.ts",
-      "sizeBytes": 1327,
+      "sizeBytes": 1384,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -149588,7 +149913,7 @@
     },
     {
       "path": "packages/server/dist/RoomRegistry.d.ts.map",
-      "sizeBytes": 1410,
+      "sizeBytes": 1461,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -149600,7 +149925,7 @@
     },
     {
       "path": "packages/server/dist/RoomRegistry.js",
-      "sizeBytes": 5671,
+      "sizeBytes": 5887,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -149612,7 +149937,7 @@
     },
     {
       "path": "packages/server/dist/RoomRegistry.js.map",
-      "sizeBytes": 6027,
+      "sizeBytes": 6308,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -149825,7 +150150,7 @@
     },
     {
       "path": "packages/shared/dist/.tsbuildinfo",
-      "sizeBytes": 97374,
+      "sizeBytes": 97554,
       "fileType": "(none)",
       "sha256": null,
       "requiredFor": [
@@ -150018,6 +150343,54 @@
     {
       "path": "packages/shared/dist/ai/ExecuteLineups.js.map",
       "sizeBytes": 5495,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ai/HltvBotImprover.d.ts",
+      "sizeBytes": 1497,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ai/HltvBotImprover.d.ts.map",
+      "sizeBytes": 996,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ai/HltvBotImprover.js",
+      "sizeBytes": 3731,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ai/HltvBotImprover.js.map",
+      "sizeBytes": 4042,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -150341,7 +150714,7 @@
     },
     {
       "path": "packages/shared/dist/console/ConVarRegistry.js",
-      "sizeBytes": 22238,
+      "sizeBytes": 23617,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -150353,7 +150726,7 @@
     },
     {
       "path": "packages/shared/dist/console/ConVarRegistry.js.map",
-      "sizeBytes": 20700,
+      "sizeBytes": 21616,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -150701,7 +151074,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts",
-      "sizeBytes": 3020,
+      "sizeBytes": 3061,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -150713,7 +151086,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts.map",
-      "sizeBytes": 1688,
+      "sizeBytes": 1711,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -150725,7 +151098,7 @@
     },
     {
       "path": "packages/shared/dist/index.js",
-      "sizeBytes": 3018,
+      "sizeBytes": 3059,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -150737,7 +151110,7 @@
     },
     {
       "path": "packages/shared/dist/index.js.map",
-      "sizeBytes": 1686,
+      "sizeBytes": 1709,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -155968,9 +156341,9 @@
     },
     {
       "path": "README.md",
-      "sizeBytes": 9271,
+      "sizeBytes": 10362,
       "fileType": ".md",
-      "sha256": "22d8d3af84fa836fa392afb59652a590217f54e59e03206a49fe3037d4365a21",
+      "sha256": "40dafd62eed08241b4962186bc2de0bf83585ad9e40477bf9a949f2324c7dc32",
       "requiredFor": [
         "documentation",
         "development"
