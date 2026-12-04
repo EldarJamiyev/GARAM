@@ -50,6 +50,9 @@ export interface InputCallbacks {
   onCancelTeamChat?: () => void; // Escape while typing team chat
   onToggleConsole?: () => void; // ~ / Backquote key
   onConsoleBindTrigger?: (keyCode: string) => boolean;
+  onToggleSpectatorXray?: () => void; // X while spectating
+  onToggleGrenadeFollow?: () => void; // Alt while spectating
+  onToggleBroadcastHud?: () => void; // O while spectating
   isVoteOpen?: () => boolean;
   onVoteCast?: (vote: 'yes' | 'no') => void;
   isRadioMenuOpen?: () => boolean;
@@ -325,7 +328,23 @@ export class InputManager {
       if (e.code === 'AltLeft' && this.uiState === 'PLAYING') {
         if (e.repeat) return;
         e.preventDefault();
-        this.callbacks.onTacticalPing?.();
+        if (this.callbacks.isSpectating?.()) {
+          this.callbacks.onToggleGrenadeFollow?.();
+        } else {
+          this.callbacks.onTacticalPing?.();
+        }
+        return;
+      }
+
+      if (e.code === 'KeyX' && this.uiState === 'PLAYING' && this.callbacks.isSpectating?.()) {
+        if (e.repeat) return;
+        this.callbacks.onToggleSpectatorXray?.();
+        return;
+      }
+
+      if (e.code === 'KeyO' && this.uiState === 'PLAYING' && this.callbacks.isSpectating?.()) {
+        if (e.repeat) return;
+        this.callbacks.onToggleBroadcastHud?.();
         return;
       }
 

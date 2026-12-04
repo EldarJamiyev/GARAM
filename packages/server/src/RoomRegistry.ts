@@ -59,6 +59,14 @@ export class RoomRegistry {
     this.reapInterval.unref(); // Prevents process hang on test exits
   }
 
+  public getExisting(roomCode: string): GameRoom | undefined {
+    let code = roomCode.toUpperCase().trim();
+    if (this.pinToRoom.has(code)) {
+      code = this.pinToRoom.get(code)!;
+    }
+    return this.rooms.get(code);
+  }
+
   public getOrCreate(roomCode?: string): { room: GameRoom; code: string } {
     let code = roomCode ? roomCode.toUpperCase().trim() : 'GRM-CITADEL';
     if (this.pinToRoom.has(code)) {

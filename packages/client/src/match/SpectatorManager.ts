@@ -20,6 +20,8 @@ export interface SpectatorMoveInput {
 export class SpectatorManager {
   public isSpectating = false;
   public mode: SpectatorCameraMode = 'CHASE';
+  public xrayEnabled = true;
+  public grenadeFollowActive = false;
   private freePos = new THREE.Vector3();
   private spectateIndex = 0;
   private bannerEl: HTMLElement | null = null;
@@ -94,11 +96,24 @@ export class SpectatorManager {
     this.lastBannerKey = '';
   }
 
+  public toggleXray(): boolean {
+    this.xrayEnabled = !this.xrayEnabled;
+    this.lastBannerKey = '';
+    return this.xrayEnabled;
+  }
+
+  public toggleGrenadeFollow(): boolean {
+    this.grenadeFollowActive = !this.grenadeFollowActive;
+    this.lastBannerKey = '';
+    return this.grenadeFollowActive;
+  }
+
   public update(
     dt: number,
     camera: THREE.PerspectiveCamera,
     bots: BotEntity[],
-    input?: SpectatorMoveInput
+    input?: SpectatorMoveInput,
+    activeGrenadePos?: THREE.Vector3 | null
   ): void {
     if (!this.isSpectating) return;
 
@@ -113,6 +128,17 @@ export class SpectatorManager {
     const livingAllies = this.getLivingAllies(bots);
     if (livingAllies.length === 0 && this.mode !== 'FREE_ROAM') {
       this.stop();
+      return;
+    }
+
+    if (this.grenadeFollowActive && activeGrenadePos) {
+      camera.position.set(
+        activeGrenadePos.x - 1.4,
+        activeGrenadePos.y + 0.9,
+        activeGrenadePos.z + 1.4
+      );
+      camera.lookAt(activeGrenadePos.x, activeGrenadePos.y, activeGrenadePos.z);
+      this.updateBanner(livingAllies[this.spectateIndex % Math.max(1, livingAllies.length)] ?? null);
       return;
     }
 
@@ -187,7 +213,7 @@ export class SpectatorManager {
     const hintSpan = document.createElement('span');
     hintSpan.style.color = '#8e959e';
     hintSpan.style.fontSize = '11px';
-    hintSpan.textContent = '[M1/M2] TEAMMATE • [SPACE] CAMERA MODE';
+    hintSpan.textContent = '[M1/M2] TEAMMATE • [SPACE] CAM • [X] X-RAY • [ALT] GRENADE';
 
     this.bannerEl.append(labelSpan, nameText, hpSpan, sepText, hintSpan);
   }

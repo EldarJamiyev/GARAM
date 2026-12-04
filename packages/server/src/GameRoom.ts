@@ -59,6 +59,9 @@ import {
   type TacticalGrenadeType,
   VoteSessionManager,
   isValidMapId,
+  MatchZyController,
+  buildValveGsiPayload,
+  type ValveGsiPayload,
 } from '@garam/shared';
 import { LagCompensation, SnapshotTarget } from './LagCompensation.js';
 
@@ -247,6 +250,7 @@ export class GameRoom {
   // Single Source of Truth: Unified MatchSimulation
   public matchSim = new MatchSimulation();
   private voteSession = new VoteSessionManager();
+  public matchZy = new MatchZyController();
 
   // Mirrored public getters/state for external inspection & snapshots
   public get round(): number {
@@ -1021,6 +1025,33 @@ export class GameRoom {
     if (packet.type === 'team_chat') {
       if (now - session.lastTeamChatMs < 300) return;
       session.lastTeamChatMs = now;
+      if (packet.text.trim().startsWith('.')) {
+        const res = this.matchZy.handleChatCommand(session.id, session.team, packet.text);
+        if (res.handled) {
+          this.broadcast({
+            type: 'radio_broadcast',
+            senderName: 'MATCHZY',
+            team: session.team,
+            text: res.notice,
+            callout: 'Tournament',
+          });
+          if (res.swapTeamsRequired) {
+            this.sessions.forEach((s) => {
+              s.team = s.team === 'Vanguard' ? 'Syndicate' : 'Vanguard';
+            });
+            this.resetRound();
+          } else if (res.startKnifeRoundRequired || res.startLiveMatchRequired) {
+            this.resetRound();
+          } else if (res.restoreSnapshot) {
+            this.matchSim.ctScore = res.restoreSnapshot.ctScore;
+            this.matchSim.tScore = res.restoreSnapshot.tScore;
+            this.matchSim.ctLossStreak = res.restoreSnapshot.ctLossStreak;
+            this.matchSim.tLossStreak = res.restoreSnapshot.tLossStreak;
+            this.resetRound();
+          }
+          return;
+        }
+      }
       this.sessions.forEach((target) => {
         if (target.team === session.team) {
           this.sendToSession(target.id, {
@@ -3319,6 +3350,147 @@ export class GameRoom {
         s.team = toggle++ % 2 === 0 ? 'Vanguard' : 'Syndicate';
       });
       this.resetRound();
+    }
+  }
+
+  public getGsiPayload(): ValveGsiPayload {
+    const players: import('@garam/shared').GsiPlayerSnapshot[] = [];
+    let slot = 1;
+    this.sessions.forEach((s) => {
+      players.push({
+        id: s.id,
+        name: s.name,
+        team: s.team,
+        observerSlot: slot++ % 10,
+        health: s.health,
+        armor: s.armor,
+        hasHelmet: s.hasHelmet,
+        hasDefuseKit: s.hasDefuseKit,
+        cash: s.cash,
+        roundKills: 0,
+        roundHeadshots: 0,
+        kills: s.kills,
+        assists: 0,
+        deaths: s.deaths,
+        mvps: 0,
+        score: s.kills * 2,
+        activeWeaponId: s.activeWeaponId,
+        weapons: [
+          {
+            name: s.activeWeaponId,
+            type: 'Rifle',
+            state: 'active',
+            ammoClip: s.currentAmmo,
+            ammoReserve: s.reserveAmmo,
+          },
+        ],
+        equipValue: WEAPONS[s.activeWeaponId]?.price ?? 0,
+      });
+    });
+    for (const b of this.bots) {
+      if (!b.active) continue;
+      const wpId = b.inventory.primaryWeaponId ?? b.inventory.secondaryWeaponId ?? 'garam-karambit';
+      players.push({
+        id: b.id,
+        name: b.name,
+        team: b.team,
+        observerSlot: slot++ % 10,
+        health: b.health,
+        armor: b.armor,
+        hasHelmet: b.hasHelmet,
+        hasDefuseKit: b.hasDefuseKit,
+        cash: b.inventory.cash,
+        roundKills: 0,
+        roundHeadshots: 0,
+        kills: b.kills,
+        assists: 0,
+        deaths: b.deaths,
+        mvps: 0,
+        score: b.kills * 2,
+        activeWeaponId: wpId,
+        weapons: [{ name: wpId, type: 'Rifle', state: 'active' }],
+        equipValue: WEAPONS[wpId]?.price ?? 0,
+      });
+    }
+    return buildValveGsiPayload({
+      mapId: this.mapId,
+      roundNumber: this.matchSim.round,
+      matchPhase: this.matchSim.phase,
+      ctScore: this.matchSim.ctScore,
+      tScore: this.matchSim.tScore,
+      ctLossStreak: this.matchSim.ctLossStreak,
+      tLossStreak: this.matchSim.tLossStreak,
+      ctTimeoutsRemaining: this.matchZy.tacticalTimeoutsRemaining.Vanguard,
+      tTimeoutsRemaining: this.matchZy.tacticalTimeoutsRemaining.Syndicate,
+      localPlayerId: players[0]?.id ?? 'observer',
+      players,
+    });
+  }
+
+  public executeRconCommand(rawCommand: string): { ok: boolean; output: string } {
+    const trimmed = rawCommand.trim();
+    if (!trimmed) return { ok: false, output: 'Empty RCON command.' };
+    const [headRaw, ...args] = trimmed.split(/\s+/);
+    const cmd = headRaw.toLowerCase();
+
+    switch (cmd) {
+      case 'status':
+        return {
+          ok: true,
+          output: `map=${this.mapId} round=${this.matchSim.round} score=${this.matchSim.ctScore}-${this.matchSim.tScore} stage=${this.matchZy.stage} humans=${this.sessions.size}`,
+        };
+      case 'say': {
+        const msg = args.join(' ').slice(0, 120);
+        this.broadcast({
+          type: 'radio_broadcast',
+          senderName: 'ADMIN',
+          team: 'Vanguard',
+          text: msg,
+          callout: 'RCON',
+        });
+        return { ok: true, output: `Broadcast: ${msg}` };
+      }
+      case 'mp_pause_match': {
+        this.matchZy.handleChatCommand('rcon', 'Vanguard', '.tech');
+        return { ok: true, output: 'Match paused (PAUSED_TECH).' };
+      }
+      case 'mp_unpause_match': {
+        this.matchZy.stage = 'LIVE';
+        return { ok: true, output: 'Match resumed (LIVE).' };
+      }
+      case 'mp_restartgame': {
+        this.resetRound();
+        return { ok: true, output: 'Round restarted via RCON.' };
+      }
+      case 'changelevel': {
+        const targetMap = args[0];
+        if (!targetMap || !isValidMapId(targetMap)) {
+          return { ok: false, output: `Invalid mapId: ${targetMap ?? ''}` };
+        }
+        this.setMap(targetMap);
+        this.resetRound();
+        return { ok: true, output: `Changed map to ${targetMap}.` };
+      }
+      case 'matchzy_forceready': {
+        this.matchZy.teamReady.Vanguard = true;
+        this.matchZy.teamReady.Syndicate = true;
+        this.matchZy.stage = 'KNIFE_ROUND';
+        this.resetRound();
+        return { ok: true, output: 'Force-started MatchZy Knife Round.' };
+      }
+      case 'matchzy_restore': {
+        const r = parseInt(args[0] ?? '0', 10);
+        const snap = this.matchZy.getRoundBackup(r);
+        if (!snap) return { ok: false, output: `No backup snapshot for round ${r}.` };
+        this.matchSim.ctScore = snap.ctScore;
+        this.matchSim.tScore = snap.tScore;
+        this.matchSim.ctLossStreak = snap.ctLossStreak;
+        this.matchSim.tLossStreak = snap.tLossStreak;
+        this.resetRound();
+        return { ok: true, output: `Restored backup round ${r} (${snap.ctScore}-${snap.tScore}).` };
+      }
+      default:
+        return { ok: false, output: `Unsupported RCON command: ${cmd}` };
     }
   }
 

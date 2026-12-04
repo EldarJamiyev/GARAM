@@ -3,6 +3,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { validateClientPacket } from '@garam/shared';
 import { RoomRegistry } from './RoomRegistry.js';
 import { handleExportRequest } from './exportRoute.js';
+import { handleTournamentHttpApi } from './RconApi.js';
 
 const rawPort = process.env.GARAM_SERVER_PORT || process.env.WS_PORT || process.env.PORT;
 const parsedPort = Number(rawPort);
@@ -99,8 +100,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': corsOrigin,
-      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Range',
+      'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Range, Authorization',
     });
     res.end();
     return;
@@ -133,6 +134,9 @@ const server = http.createServer(async (req, res) => {
         lobbies: roomRegistry.listPublicLobbies(),
       })
     );
+    return;
+  }
+  if (await handleTournamentHttpApi(req, res, roomRegistry, corsOrigin)) {
     return;
   }
   if (await handleExportRequest(req, res, corsOrigin)) {

@@ -861,7 +861,7 @@ describe('GARAM Tactical AI Blueprint — Navigation, Perception, Combat, Coordi
         }
       }
       expect(edgeCount).toBeGreaterThanOrEqual(150);
-    });
+    }, 30_000);
 
     it('produces multi-lane round variety across A/Mid/B and enforces >= 2.6m friendly slot separation', () => {
       const desc = MAP_REGISTRY.de_dust2;

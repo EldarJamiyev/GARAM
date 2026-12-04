@@ -703,5 +703,19 @@ export class ConVarRegistry {
       description: 'Start a Panorama F1/F2 match vote.',
       handler: (args, ctx) => ctx.onAction?.('callvote', args) ?? 'Called vote.',
     });
+
+    this.registerCommand({
+      name: 'broadcast_hud',
+      usage: 'broadcast_hud',
+      description: 'Toggle the Esports Broadcast Observer HUD overlay.',
+      handler: (args, ctx) => ctx.onAction?.('broadcast_hud', args) ?? 'Toggled broadcast HUD.',
+    });
+
+    this.registerCommand({
+      name: 'gsi_endpoint',
+      usage: 'gsi_endpoint [http://localhost:port/gsi]',
+      description: 'Configure Valve GSI JSON POST endpoint for OBS/tournaments.',
+      handler: (args, ctx) => ctx.onAction?.('gsi_endpoint', args) ?? 'GSI endpoint updated.',
+    });
   }
 }

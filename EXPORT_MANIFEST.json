@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12199,
-    "totalWorkspaceBytes": 8237249049,
+    "totalWorkspaceFiles": 12214,
+    "totalWorkspaceBytes": 8237328597,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3040,
-    "gitTrackedTextBytes": 1731567851,
+    "gitTrackedTextFilesCount": 3047,
+    "gitTrackedTextBytes": 1731611221,
     "gitLfsFilesCount": 6963,
     "gitLfsBytes": 6127784377,
     "excludedSecretFilesCount": 1,
-    "excludedBuildOutputFilesCount": 2195,
-    "excludedBuildOutputBytes": 377895929,
+    "excludedBuildOutputFilesCount": 2203,
+    "excludedBuildOutputBytes": 377932107,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -148093,9 +148093,9 @@
     },
     {
       "path": "packages/client/src/core/ConsoleBridge.ts",
-      "sizeBytes": 13424,
+      "sizeBytes": 13823,
       "fileType": ".ts",
-      "sha256": "c94bc6a44154c4c3e0bf0dd77123449687a9ee4d30bf76ef176364cf787740f6",
+      "sha256": "2f7a62a32131ea25c75cf6b3b730898268126bf689552386b070ce180dfceb8e",
       "requiredFor": [
         "development",
         "build",
@@ -148107,9 +148107,9 @@
     },
     {
       "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 91785,
+      "sizeBytes": 95141,
       "fileType": ".ts",
-      "sha256": "00751b3c866d71e0ffc9520b7e6b94c2318a245819701756ba7a2cc99a729bd4",
+      "sha256": "1e2d8ffe8261efc52e44f728e81542a49f33c6402b1d1d9f5330588af291ad56",
       "requiredFor": [
         "development",
         "build",
@@ -148121,9 +148121,9 @@
     },
     {
       "path": "packages/client/src/core/InputManager.ts",
-      "sizeBytes": 23543,
+      "sizeBytes": 24253,
       "fileType": ".ts",
-      "sha256": "88dd7937f49e1e54def1e89526ce22c7ea276459c941503e8d94d356f853e973",
+      "sha256": "28f51258ad975efc603340fbcd839822521546a837fca6840c38c15a27dc2c12",
       "requiredFor": [
         "development",
         "build",
@@ -148513,9 +148513,9 @@
     },
     {
       "path": "packages/client/src/match/SpectatorManager.ts",
-      "sizeBytes": 7066,
+      "sizeBytes": 7908,
       "fileType": ".ts",
-      "sha256": "9a157d561fc5130cab3467e0db97497fd5b7c1aab1482f67d1ef6353902b2882",
+      "sha256": "e6180f3640e4387e65e758f00eb671f55b8a251f6f5dfdffdd846ca620bfd43d",
       "requiredFor": [
         "development",
         "build",
@@ -148740,6 +148740,34 @@
       "sizeBytes": 2922,
       "fileType": ".ts",
       "sha256": "652b64b10cf42491e2b9f12bdb0cf3050dbd0bd451481892cad54399877430fe",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/telemetry/GsiPublisher.ts",
+      "sizeBytes": 2121,
+      "fileType": ".ts",
+      "sha256": "646eb2fc913fa50532b5ae691a21abf32a79cc3544e19550b982b47f7cc3671e",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/ui/BroadcastHudOverlay.ts",
+      "sizeBytes": 4185,
+      "fileType": ".ts",
+      "sha256": "14bf1162d199681d77e39f1c5d7022f748a1473b74005c8ef7bef9562af4f53f",
       "requiredFor": [
         "development",
         "build",
@@ -149059,9 +149087,9 @@
     },
     {
       "path": "packages/client/src/utility/UtilityManager.ts",
-      "sizeBytes": 26329,
+      "sizeBytes": 26560,
       "fileType": ".ts",
-      "sha256": "39f5ba41fb0045b14599f7f50cd382bb827f77a6641f35b1fd762c043e53e7bb",
+      "sha256": "3eef4d86a22fe70de57164fb8154003984c624a5c084fce5a608b0933cc1e903",
       "requiredFor": [
         "development",
         "build",
@@ -149605,6 +149633,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/server/src/__tests__/rcon-and-matchzy.test.ts",
+      "sizeBytes": 1511,
+      "fileType": ".ts",
+      "sha256": "b4e7651af265f0a6f20c16cb4d1408c9a8374e51074fc59967473f596e6a0c72",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/server/src/__tests__/registry.test.ts",
       "sizeBytes": 2600,
       "fileType": ".ts",
@@ -149646,9 +149687,9 @@
     },
     {
       "path": "packages/server/src/GameRoom.ts",
-      "sizeBytes": 108607,
+      "sizeBytes": 114640,
       "fileType": ".ts",
-      "sha256": "7e3bf786e5d1af748badf8716bd466fab666e79557b528510b9c2f7d56cfba64",
+      "sha256": "2d4c938e152345876f57fb491ba4422f4b568ab3d718dc2e1c22859b4d44e8ed",
       "requiredFor": [
         "development",
         "build",
@@ -149660,9 +149701,9 @@
     },
     {
       "path": "packages/server/src/index.ts",
-      "sizeBytes": 8851,
+      "sizeBytes": 9019,
       "fileType": ".ts",
-      "sha256": "22949f92d4b0667b4447ed641e3aabe3c66cc8118b4d5980c07e0e448cff478f",
+      "sha256": "bbdf1457da57077d9f1c08b1f8ec9db8cd30cddcd5c1757aee65b8626e1c4638",
       "requiredFor": [
         "development",
         "build",
@@ -149687,10 +149728,24 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/server/src/RoomRegistry.ts",
-      "sizeBytes": 5800,
+      "path": "packages/server/src/RconApi.ts",
+      "sizeBytes": 3997,
       "fileType": ".ts",
-      "sha256": "47e4bd4e45fd051ccc38e8b31298031161f8399c37ccf9d6039b355e9e8b73d0",
+      "sha256": "1515ff4bc0c19e9c64b59b642ae387f5710c7fb2c6350f1da4e1d8dd3b92ea43",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/server/src/RoomRegistry.ts",
+      "sizeBytes": 6029,
+      "fileType": ".ts",
+      "sha256": "616f8e85b9b2dd93d3c6dbf8deedb955568adb573d63ca31a215ceb62001ba61",
       "requiredFor": [
         "development",
         "build",
@@ -149715,7 +149770,7 @@
     },
     {
       "path": "packages/shared/dist/.tsbuildinfo",
-      "sizeBytes": 96947,
+      "sizeBytes": 97374,
       "fileType": "(none)",
       "sha256": null,
       "requiredFor": [
@@ -150231,7 +150286,7 @@
     },
     {
       "path": "packages/shared/dist/console/ConVarRegistry.js",
-      "sizeBytes": 21613,
+      "sizeBytes": 22238,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -150243,7 +150298,7 @@
     },
     {
       "path": "packages/shared/dist/console/ConVarRegistry.js.map",
-      "sizeBytes": 20270,
+      "sizeBytes": 20700,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -150591,7 +150646,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts",
-      "sizeBytes": 2919,
+      "sizeBytes": 3020,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -150603,7 +150658,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts.map",
-      "sizeBytes": 1642,
+      "sizeBytes": 1688,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -150615,7 +150670,7 @@
     },
     {
       "path": "packages/shared/dist/index.js",
-      "sizeBytes": 2917,
+      "sizeBytes": 3018,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -150627,7 +150682,7 @@
     },
     {
       "path": "packages/shared/dist/index.js.map",
-      "sizeBytes": 1640,
+      "sizeBytes": 1686,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -152798,6 +152853,102 @@
       "exportDestination": "excluded-build-output"
     },
     {
+      "path": "packages/shared/dist/telemetry/GsiPayloadBuilder.d.ts",
+      "sizeBytes": 4111,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/telemetry/GsiPayloadBuilder.d.ts.map",
+      "sizeBytes": 4136,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/telemetry/GsiPayloadBuilder.js",
+      "sizeBytes": 5195,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/telemetry/GsiPayloadBuilder.js.map",
+      "sizeBytes": 5213,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/tournament/MatchZyController.d.ts",
+      "sizeBytes": 1337,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/tournament/MatchZyController.d.ts.map",
+      "sizeBytes": 1249,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/tournament/MatchZyController.js",
+      "sizeBytes": 7323,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/tournament/MatchZyController.js.map",
+      "sizeBytes": 5838,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
       "path": "packages/shared/dist/ui/CrosshairShareCode.d.ts",
       "sizeBytes": 583,
       "fileType": ".d.ts",
@@ -153054,6 +153205,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/__tests__/gsi-and-matchzy.test.ts",
+      "sizeBytes": 3791,
+      "fileType": ".ts",
+      "sha256": "6a4e45308e9ccc970836480f0633b850eee532aff5621793d5f8e6c1a55690ba",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/__tests__/hitboxes-locomotion-p2.test.ts",
       "sizeBytes": 3472,
       "fileType": ".ts",
@@ -153224,9 +153388,9 @@
     },
     {
       "path": "packages/shared/src/__tests__/tactical-ai-blueprint.test.ts",
-      "sizeBytes": 36829,
+      "sizeBytes": 36837,
       "fileType": ".ts",
-      "sha256": "9e82eca9e3a6a3988e2947dd249bca572bfe492344bc6d8a44f6446b00455d6f",
+      "sha256": "15c6e2c7edadc14afcf6e90cf5bd72b51d8b8308edca3a3478947846c05f49ce",
       "requiredFor": [
         "testing",
         "development"
@@ -153416,9 +153580,9 @@
     },
     {
       "path": "packages/shared/src/console/ConVarRegistry.ts",
-      "sizeBytes": 20584,
+      "sizeBytes": 21147,
       "fileType": ".ts",
-      "sha256": "72365576c798f9f2cff944f555df63664ede6983cad8fb037c13ed9a64f0f2f6",
+      "sha256": "bc3967acd0fa21c7a227a97c5d78dda0b7f2e49d892a2833547abc10bec3b368",
       "requiredFor": [
         "development",
         "build",
@@ -153528,9 +153692,9 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "sizeBytes": 2900,
+      "sizeBytes": 3001,
       "fileType": ".ts",
-      "sha256": "a8c91126a120ac31d2bf1206475eedc7dc2c92da5302d654d1c3674b9a8e3fef",
+      "sha256": "734fa0f53e487dcba54f89af28ee877aa98aac401f165372c95068e90cf02464",
       "requiredFor": [
         "development",
         "build",
@@ -154161,6 +154325,34 @@
       "sizeBytes": 3076,
       "fileType": ".ts",
       "sha256": "92f59f2cb9734c4df3af23222ae0bdfc399afd0211a1130fe77d74e30fefa106",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/telemetry/GsiPayloadBuilder.ts",
+      "sizeBytes": 7881,
+      "fileType": ".ts",
+      "sha256": "cd07d9065f9b1b40724f4c79f8334bb2f7f34f3a15c80f9f9627a4ee507e3dc6",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/tournament/MatchZyController.ts",
+      "sizeBytes": 7244,
+      "fileType": ".ts",
+      "sha256": "4f23bb1b56907367f1fd0851ca874c8d7a94afd28b5e4f5958aa1e3f87afd7ef",
       "requiredFor": [
         "development",
         "build",

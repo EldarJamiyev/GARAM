@@ -818,4 +818,10 @@ export class UtilityManager {
 
     return occluders;
   }
+
+  public getActiveProjectilePosition(): THREE.Vector3 | null {
+    if (this.thrownGrenades.length === 0) return null;
+    const latest = this.thrownGrenades[this.thrownGrenades.length - 1];
+    return latest.position.clone();
+  }
 }

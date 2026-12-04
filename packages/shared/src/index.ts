@@ -69,3 +69,5 @@ export * from './console/ConVarRegistry.js';
 export * from './economy/InspectLinkCodec.js';
 export * from './economy/LocalGameCoordinator.js';
 export * from './simulation/VoteSession.js';
+export * from './telemetry/GsiPayloadBuilder.js';
+export * from './tournament/MatchZyController.js';

@@ -356,6 +356,15 @@ export class ConsoleBridge {
         });
         return ok ? `Started offline vote: ${issue}` : 'Vote already active or unavailable.';
       }
+      case 'broadcast_hud': {
+        this.ctx.broadcastHud?.toggle();
+        return `Broadcast Observer HUD: ${this.ctx.broadcastHud?.isVisible ? 'ON' : 'OFF'}`;
+      }
+      case 'gsi_endpoint': {
+        const url = args[0]?.trim() || null;
+        this.ctx.gsiPublisher?.setEndpoint(url);
+        return url ? `GSI POST endpoint set to ${url}` : 'Cleared external GSI POST endpoint.';
+      }
     }
   }
 }

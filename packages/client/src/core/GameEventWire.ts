@@ -86,6 +86,8 @@ import {
 } from '../ui/TeamLoadoutTracker.js';
 import { ConsoleBridge } from './ConsoleBridge.js';
 import { VotePanelUI } from '../ui/VotePanelUI.js';
+import { GsiPublisher } from '../telemetry/GsiPublisher.js';
+import { BroadcastHudOverlay } from '../ui/BroadcastHudOverlay.js';
 
 export interface GameContext {
   canvas: HTMLCanvasElement;
@@ -141,6 +143,8 @@ export interface GameContext {
   noclipActive?: { value: boolean };
   consoleBridge?: ConsoleBridge;
   votePanel?: VotePanelUI;
+  gsiPublisher?: GsiPublisher;
+  broadcastHud?: BroadcastHudOverlay;
 }
 
 const _boostCarriersScratch: BoostCarrierActor[] = [];
@@ -429,6 +433,7 @@ export function presentMatchEndMvp(
   ctx.isInteracting.value = false;
   ctx.hud.setTeamChatInputOpen(false);
   ctx.radioComms?.toggleMenu(false);
+
   if (ctx.buyMenuUI?.isOpen) {
     const buyMenu = document.getElementById('buy-menu');
     if (buyMenu) buyMenu.style.display = 'none';
@@ -649,6 +654,12 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
         }
       },
     });
+  }
+  if (!ctx.gsiPublisher) {
+    ctx.gsiPublisher = new GsiPublisher();
+  }
+  if (!ctx.broadcastHud) {
+    ctx.broadcastHud = new BroadcastHudOverlay();
   }
   ctx.weaponController?.setBreakableManager(ctx.breakableProps);
   bindTeamChatAndMvpModals(ctx);
@@ -1734,6 +1745,20 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
     isVoteOpen: () => Boolean(ctx.votePanel?.isActive),
     onVoteCast: (vote: 'yes' | 'no') =>
       ctx.votePanel?.castVote(vote, Boolean(ctx.networkClient?.isConnected)),
+    onToggleSpectatorXray: () => {
+      const on = ctx.spectator.toggleXray();
+      ctx.hud.addRadioMessage(`Spectator X-Ray [X]: ${on ? 'ON' : 'OFF'}`);
+    },
+    onToggleGrenadeFollow: () => {
+      const on = ctx.spectator.toggleGrenadeFollow();
+      ctx.hud.addRadioMessage(`Spectator Grenade Cam [Alt]: ${on ? 'FOLLOW' : 'OFF'}`);
+    },
+    onToggleBroadcastHud: () => {
+      ctx.broadcastHud?.toggle();
+      ctx.hud.addRadioMessage(
+        `Broadcast Observer HUD [O]: ${ctx.broadcastHud?.isVisible ? 'ON' : 'OFF'}`
+      );
+    },
     onCycleRadarZoom: () => {
       const z = ctx.radar.cycleZoom();
       ctx.hud.addRadioMessage(`Radar Zoom: ${z.toFixed(2)}x`);
@@ -2261,7 +2286,13 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   );
 
   if (ctx.spectator.isSpectating) {
-    ctx.spectator.update(frameDelta, worldCamera, ctx.bots, inputMgr.input);
+    ctx.spectator.update(
+      frameDelta,
+      worldCamera,
+      ctx.bots,
+      inputMgr.input,
+      ctx.utilityManager.getActiveProjectilePosition()
+    );
     ctx.sceneManager?.updateFirstPersonBody({
       feetX: s.interpX,
       feetY: s.playerFeet.y,
@@ -2430,6 +2461,80 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
       rm.ctScore,
       rm.tScore
     );
+  }
+
+  if (ctx.gsiPublisher) {
+    const gsiPlayers = [
+      {
+        id: 'local',
+        name: settingsStore.settings.callsign || 'Operator',
+        team: settingsStore.settings.faction,
+        observerSlot: 0,
+        health: ctx.playerManager.playerHealth,
+        armor: ctx.economy.armor,
+        hasHelmet: ctx.economy.hasHelmet,
+        hasDefuseKit: ctx.economy.hasDefuseKit,
+        cash: ctx.economy.cash,
+        roundKills: ctx.hud.roundKillCount,
+        roundHeadshots: 0,
+        kills: ctx.playerManager.kills,
+        assists: 0,
+        deaths: ctx.playerManager.deaths,
+        mvps: 0,
+        score: ctx.playerManager.kills * 2,
+        activeWeaponId: activeWp.id,
+        weapons: [
+          {
+            name: activeWp.id,
+            type: activeWp.category,
+            state: 'active' as const,
+            ammoClip: activeSlotState.currentAmmo,
+            ammoReserve: activeSlotState.reserveAmmo,
+          },
+        ],
+        equipValue: activeWp.price,
+      },
+      ...ctx.bots.map((b, idx) => {
+        const bWp = b.weaponId || 'garam-47';
+        return {
+          id: b.id,
+          name: b.name,
+          team: b.team,
+          observerSlot: (idx + 1) % 10,
+          health: b.health,
+          armor: b.armor,
+          hasHelmet: b.hasHelmet,
+          hasDefuseKit: Boolean(b.hasDefuseKit),
+          cash: 0,
+          roundKills: 0,
+          roundHeadshots: 0,
+          kills: b.kills,
+          assists: 0,
+          deaths: b.deaths,
+          mvps: 0,
+          score: b.kills * 2,
+          activeWeaponId: bWp,
+          weapons: [{ name: bWp, type: 'rifle', state: 'active' as const }],
+          equipValue: WEAPONS[bWp]?.price ?? 0,
+        };
+      }),
+    ];
+    const emittedGsi = ctx.gsiPublisher.publish({
+      mapId: settingsStore.settings.mapId,
+      roundNumber: rm.roundNumber,
+      matchPhase: rm.phase === 'BOMB_ARMED' ? 'ROUND_LIVE' : rm.phase,
+      ctScore: rm.ctScore,
+      tScore: rm.tScore,
+      ctLossStreak: rm.matchSim.ctLossStreak,
+      tLossStreak: rm.matchSim.tLossStreak,
+      bombState: rm.isBombPlanted ? 'planted' : 'carried',
+      bombCountdown: rm.isBombPlanted ? rm.phaseTimer : undefined,
+      localPlayerId: 'local',
+      players: gsiPlayers,
+    });
+    if (emittedGsi && ctx.broadcastHud?.isVisible) {
+      ctx.broadcastHud.updateFromGsi(emittedGsi);
+    }
   }
 
   if (ctx.buyMenuUI?.isOpen) {
