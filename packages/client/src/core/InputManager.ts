@@ -50,6 +50,8 @@ export interface InputCallbacks {
   onCancelTeamChat?: () => void; // Escape while typing team chat
   onToggleConsole?: () => void; // ~ / Backquote key
   onConsoleBindTrigger?: (keyCode: string) => boolean;
+  isVoteOpen?: () => boolean;
+  onVoteCast?: (vote: 'yes' | 'no') => void;
   isRadioMenuOpen?: () => boolean;
   isSpectating?: () => boolean;
 }
@@ -258,6 +260,22 @@ export class InputManager {
 
       if (this.uiState === 'GAME_OVER') {
         return;
+      }
+
+      // Panorama F1/F2 Vote Priority when an active vote prompt is on screen
+      if (this.callbacks.isVoteOpen?.()) {
+        if (e.code === 'F1') {
+          if (e.repeat) return;
+          e.preventDefault();
+          this.callbacks.onVoteCast?.('yes');
+          return;
+        }
+        if (e.code === 'F2') {
+          if (e.repeat) return;
+          e.preventDefault();
+          this.callbacks.onVoteCast?.('no');
+          return;
+        }
       }
 
       // F1 Auto-Buy & F4 Re-Buy

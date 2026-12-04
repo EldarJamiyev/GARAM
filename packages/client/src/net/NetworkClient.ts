@@ -96,6 +96,17 @@ export interface NetworkClientCallbacks {
     pos: { x: number; y: number; z: number };
     normal: { x: number; y: number; z: number };
   }) => void;
+  onVoteState?: (payload: {
+    active: boolean;
+    issue?: string;
+    title?: string;
+    callerName?: string;
+    yesVotes: number;
+    noVotes: number;
+    yesRequired: number;
+    secondsLeft: number;
+    result?: 'passed' | 'failed';
+  }) => void;
 }
 
 /**
@@ -500,6 +511,19 @@ export class NetworkClient {
     this.send({ type: 'spray_logo', emblemId, pos, normal });
   }
 
+  public sendCallVote(
+    issue: 'timeout' | 'changelevel' | 'kick' | 'scramble' | 'surrender',
+    target?: string
+  ): void {
+    if (!this.isConnected) return;
+    this.send({ type: 'call_vote', issue, ...(target ? { target } : {}) });
+  }
+
+  public sendCastVote(vote: 'yes' | 'no'): void {
+    if (!this.isConnected) return;
+    this.send({ type: 'cast_vote', vote });
+  }
+
   public sendBreakableHit(blockId: string, damage: number): void {
     if (!this.isConnected) return;
     this.send({ type: 'breakable_hit', blockId, damage });
@@ -693,6 +717,21 @@ export class NetworkClient {
         emblemId: packet.emblemId,
         pos: packet.pos,
         normal: packet.normal,
+      });
+      return;
+    }
+
+    if (packet.type === 'vote_state') {
+      this.callbacks.onVoteState?.({
+        active: packet.active,
+        issue: packet.issue,
+        title: packet.title,
+        callerName: packet.callerName,
+        yesVotes: packet.yesVotes,
+        noVotes: packet.noVotes,
+        yesRequired: packet.yesRequired,
+        secondsLeft: packet.secondsLeft,
+        result: packet.result,
       });
       return;
     }

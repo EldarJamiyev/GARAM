@@ -66,6 +66,8 @@ export type ClientPacket =
   | { type: 'team_chat'; text: string }
   | { type: 'spray_logo'; emblemId: string; pos: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number } }
   | { type: 'breakable_hit'; blockId: string; damage: number }
+  | { type: 'call_vote'; issue: 'timeout' | 'changelevel' | 'kick' | 'scramble' | 'surrender'; target?: string }
+  | { type: 'cast_vote'; vote: 'yes' | 'no' }
   | { type: 'ping'; timestamp: number }
   | { type: 'pong_challenge'; nonce: number };
 
@@ -83,5 +85,6 @@ export type ServerPacket =
   | { type: 'team_chat_broadcast'; senderId: string; senderName: string; team: 'Vanguard' | 'Syndicate'; text: string }
   | { type: 'breakable_broken'; blockId: string }
   | { type: 'spray_event'; emblemId: string; pos: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number } }
+  | { type: 'vote_state'; active: boolean; issue?: string; title?: string; callerName?: string; yesVotes: number; noVotes: number; yesRequired: number; secondsLeft: number; result?: 'passed' | 'failed' }
   | { type: 'ping_challenge'; nonce: number }
   | { type: 'pong'; clientTimestamp: number; serverTimestamp: number };

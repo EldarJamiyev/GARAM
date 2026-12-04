@@ -274,15 +274,35 @@ export function getCs2goKnifeViewmodelUrl(knifeId: string): string {
 export const CS2GO_MAP_SLUG: Partial<Record<string, string>> = {
   de_dust2: 'dust2',
   de_mirage: 'mirage',
+  de_inferno: 'inferno',
+  de_nuke: 'nuke',
+  de_vertigo: 'vertigo',
+  de_anubis: 'anubis',
+  de_ancient: 'ancient',
+  de_cache: 'cache',
+  cs_office: 'cs_office',
+  cs_office_glb: 'cs_office_glb',
+  cs_assault: 'cs_assault',
+  cs_italy: 'cs_italy',
+  fy_snow: 'fy_snow',
+  cs2_dust2: 'cs2_dust2',
+  cs2_inferno: 'cs2_inferno',
+  cs2_nuke: 'cs2_nuke',
 };
 
+const LOCAL_RADAR_LOWER_LAYERS: ReadonlySet<string> = new Set([
+  'de_nuke',
+  'cs2_nuke',
+  'de_vertigo',
+  'de_anubis',
+]);
+
 export function getCs2goMapRadarUrl(mapId: string, lower = false): string | null {
-  const slug = CS2GO_MAP_SLUG[mapId];
-  if (!slug) return null;
-  if (lower && (slug === 'nuke' || slug === 'vertigo')) {
-    return resolveCs2goUrl(`/models/maps/${slug}-lower-radar.png`);
+  if (!CS2GO_MAP_SLUG[mapId]) return null;
+  if (lower && LOCAL_RADAR_LOWER_LAYERS.has(mapId)) {
+    return `/maps/radars/${mapId}_lower.png`;
   }
-  return resolveCs2goUrl(`/models/maps/${slug}-radar.png`);
+  return `/maps/radars/${mapId}.png`;
 }
 
 export function getCs2goMapSkyHdrUrl(mapId: string): string {

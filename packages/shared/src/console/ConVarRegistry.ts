@@ -696,5 +696,12 @@ export class ConVarRegistry {
       description: 'Import and apply a CS2 crosshair share code directly.',
       handler: (args, ctx) => ctx.onAction?.('cl_apply_crosshair_code', args) ?? 'Applied crosshair code.',
     });
+
+    this.registerCommand({
+      name: 'callvote',
+      usage: 'callvote <timeout|changelevel|kick|scramble|surrender> [target]',
+      description: 'Start a Panorama F1/F2 match vote.',
+      handler: (args, ctx) => ctx.onAction?.('callvote', args) ?? 'Called vote.',
+    });
   }
 }

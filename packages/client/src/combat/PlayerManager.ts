@@ -575,7 +575,14 @@ export class PlayerManager {
     headshot: boolean,
     _weaponName: string,
     reward: number,
-    bots: BotEntity[]
+    bots: BotEntity[],
+    modifiers?: {
+      isWallbang?: boolean;
+      isNoScope?: boolean;
+      isAirborne?: boolean;
+      isThroughSmoke?: boolean;
+      isAttackerFlashed?: boolean;
+    }
   ): void {
     this.kills++;
     this.economy.addCash(reward);
@@ -596,6 +603,12 @@ export class PlayerManager {
       this._dropDir
     );
     const activeWeaponId = this.inventory.getActiveWeapon().id;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const hasFlashAssist =
+      victimBot.lastFlashedUntilMs !== undefined &&
+      nowMs <= victimBot.lastFlashedUntilMs &&
+      victimBot.lastFlashedByName &&
+      victimBot.lastFlashedByName !== killerName;
     this.hud.addKillEntry({
       killer: killerName,
       killerTeam: settingsStore.settings.faction,
@@ -603,6 +616,17 @@ export class PlayerManager {
       victimTeam: victimBot.team,
       weaponId: activeWeaponId,
       isHeadshot: headshot,
+      isWallbang: modifiers?.isWallbang,
+      isNoScope: modifiers?.isNoScope,
+      isAirborne: modifiers?.isAirborne,
+      isThroughSmoke: modifiers?.isThroughSmoke,
+      isAttackerFlashed: modifiers?.isAttackerFlashed,
+      ...(hasFlashAssist
+        ? {
+            flashAssisterName: victimBot.lastFlashedByName,
+            flashAssisterTeam: victimBot.lastFlashedByTeam,
+          }
+        : {}),
       isLocalInvolved: true,
     });
     this.hud.recordRoundKill(headshot);

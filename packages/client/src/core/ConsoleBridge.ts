@@ -334,6 +334,28 @@ export class ConsoleBridge {
         settingsStore.update('consoleBinds', this.registry.getBinds());
         return '';
       }
+      case 'callvote': {
+        const rawIssue = (args[0] ?? 'timeout').toLowerCase();
+        const valid = ['timeout', 'changelevel', 'kick', 'scramble', 'surrender'];
+        const issue = (valid.includes(rawIssue) ? rawIssue : 'timeout') as
+          | 'timeout'
+          | 'changelevel'
+          | 'kick'
+          | 'scramble'
+          | 'surrender';
+        const target = args[1];
+        if (this.ctx.networkClient?.isConnected) {
+          this.ctx.networkClient.sendCallVote(issue, target);
+          return `Requested online vote (${issue}${target ? ` ${target}` : ''}).`;
+        }
+        const ok = this.ctx.votePanel?.startOfflineVote({
+          callerName: settingsStore.settings.callsign || 'Operator',
+          team: settingsStore.settings.faction,
+          issue,
+          target,
+        });
+        return ok ? `Started offline vote: ${issue}` : 'Vote already active or unavailable.';
+      }
     }
   }
 }

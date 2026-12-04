@@ -15,6 +15,7 @@ import {
   type SmokeCarveWeaponKind,
 } from '@garam/shared';
 import { ProceduralAudio } from '../audio/ProceduralAudio.js';
+import { settingsStore } from '../core/SettingsStore.js';
 import { BotEntity } from '../maps/DeCitadelMap.js';
 import { AssetManager } from '../render/AssetManager.js';
 import { kutuzaCatalog, getKutuzaUrls } from '../render/KutuzaAssetCatalog.js';
@@ -687,7 +688,11 @@ export class UtilityManager {
       const dist = _botEye.distanceTo(flashPos);
       if (dist <= 28) {
         if (hasLineOfSight(_botEye, flashPos, blocks, smokeOccluders, spatialGrid)) {
-          bot.lastShotTime = performance.now() + 2500;
+          const nowMs = performance.now();
+          bot.lastShotTime = nowMs + 2500;
+          bot.lastFlashedUntilMs = nowMs + 3500;
+          bot.lastFlashedByName = settingsStore.settings.callsign || 'Operator';
+          bot.lastFlashedByTeam = settingsStore.settings.faction;
         }
       }
     }

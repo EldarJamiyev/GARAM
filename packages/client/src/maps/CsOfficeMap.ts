@@ -37,6 +37,9 @@ export interface BotEntity {
   vx: number;
   vz: number;
   weaponId?: string;
+  lastFlashedUntilMs?: number;
+  lastFlashedByName?: string;
+  lastFlashedByTeam?: 'Vanguard' | 'Syndicate';
 }
 
 export interface MapBuildResult {

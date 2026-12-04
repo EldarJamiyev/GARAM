@@ -319,6 +319,28 @@ export function validateClientPacket(raw: unknown): ClientPacket | null {
       return { type: 'breakable_hit', blockId: packet.blockId, damage: packet.damage };
     }
 
+    case 'call_vote': {
+      const validIssues = new Set(['timeout', 'changelevel', 'kick', 'scramble', 'surrender']);
+      if (typeof packet.issue !== 'string' || !validIssues.has(packet.issue)) return null;
+      let target: string | undefined;
+      if (packet.target !== undefined) {
+        if (typeof packet.target !== 'string' || !/^[a-zA-Z0-9_\-\s]{1,32}$/.test(packet.target)) {
+          return null;
+        }
+        target = packet.target.trim();
+      }
+      return {
+        type: 'call_vote',
+        issue: packet.issue as 'timeout' | 'changelevel' | 'kick' | 'scramble' | 'surrender',
+        ...(target ? { target } : {}),
+      };
+    }
+
+    case 'cast_vote': {
+      if (packet.vote !== 'yes' && packet.vote !== 'no') return null;
+      return { type: 'cast_vote', vote: packet.vote };
+    }
+
     case 'ping': {
       if (typeof packet.timestamp !== 'number' || !Number.isFinite(packet.timestamp)) {
         return null;

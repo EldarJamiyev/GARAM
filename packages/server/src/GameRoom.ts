@@ -57,6 +57,8 @@ import {
   type BotDifficulty,
   type BotFiringPolicy,
   type TacticalGrenadeType,
+  VoteSessionManager,
+  isValidMapId,
 } from '@garam/shared';
 import { LagCompensation, SnapshotTarget } from './LagCompensation.js';
 
@@ -244,6 +246,7 @@ export class GameRoom {
 
   // Single Source of Truth: Unified MatchSimulation
   public matchSim = new MatchSimulation();
+  private voteSession = new VoteSessionManager();
 
   // Mirrored public getters/state for external inspection & snapshots
   public get round(): number {
@@ -1057,6 +1060,37 @@ export class GameRoom {
         }
         this.broadcast({ type: 'breakable_broken', blockId: packet.blockId });
       }
+      return;
+    }
+
+    if (packet.type === 'call_vote') {
+      const voters = Array.from(this.sessions.values()).map((s) => s.id);
+      const started = this.voteSession.startVote({
+        callerId: session.id,
+        callerName: session.name,
+        team: session.team,
+        issue: packet.issue,
+        target: packet.target,
+        eligibleVoterIds: voters,
+      });
+      if (started.ok && started.state) {
+        this.broadcastVoteState(started.state);
+        if (!started.state.active && started.state.result === 'passed') {
+          this.applyPassedVote(started.state.issue, started.state.target);
+        }
+      }
+      return;
+    }
+
+    if (packet.type === 'cast_vote') {
+      const cast = this.voteSession.castVote(session.id, packet.vote);
+      if (cast.accepted && cast.state) {
+        this.broadcastVoteState(cast.state);
+        if (!cast.state.active && cast.state.result === 'passed') {
+          this.applyPassedVote(cast.state.issue, cast.state.target);
+        }
+      }
+      return;
     }
   }
 
@@ -2666,6 +2700,13 @@ export class GameRoom {
     this.tick++;
     this.simTimeSec += this.TICK_DT;
     const now = simNowMs ?? Date.now();
+    const voteTick = this.voteSession.tick(this.TICK_DT);
+    if (voteTick && !voteTick.active) {
+      this.broadcastVoteState(voteTick);
+      if (voteTick.result === 'passed') {
+        this.applyPassedVote(voteTick.issue, voteTick.target);
+      }
+    }
 
     // Prune expired smoke volumes and sync dynamic voxel hole clocks
     if (this.activeSmokes.length > 0) {
@@ -3230,6 +3271,54 @@ export class GameRoom {
     const s = this.sessions.get(sessionId);
     if (s && s.ws && s.ws.readyState === WebSocket.OPEN && (s.ws.bufferedAmount ?? 0) <= MAX_BACKPRESSURE_BYTES) {
       s.ws.send(JSON.stringify(packet));
+    }
+  }
+
+  private broadcastVoteState(st: import('@garam/shared').VoteSessionState): void {
+    this.broadcast({
+      type: 'vote_state',
+      active: st.active,
+      issue: st.issue,
+      title: st.title,
+      callerName: st.callerName,
+      yesVotes: st.yesVotes,
+      noVotes: st.noVotes,
+      yesRequired: st.yesRequired,
+      secondsLeft: Math.ceil(st.secondsLeft),
+      ...(st.result ? { result: st.result } : {}),
+    });
+  }
+
+  private applyPassedVote(issue: import('@garam/shared').VoteIssueKind, target?: string): void {
+    if (issue === 'timeout') {
+      this.matchSim.phaseTimer += 60;
+      this.broadcast({
+        type: 'radio_broadcast',
+        senderName: 'SERVER',
+        team: 'Vanguard',
+        text: 'Tactical Timeout (+60s freeze/round buffer) passed.',
+        callout: 'Server',
+      });
+    } else if (issue === 'changelevel' && target && isValidMapId(target)) {
+      this.setMap(target);
+      this.resetRound();
+    } else if (issue === 'kick' && target) {
+      for (const s of this.sessions.values()) {
+        if (s.name.toLowerCase() === target.toLowerCase()) {
+          try {
+            s.ws.close(1000, 'Vote kicked');
+          } catch {
+            // ignore
+          }
+          break;
+        }
+      }
+    } else if (issue === 'scramble') {
+      let toggle = 0;
+      this.sessions.forEach((s) => {
+        s.team = toggle++ % 2 === 0 ? 'Vanguard' : 'Syndicate';
+      });
+      this.resetRound();
     }
   }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   WeaponDef,
   MapBlockCollider,
+  SmokeOccluder,
   SpatialGrid,
   executeTacticalRaycast,
   executeShotgunRaycast,
@@ -79,8 +80,57 @@ function getEligibleMapMeshes(mapRoot: THREE.Object3D): THREE.Mesh[] {
 
 export type ScopeOverlayMode = 'none' | 'sniper' | 'optical-aug' | 'optical-sg553';
 
+export interface KillModifierFlags {
+  isWallbang?: boolean;
+  isNoScope?: boolean;
+  isAirborne?: boolean;
+  isThroughSmoke?: boolean;
+  isAttackerFlashed?: boolean;
+}
+
+function didSegmentIntersectSmoke(
+  origin: THREE.Vector3,
+  endPoint: THREE.Vector3,
+  smokes: readonly SmokeOccluder[]
+): boolean {
+  if (smokes.length === 0) return false;
+  const abx = endPoint.x - origin.x;
+  const aby = endPoint.y - origin.y;
+  const abz = endPoint.z - origin.z;
+  const abLenSq = abx * abx + aby * aby + abz * abz;
+  if (abLenSq < 1e-6) return false;
+  for (let i = 0; i < smokes.length; i++) {
+    const cloud = smokes[i];
+    const r = cloud.radius || 3.8;
+    const t = Math.max(
+      0,
+      Math.min(
+        1,
+        ((cloud.center.x - origin.x) * abx +
+          (cloud.center.y - origin.y) * aby +
+          (cloud.center.z - origin.z) * abz) /
+          abLenSq
+      )
+    );
+    const dx = origin.x + abx * t - cloud.center.x;
+    const dy = origin.y + aby * t - cloud.center.y;
+    const dz = origin.z + abz * t - cloud.center.z;
+    if (dx * dx + dy * dy + dz * dz <= r * r) return true;
+  }
+  return false;
+}
+
 export interface WeaponCombatCallbacks {
-  onKill: (killerName: string, victimBot: BotEntity, headshot: boolean, weaponName: string, reward: number) => void;
+  onKill: (
+    killerName: string,
+    victimBot: BotEntity,
+    headshot: boolean,
+    weaponName: string,
+    reward: number,
+    modifiers?: KillModifierFlags
+  ) => void;
+  getSmokeOccluders?: () => SmokeOccluder[];
+  isLocalFlashed?: () => boolean;
   onCameraPunch: (pitchKick: number, yawKick?: number) => void;
   onScopeChanged: (zoomStage: number, fov: number, sens: number, scopeMode?: ScopeOverlayMode) => void;
   onUtilityThrown: () => void;
@@ -440,7 +490,12 @@ export class WeaponController {
         this.effects.spawnDamagePopup(agg.hitPt, Math.round(agg.hp), agg.headshot);
         if (victim.health <= 0) {
           victim.isDead = true;
-          this.callbacks.onKill(callsign, victim, agg.headshot, weapon.name, weapon.killReward);
+          const smokes = this.callbacks.getSmokeOccluders?.() ?? [];
+          this.callbacks.onKill(callsign, victim, agg.headshot, weapon.name, weapon.killReward, {
+            isAirborne: !isGrounded,
+            isAttackerFlashed: Boolean(this.callbacks.isLocalFlashed?.()),
+            isThroughSmoke: didSegmentIntersectSmoke(eyePos, agg.hitPt, smokes),
+          });
         }
       });
     } else {
@@ -482,6 +537,7 @@ export class WeaponController {
       }
 
       if (hits.length > 0) {
+        let wallBarriersPassed = 0;
         for (const hit of hits) {
           _hitVec.set(hit.point.x, hit.point.y, hit.point.z);
           _terminalPoint.copy(_hitVec);
@@ -554,10 +610,18 @@ export class WeaponController {
 
               if (victim.health <= 0) {
                 victim.isDead = true;
-                this.callbacks.onKill(callsign, victim, !!hit.isHeadshot, weapon.name, weapon.killReward);
+                const smokes = this.callbacks.getSmokeOccluders?.() ?? [];
+                this.callbacks.onKill(callsign, victim, !!hit.isHeadshot, weapon.name, weapon.killReward, {
+                  isWallbang: wallBarriersPassed > 0,
+                  isNoScope: weapon.category === 'sniper' && !wasScoped,
+                  isAirborne: !isGrounded,
+                  isThroughSmoke: didSegmentIntersectSmoke(eyePos, _hitVec, smokes),
+                  isAttackerFlashed: Boolean(this.callbacks.isLocalFlashed?.()),
+                });
               }
             }
           } else {
+            wallBarriersPassed++;
             _hitNormal.set(hit.normal.x, hit.normal.y, hit.normal.z);
             this.effects.spawnBulletDecal(_hitVec, _hitNormal, hit.material);
             this.effects.spawnImpactBurst(_hitVec, _hitNormal, hit.material);

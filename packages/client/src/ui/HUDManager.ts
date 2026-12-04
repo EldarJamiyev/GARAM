@@ -31,6 +31,12 @@ export interface KillFeedEntryData {
   weaponId: string;
   isHeadshot?: boolean;
   isWallbang?: boolean;
+  isNoScope?: boolean;
+  isAirborne?: boolean;
+  isThroughSmoke?: boolean;
+  isAttackerFlashed?: boolean;
+  flashAssisterName?: string;
+  flashAssisterTeam?: 'Vanguard' | 'Syndicate';
   isLocalInvolved?: boolean;
 }
 
@@ -830,7 +836,7 @@ export class HUDManager {
     }
   }
 
-  public addKillEntry(data: KillFeedEntryData & { isNoScope?: boolean }): void {
+  public addKillEntry(data: KillFeedEntryData): void {
     if (!this.killfeedEl) this.killfeedEl = document.getElementById('killfeed');
     if (!this.killfeedEl) return;
     while (this.killfeedEl.children.length >= 5) {
@@ -842,8 +848,21 @@ export class HUDManager {
     const killerClass = data.killerTeam === 'Vanguard' ? 'ct' : 't';
     const victimClass = data.victimTeam === 'Vanguard' ? 'ct' : 't';
     const weaponSvg = getHudWeaponSilhouetteSvg(data.weaponId);
+    const assistClass = (data.flashAssisterTeam ?? data.killerTeam) === 'Vanguard' ? 'ct' : 't';
+    const assistHtml = data.flashAssisterName
+      ? `<span class="kill-assist-plus" title="Flash Assist" style="color:#94a3b8;margin:0 3px;">+</span><span class="kill-name ${assistClass}">${escapeHtml(data.flashAssisterName)}</span>`
+      : '';
+    const blindHtml = data.isAttackerFlashed
+      ? `<span class="kill-flashed-icon" title="Attacker Blinded" style="display:inline-flex;align-items:center;margin-right:3px;"><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="5" stroke="#fef08a" stroke-width="1.5"/><path d="M2 14L14 2" stroke="#fef08a" stroke-width="1.6"/></svg></span>`
+      : '';
+    const airHtml = data.isAirborne
+      ? `<span class="kill-airborne-icon" title="Airborne Kill" style="display:inline-flex;align-items:center;margin-left:2px;"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M8 2L13 8H10V14H6V8H3L8 2Z" fill="#7dd3fc"/></svg></span>`
+      : '';
     const nsHtml = data.isNoScope
       ? `<span class="kill-ns-icon" title="No-scope"><img src="/icons/noscope.png" alt="No-scope" style="height:14px;width:auto;vertical-align:middle;" onerror="this.style.display='none'"></span>`
+      : '';
+    const smokeHtml = data.isThroughSmoke
+      ? `<span class="kill-smoke-icon" title="Through Smoke" style="display:inline-flex;align-items:center;margin-left:2px;"><svg width="15" height="14" viewBox="0 0 18 14" fill="none"><path d="M4 12a3 3 0 0 1-.4-5.97A4.5 4.5 0 0 1 12.2 4.5 3.2 3.2 0 0 1 14 10.5H4z" fill="#cbd5e1" opacity="0.88"/></svg></span>`
       : '';
     const wbHtml = data.isWallbang
       ? `<span class="kill-wb-icon" title="Wallbang"><img src="/icons/wallbang.png" alt="Wallbang" style="height:14px;width:auto;vertical-align:middle;" onerror="this.replaceWith(document.createTextNode('🧱'))">${''}</span>`
@@ -853,9 +872,13 @@ export class HUDManager {
       : '';
 
     entry.innerHTML =
+      blindHtml +
       `<span class="kill-name ${killerClass}">${escapeHtml(data.killer)}</span>` +
+      assistHtml +
       `<span class="kill-weapon-icon">${weaponSvg}</span>` +
+      airHtml +
       nsHtml +
+      smokeHtml +
       wbHtml +
       hsHtml +
       `<span class="kill-name ${victimClass}">${escapeHtml(data.victim)}</span>`;

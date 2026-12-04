@@ -85,6 +85,7 @@ import {
   computeTeammateItemOwners,
 } from '../ui/TeamLoadoutTracker.js';
 import { ConsoleBridge } from './ConsoleBridge.js';
+import { VotePanelUI } from '../ui/VotePanelUI.js';
 
 export interface GameContext {
   canvas: HTMLCanvasElement;
@@ -139,6 +140,7 @@ export interface GameContext {
   practiceSuite?: PracticeSuite;
   noclipActive?: { value: boolean };
   consoleBridge?: ConsoleBridge;
+  votePanel?: VotePanelUI;
 }
 
 const _boostCarriersScratch: BoostCarrierActor[] = [];
@@ -635,6 +637,19 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
     ctx.consoleBridge = new ConsoleBridge(ctx);
   }
   ctx.consoleBridge.runAutoexecIfSaved();
+  if (!ctx.votePanel) {
+    ctx.votePanel = new VotePanelUI({
+      onVoteCastOnline: (vote) => ctx.networkClient?.sendCastVote(vote),
+      onOfflineVotePassed: (issue, target) => {
+        if (issue === 'timeout' && ctx.roundManager) {
+          ctx.roundManager.phaseTimer += 60;
+          ctx.hud.addRadioMessage('Tactical Timeout (+60s) Passed');
+        } else if (issue === 'changelevel' && target) {
+          switchActiveMap(ctx, target as ActiveMapId);
+        }
+      },
+    });
+  }
   ctx.weaponController?.setBreakableManager(ctx.breakableProps);
   bindTeamChatAndMvpModals(ctx);
 
@@ -954,6 +969,9 @@ export function buildNetworkCallbacks(ctx: GameContext): NetworkClientCallbacks 
         new THREE.Vector3(payload.normal.x, payload.normal.y, payload.normal.z)
       );
     },
+    onVoteState: (payload) => {
+      ctx.votePanel?.applyServerVoteState(payload);
+    },
   };
 }
 
@@ -1063,10 +1081,13 @@ export function buildBotAICallbacks(ctx: GameContext): BotAISystemCallbacks {
 
 export function buildWeaponControllerCallbacks(ctx: GameContext): WeaponCombatCallbacks {
   return {
-    onKill: (k: string, b: BotEntity, hs: boolean, wp: string, r: number) => {
-      ctx.playerManager.handlePlayerKill(k, b, hs, wp, r, ctx.bots);
+    onKill: (k: string, b: BotEntity, hs: boolean, wp: string, r: number, modifiers) => {
+      ctx.playerManager.handlePlayerKill(k, b, hs, wp, r, ctx.bots, modifiers);
       ctx.viewmodel.setStatTrakCount(ctx.playerManager.kills);
     },
+    getSmokeOccluders: () => ctx.utilityManager.getActiveSmokeOccluders(),
+    isLocalFlashed: () =>
+      typeof performance !== 'undefined' && performance.now() < ctx.hud.isFlashedUntilMs,
     onCameraPunch: (pitchRad: number) => {
       ctx.cameraPunchPitch.value = Math.min(0.18, ctx.cameraPunchPitch.value + pitchRad);
     },
@@ -1710,6 +1731,9 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
     },
     onConsoleBindTrigger: (keyCode: string) =>
       ctx.consoleBridge?.handleBoundKey(keyCode) ?? false,
+    isVoteOpen: () => Boolean(ctx.votePanel?.isActive),
+    onVoteCast: (vote: 'yes' | 'no') =>
+      ctx.votePanel?.castVote(vote, Boolean(ctx.networkClient?.isConnected)),
     onCycleRadarZoom: () => {
       const z = ctx.radar.cycleZoom();
       ctx.hud.addRadioMessage(`Radar Zoom: ${z.toFixed(2)}x`);
@@ -2179,6 +2203,7 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   }
 
   ctx.utilityManager.update(frameDelta, ctx.colliders, ctx.blocks, playerFeet, worldCamera, ctx.bots, ctx.spatialGrid);
+  ctx.votePanel?.tick(frameDelta);
   if (ctx.economy.practiceInfiniteUtility || ctx.practiceSuite) {
     if (!ctx.practiceSuite) ctx.practiceSuite = new PracticeSuite(ctx.worldScene);
     const activeGrenade =
