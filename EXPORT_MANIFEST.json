@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12127,
-    "totalWorkspaceBytes": 8228034151,
+    "totalWorkspaceFiles": 12143,
+    "totalWorkspaceBytes": 8228104638,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3019,
-    "gitTrackedTextBytes": 1731351400,
+    "gitTrackedTextFilesCount": 3023,
+    "gitTrackedTextBytes": 1731377446,
     "gitLfsFilesCount": 6943,
     "gitLfsBytes": 6126277050,
     "excludedSecretFilesCount": 1,
-    "excludedBuildOutputFilesCount": 2164,
-    "excludedBuildOutputBytes": 370404809,
+    "excludedBuildOutputFilesCount": 2176,
+    "excludedBuildOutputBytes": 370449250,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -147718,9 +147718,9 @@
     },
     {
       "path": "packages/client/src/combat/WeaponController.ts",
-      "sizeBytes": 33111,
+      "sizeBytes": 33371,
       "fileType": ".ts",
-      "sha256": "adcacd9cd3c57b1c5d316b6c3b9498632ed5bfb29dcfa381e5ebba8af438f1d2",
+      "sha256": "f8f1929502600787d04e811d9dd131c4128342e81e918f0e3424e5b1c0661e32",
       "requiredFor": [
         "development",
         "build",
@@ -147732,9 +147732,9 @@
     },
     {
       "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 87075,
+      "sizeBytes": 87243,
       "fileType": ".ts",
-      "sha256": "059419f0cbd5ecb5156d3d2473c7111cba039be6c384f3669232848e7fbc103f",
+      "sha256": "917c0f013ba8eda98eeb3e3602bb472930b62dd77f02960e87f0aea32ba9c351",
       "requiredFor": [
         "development",
         "build",
@@ -148474,9 +148474,9 @@
     },
     {
       "path": "packages/client/src/ui/HUDManager.ts",
-      "sizeBytes": 55826,
+      "sizeBytes": 57296,
       "fileType": ".ts",
-      "sha256": "37ef4a205456f358f0588e7db31fbef8fc22a6fb8ef9874b1e65326450cadce2",
+      "sha256": "35084aadd8a286a6c6e1b07a9d14abd91cb258b5a0411d406db33c8117ccfc3a",
       "requiredFor": [
         "development",
         "build",
@@ -149229,9 +149229,9 @@
     },
     {
       "path": "packages/server/src/GameRoom.ts",
-      "sizeBytes": 105343,
+      "sizeBytes": 105779,
       "fileType": ".ts",
-      "sha256": "07f3b7dff516655b4d6e3ab12ac4d294831a9edaed756be0a2bd253a5818da9a",
+      "sha256": "78fc665aadef753018afe7364ec1b8d3cd5ba9f4235dc9174f4bf150d1f72287",
       "requiredFor": [
         "development",
         "build",
@@ -149271,9 +149271,9 @@
     },
     {
       "path": "packages/server/src/RoomRegistry.ts",
-      "sizeBytes": 5812,
+      "sizeBytes": 5800,
       "fileType": ".ts",
-      "sha256": "4233440fc9d278ba4a3a7d92a2267881eda289d175de563a052b156c9c05b621",
+      "sha256": "47e4bd4e45fd051ccc38e8b31298031161f8399c37ccf9d6039b355e9e8b73d0",
       "requiredFor": [
         "development",
         "build",
@@ -149298,7 +149298,7 @@
     },
     {
       "path": "packages/shared/dist/.tsbuildinfo",
-      "sizeBytes": 95406,
+      "sizeBytes": 96094,
       "fileType": "(none)",
       "sha256": null,
       "requiredFor": [
@@ -150030,7 +150030,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts",
-      "sizeBytes": 2585,
+      "sizeBytes": 2731,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -150042,7 +150042,7 @@
     },
     {
       "path": "packages/shared/dist/index.d.ts.map",
-      "sizeBytes": 1481,
+      "sizeBytes": 1550,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -150054,7 +150054,7 @@
     },
     {
       "path": "packages/shared/dist/index.js",
-      "sizeBytes": 2583,
+      "sizeBytes": 2729,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -150066,7 +150066,7 @@
     },
     {
       "path": "packages/shared/dist/index.js.map",
-      "sizeBytes": 1479,
+      "sizeBytes": 1548,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -151806,7 +151806,7 @@
     },
     {
       "path": "packages/shared/dist/simulation/MatchModes.d.ts",
-      "sizeBytes": 1933,
+      "sizeBytes": 1971,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -151818,7 +151818,7 @@
     },
     {
       "path": "packages/shared/dist/simulation/MatchModes.d.ts.map",
-      "sizeBytes": 1485,
+      "sizeBytes": 1516,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -151830,7 +151830,7 @@
     },
     {
       "path": "packages/shared/dist/simulation/MatchModes.js",
-      "sizeBytes": 4324,
+      "sizeBytes": 5041,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -151842,7 +151842,7 @@
     },
     {
       "path": "packages/shared/dist/simulation/MatchModes.js.map",
-      "sizeBytes": 4162,
+      "sizeBytes": 4708,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -151901,8 +151901,56 @@
       "exportDestination": "excluded-build-output"
     },
     {
+      "path": "packages/shared/dist/simulation/MatchReplayAndAnalytics.d.ts",
+      "sizeBytes": 2262,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/simulation/MatchReplayAndAnalytics.d.ts.map",
+      "sizeBytes": 2082,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/simulation/MatchReplayAndAnalytics.js",
+      "sizeBytes": 4509,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/simulation/MatchReplayAndAnalytics.js.map",
+      "sizeBytes": 4765,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
       "path": "packages/shared/dist/simulation/MatchSimulation.d.ts",
-      "sizeBytes": 1927,
+      "sizeBytes": 2273,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -151914,7 +151962,7 @@
     },
     {
       "path": "packages/shared/dist/simulation/MatchSimulation.d.ts.map",
-      "sizeBytes": 1752,
+      "sizeBytes": 2039,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -151926,7 +151974,7 @@
     },
     {
       "path": "packages/shared/dist/simulation/MatchSimulation.js",
-      "sizeBytes": 6817,
+      "sizeBytes": 8648,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -151938,7 +151986,55 @@
     },
     {
       "path": "packages/shared/dist/simulation/MatchSimulation.js.map",
-      "sizeBytes": 6455,
+      "sizeBytes": 8031,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/simulation/PremierMode.d.ts",
+      "sizeBytes": 2029,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/simulation/PremierMode.d.ts.map",
+      "sizeBytes": 1644,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/simulation/PremierMode.js",
+      "sizeBytes": 5356,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/simulation/PremierMode.js.map",
+      "sizeBytes": 5311,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -152083,6 +152179,54 @@
     {
       "path": "packages/shared/dist/simulation/WeaponActionState.js.map",
       "sizeBytes": 2428,
+      "fileType": ".js.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ui/CrosshairShareCode.d.ts",
+      "sizeBytes": 583,
+      "fileType": ".d.ts",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ui/CrosshairShareCode.d.ts.map",
+      "sizeBytes": 481,
+      "fileType": ".d.ts.map",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ui/CrosshairShareCode.js",
+      "sizeBytes": 3482,
+      "fileType": ".js",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/shared/dist/ui/CrosshairShareCode.js.map",
+      "sizeBytes": 5447,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -152357,6 +152501,19 @@
       "sizeBytes": 10060,
       "fileType": ".ts",
       "sha256": "372f19283dd3226738767285beae26593a132799af74938baee206c22077d7ee",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/__tests__/premier-modes-replay-and-sharecode.test.ts",
+      "sizeBytes": 6153,
+      "fileType": ".ts",
+      "sha256": "f1db03544a79591ffad6682ba0be03bec901b36c07527e11eef8ed2c34e61c89",
       "requiredFor": [
         "testing",
         "development"
@@ -152694,9 +152851,9 @@
     },
     {
       "path": "packages/shared/src/index.ts",
-      "sizeBytes": 2566,
+      "sizeBytes": 2712,
       "fileType": ".ts",
-      "sha256": "a7262b8e283f01cb2173470dda521a686d934190f906c584582cfc0ede44831b",
+      "sha256": "24172d6f09547021549172464e7cd64380e71092ab879948a6a5bababd47a94a",
       "requiredFor": [
         "development",
         "build",
@@ -153212,9 +153369,9 @@
     },
     {
       "path": "packages/shared/src/simulation/MatchModes.ts",
-      "sizeBytes": 5199,
+      "sizeBytes": 5848,
       "fileType": ".ts",
-      "sha256": "fe8864bcf2fe596b101151db685a93962dd45088892a6f1e177ab61eb6240ceb",
+      "sha256": "31b1159818a23f87c0edff579ed32d3104e4e6dc850f46954500b0674a62e0af",
       "requiredFor": [
         "development",
         "build",
@@ -153239,10 +153396,38 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/shared/src/simulation/MatchSimulation.ts",
-      "sizeBytes": 7159,
+      "path": "packages/shared/src/simulation/MatchReplayAndAnalytics.ts",
+      "sizeBytes": 5430,
       "fileType": ".ts",
-      "sha256": "c0fd1a9a41bc42dd1ff8e6604a21e04909c18cf13a12c19fbd0ef5c529c70e06",
+      "sha256": "bd80b57ffc57af69291c91ad57faf4ccaa282544154c20d0c42063a054a52157",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/simulation/MatchSimulation.ts",
+      "sizeBytes": 8944,
+      "fileType": ".ts",
+      "sha256": "e8f2a9c36f47c45d9a70d079ae08c2895b1130275e3606faf0995e0db6649f33",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/simulation/PremierMode.ts",
+      "sizeBytes": 6061,
+      "fileType": ".ts",
+      "sha256": "8bf0ee1f977fcc7321db6f4b38a8ab89543130b030edc3ed0257b6934a0fd859",
       "requiredFor": [
         "development",
         "build",
@@ -153285,6 +153470,20 @@
       "sizeBytes": 3076,
       "fileType": ".ts",
       "sha256": "92f59f2cb9734c4df3af23222ae0bdfc399afd0211a1130fe77d74e30fefa106",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/ui/CrosshairShareCode.ts",
+      "sizeBytes": 3500,
+      "fileType": ".ts",
+      "sha256": "b3228746ce95405fa7b69122725bb53decb39e1831706bedda88773bd0bbc99f",
       "requiredFor": [
         "development",
         "build",

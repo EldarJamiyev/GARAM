@@ -2300,6 +2300,12 @@ export function stepMatchFrame(ctx: GameContext, s: FrameStepState): void {
   );
   ctx.hud.updateTeamEquipmentBar(teamRosters, isFreezeTime || Boolean(ctx.buyMenuUI?.isOpen));
   ctx.hud.updateCallout(currentZone);
+  const safeDtMs = Math.max(0.5, frameDelta * 1000);
+  ctx.hud.updateTelemetryHud?.(
+    1000 / safeDtMs,
+    safeDtMs,
+    net.isConnected ? (net.ping ?? 16) : 0
+  );
   if (ctx.tacticalPings && typeof window !== 'undefined') {
     ctx.tacticalPings.updateScreenProjection(worldCamera, window.innerWidth, window.innerHeight);
   }

@@ -44,6 +44,7 @@ import {
   validateClientPacket,
   BotBrain,
   MatchSimulation,
+  type MatchMode,
   RoundEndResult,
   Vec3,
   TacticalAIKernel,
@@ -286,7 +287,7 @@ export class GameRoom {
     };
   }
 
-  public getMode(): 'competitive' | 'casual' | 'deathmatch' {
+  public getMode(): MatchMode {
     return this.matchSim.mode;
   }
 
@@ -312,7 +313,7 @@ export class GameRoom {
     return { Vanguard, Syndicate };
   }
 
-  public setMode(nextMode: 'competitive' | 'casual' | 'deathmatch'): void {
+  public setMode(nextMode: MatchMode): void {
     if (this.matchSim.mode === nextMode) return;
     this.matchSim = new MatchSimulation({ mode: nextMode });
     this.rebalanceTeamBots();
@@ -2994,15 +2995,23 @@ export class GameRoom {
     this.activeDefuserId = null;
 
     this.sessions.forEach((s) => {
-      const payout = s.team === 'Vanguard' ? result.ctPayout : result.tPayout;
-      s.cash = Math.min(ECONOMY.maxCash, s.cash + payout);
+      if (result.enteredOvertime && result.overtimeCashGrant) {
+        s.cash = result.overtimeCashGrant;
+      } else {
+        const payout = s.team === 'Vanguard' ? result.ctPayout : result.tPayout;
+        s.cash = Math.min(ECONOMY.maxCash, s.cash + payout);
+      }
       s.plantDefuseAction = 'none';
       this.sendEconomySync(s);
     });
 
     for (const b of this.bots) {
-      const payout = b.team === 'Vanguard' ? result.ctPayout : result.tPayout;
-      b.inventory.cash = Math.min(ECONOMY.maxCash, b.inventory.cash + payout);
+      if (result.enteredOvertime && result.overtimeCashGrant) {
+        b.inventory.cash = result.overtimeCashGrant;
+      } else {
+        const payout = b.team === 'Vanguard' ? result.ctPayout : result.tPayout;
+        b.inventory.cash = Math.min(ECONOMY.maxCash, b.inventory.cash + payout);
+      }
     }
 
     this.broadcast({
@@ -3032,11 +3041,13 @@ export class GameRoom {
       if (p.id === session.id || p.team === session.team) return true;
       if (p.isDead) return true;
 
-      // Close-proximity audio radius (26m)
+      // Audible footstep proximity radius (18m ONLY when enemy is moving above silent shift-walk speed 2.85 m/s)
       const dx = p.x - sPos.x;
       const dy = p.y - sPos.y;
       const dz = p.z - sPos.z;
-      if (dx * dx + dy * dy + dz * dz <= 676) {
+      const distSq = dx * dx + dy * dy + dz * dz;
+      const enemyHorizSpeed = Math.hypot(p.vx, p.vz);
+      if (distSq <= 12.25 || (distSq <= 324 && enemyHorizSpeed > 2.85)) {
         session.recentlyVisibleEnemies.set(p.id, now);
         return true;
       }

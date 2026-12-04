@@ -1361,5 +1361,37 @@ export class HUDManager {
       this.matchMvpModalEl.style.display = 'none';
     }
   }
+
+  private telemetryEl: HTMLElement | null = null;
+  private lastTelemetryUpdateMs = 0;
+
+  /**
+   * Updates the compact CS2 Top-Right Telemetry HUD (`cl_hud_telemetry_frametime_show`):
+   * Displays live FPS, max frame-time spike (ms), and network RTT ping (ms).
+   */
+  public updateTelemetryHud(fps: number, frameSpikeMs: number, pingMs: number): void {
+    if (typeof document === 'undefined') return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this.lastTelemetryUpdateMs < 250) return;
+    this.lastTelemetryUpdateMs = now;
+
+    if (!this.telemetryEl) {
+      let el = document.getElementById('cs2-telemetry-hud');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'cs2-telemetry-hud';
+        el.style.cssText =
+          'position:fixed;top:10px;right:14px;padding:3px 8px;border-radius:3px;' +
+          'background:rgba(10,14,20,0.68);border:1px solid rgba(148,163,184,0.22);' +
+          'font:700 11px Consolas,monospace;color:#cbd5e1;letter-spacing:0.4px;z-index:36;pointer-events:none;';
+        (document.getElementById('ui-overlay') ?? document.body).appendChild(el);
+      }
+      this.telemetryEl = el;
+    }
+
+    const spikeWarn = frameSpikeMs > 22.0;
+    this.telemetryEl.style.color = spikeWarn ? '#fca5a5' : '#cbd5e1';
+    this.telemetryEl.textContent = `FPS ${Math.max(1, Math.round(fps))} | ${frameSpikeMs.toFixed(1)}ms | ${Math.max(0, Math.round(pingMs))}ms`;
+  }
 }
 

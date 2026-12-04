@@ -1,10 +1,11 @@
 import { randomBytes } from 'crypto';
+import type { MatchMode } from '@garam/shared';
 import { GameRoom } from './GameRoom.js';
 
 export interface PublicLobbyInfo {
   room: string;
   name: string;
-  mode: 'competitive' | 'casual' | 'deathmatch';
+  mode: MatchMode;
   map: string;
   players: number;
   capacity: number;
@@ -93,7 +94,7 @@ export class RoomRegistry {
   public createUniqueRoom(options?: {
     name?: string;
     isPublic?: boolean;
-    mode?: 'competitive' | 'casual' | 'deathmatch';
+    mode?: MatchMode;
     pin?: string;
   }): { room: GameRoom; code: string; pin?: string } {
     if (this.rooms.size >= RoomRegistry.MAX_ROOMS) {

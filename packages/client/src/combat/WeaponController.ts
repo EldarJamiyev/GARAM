@@ -541,7 +541,11 @@ export class WeaponController {
                 }
               }
               victim.rig?.triggerFlinch();
-              this.callbacks.onHitmarker?.(!!hit.isHeadshot);
+              const dp = settingsStore.settings.damagePrediction;
+              const allowHitCue = hit.isHeadshot ? dp.headshot !== false || settingsStore.settings.gameMode === 'offline' : dp.body !== false;
+              if (allowHitCue) {
+                this.callbacks.onHitmarker?.(!!hit.isHeadshot);
+              }
 
               victim.armor = Math.max(0, victim.armor - hit.armorDamage);
               victim.health = Math.max(0, victim.health - hit.awardedDamage);
