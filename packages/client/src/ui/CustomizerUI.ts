@@ -3,6 +3,9 @@ import {
   WeaponDef,
   encodeCrosshairShareCode,
   decodeCrosshairShareCode,
+  encodeCs2InspectLink,
+  decodeCs2InspectLink,
+  WEAPON_ID_TO_DEFINDEX,
 } from '@garam/shared';
 import {
   settingsStore,
@@ -394,6 +397,15 @@ export class CustomizerUI {
                   <label>V <input type="range" id="armory-sticker-v" min="-0.4" max="0.4" step="0.02" value="0"></label>
                   <label>ROT° <input type="range" id="armory-sticker-rot" min="0" max="360" step="5" value="0"></label>
                   <label>SCRAPE <input type="range" id="armory-sticker-scrape" min="0" max="1" step="0.05" value="0"></label>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+                <span style="font-size:11px;font-weight:700;color:#38bdf8;">CS2 INSPECT LINK / !GEN CRAFTER</span>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <input type="text" id="armory-inspect-input" placeholder="steam://rungame/730/... or !gen 7 490 661 0.035" style="flex:1;background:#0d1016;border:1px solid rgba(56,189,248,0.35);color:#f8fafc;padding:5px 8px;border-radius:4px;font-size:11px;font-family:monospace;">
+                  <button type="button" class="cust-btn" id="armory-inspect-import">IMPORT</button>
+                  <button type="button" class="cust-btn" id="armory-inspect-copy">COPY LINK</button>
                 </div>
               </div>
             </div>
@@ -926,6 +938,90 @@ export class CustomizerUI {
       this.callbacks.onSkinChanged?.(activeId, selection);
       updateStickerBadge(activeId);
       this.showStatusToast(`CLEARED STICKERS ON ${activeId.toUpperCase()}`);
+    });
+
+    this.modal.querySelector('#armory-inspect-import')?.addEventListener('click', () => {
+      const inspectInput = this.modal.querySelector('#armory-inspect-input') as HTMLInputElement | null;
+      const decoded = decodeCs2InspectLink(inspectInput?.value || '');
+      if (!decoded) {
+        this.showStatusToast('INVALID CS2 INSPECT LINK OR !GEN', true);
+        return;
+      }
+      const catalog = SkinBaker.getInstance().getLoadedCatalog();
+      const matched =
+        catalog.find((c) => c.weapon === decoded.defindex && c.paint === decoded.paintindex) ??
+        catalog.find((c) => c.paint === decoded.paintindex);
+      const skinId = matched?.id ?? `${decoded.defindex}_${decoded.paintindex}`;
+      if (skinSel) {
+        if (!Array.from(skinSel.options).some((o) => o.value === skinId)) {
+          const opt = document.createElement('option');
+          opt.value = skinId;
+          opt.textContent = matched ? `${matched.name} (${matched.rarity})` : `Inspect Paint #${decoded.paintindex}`;
+          skinSel.appendChild(opt);
+        }
+        skinSel.value = skinId;
+      }
+      if (skinWear) {
+        skinWear.value = decoded.paintwear.toFixed(3);
+        updateWearBadge();
+      }
+      if (skinSeed) skinSeed.value = String(decoded.paintseed);
+      const nameInput = this.modal.querySelector('#armory-nametag-input') as HTMLInputElement | null;
+      if (nameInput && decoded.customName) nameInput.value = decoded.customName;
+
+      const importedStickers: StickerSlotPlacement[] = decoded.stickers.slice(0, 5).map((s) => ({
+        slot: Math.max(0, Math.min(4, s.slot)) as 0 | 1 | 2 | 3 | 4,
+        stickerId: `sticker_${s.stickerId}`,
+        u: s.offsetX ?? 0,
+        v: s.offsetY ?? 0,
+        rotationDeg: s.rotation ?? 0,
+        scrape: s.wear,
+      }));
+      const targetWeapon = decoded.weaponId || this.callbacks.getActiveWeaponId?.() || 'garam-47';
+      const selection = {
+        id: skinId,
+        wear: decoded.paintwear,
+        seed: decoded.paintseed,
+        ...(decoded.customName ? { nameTag: sanitizeNameTag(decoded.customName) } : {}),
+        ...(importedStickers.length > 0 ? { stickers: importedStickers } : {}),
+      };
+      settingsStore.update('equippedSkins', {
+        ...settingsStore.settings.equippedSkins,
+        [targetWeapon]: selection,
+      });
+      this.callbacks.onSkinChanged?.(targetWeapon, selection);
+      updateStickerBadge(targetWeapon);
+      this.showStatusToast(`IMPORTED ${targetWeapon.toUpperCase()} (${decoded.paintwear.toFixed(3)})`);
+    });
+
+    this.modal.querySelector('#armory-inspect-copy')?.addEventListener('click', () => {
+      const activeId = this.callbacks.getActiveWeaponId?.() || 'garam-47';
+      const cur = buildSkinSelection(activeId);
+      const parts = (cur?.id || '').split('_');
+      const paintIdx = parts.length >= 2 && Number.isFinite(Number(parts[1])) ? Number(parts[1]) : 279;
+      const link = encodeCs2InspectLink({
+        weaponId: activeId,
+        defindex: WEAPON_ID_TO_DEFINDEX[activeId] ?? 7,
+        paintindex: paintIdx,
+        paintseed: cur?.seed ?? 1,
+        paintwear: cur?.wear ?? 0.01,
+        statTrak: settingsStore.settings.statTrakEnabled,
+        customName: cur?.nameTag,
+        stickers: (cur?.stickers ?? []).map((s, idx) => ({
+          slot: s.slot ?? idx,
+          stickerId: 500 + idx,
+          wear: s.scrape ?? 0,
+          rotation: s.rotationDeg ?? 0,
+          offsetX: s.u ?? 0,
+          offsetY: s.v ?? 0,
+        })),
+      });
+      const inspectInput = this.modal.querySelector('#armory-inspect-input') as HTMLInputElement | null;
+      if (inspectInput) inspectInput.value = link;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        void navigator.clipboard.writeText(link).catch(() => {});
+      }
+      this.showStatusToast('COPIED CS2 INSPECT LINK');
     });
   }
 

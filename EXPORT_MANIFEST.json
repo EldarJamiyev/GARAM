@@ -16,11 +16,11 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12157,
-    "totalWorkspaceBytes": 8235567531,
+    "totalWorkspaceFiles": 12162,
+    "totalWorkspaceBytes": 8235635922,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3030,
-    "gitTrackedTextBytes": 1731461658,
+    "gitTrackedTextFilesCount": 3035,
+    "gitTrackedTextBytes": 1731530049,
     "gitLfsFilesCount": 6943,
     "gitLfsBytes": 6126277050,
     "excludedSecretFilesCount": 1,
@@ -143934,6 +143934,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/client/public/skins/bymykel-normalized.json",
+      "sizeBytes": 33344,
+      "fileType": ".json",
+      "sha256": "527f5aae9be01a8df18244b6ff1f6daf6f0cec051a0694db7054e771f98044ac",
+      "requiredFor": [
+        "runtime",
+        "build"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/client/public/skins/catalog.json",
       "sizeBytes": 365692,
       "fileType": ".json",
@@ -148536,9 +148549,9 @@
     },
     {
       "path": "packages/client/src/ui/CustomizerUI.ts",
-      "sizeBytes": 66877,
+      "sizeBytes": 71695,
       "fileType": ".ts",
-      "sha256": "1647d36b306e1a7bc12a2750d4dc4201e8ed30240c941aef0f79a907d687b1e3",
+      "sha256": "84ae32e149d069fcca4cbb15bfd8840d76a069e59b1fea4d07b557d8b385d323",
       "requiredFor": [
         "development",
         "build",
@@ -152610,6 +152623,19 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/__tests__/inspect-and-coordinator.test.ts",
+      "sizeBytes": 3778,
+      "fileType": ".ts",
+      "sha256": "d4789d667fc00432baf6071ffbe97157cef7037c4ee84bb6a56b6ea659adb455",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/__tests__/kinematics.test.ts",
       "sizeBytes": 12811,
       "fileType": ".ts",
@@ -153015,6 +153041,20 @@
       "exportDestination": "git"
     },
     {
+      "path": "packages/shared/src/economy/InspectLinkCodec.ts",
+      "sizeBytes": 12706,
+      "fileType": ".ts",
+      "sha256": "0d6bc0a7c834a3d5501b0c70947ebcd500c0285a3f1263faaada59809c8ad489",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
       "path": "packages/shared/src/economy/LoadoutDeck.ts",
       "sizeBytes": 5460,
       "fileType": ".ts",
@@ -153029,10 +153069,24 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/shared/src/index.ts",
-      "sizeBytes": 2757,
+      "path": "packages/shared/src/economy/LocalGameCoordinator.ts",
+      "sizeBytes": 9201,
       "fileType": ".ts",
-      "sha256": "3e883af3b87d3e784d1e4ce824fd3725b8c44cc9ff2aa4211e337b0f49fa2e25",
+      "sha256": "dc4c509bf0a50e62f7926ee0d3ff151f4dacd1943c210bd5283ee32f4e627dd9",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/shared/src/index.ts",
+      "sizeBytes": 2855,
+      "fileType": ".ts",
+      "sha256": "731afd11b4771d8aac4b25de084145f2a9e26809c74fff3ed73fd2f750df53d6",
       "requiredFor": [
         "development",
         "build",
@@ -155698,6 +155752,20 @@
       "sizeBytes": 3829,
       "fileType": ".sh",
       "sha256": "89fa8fb6bd9342bddfa44a572bc81ee5b22966b431bf3e643bfaeab3e6c3571f",
+      "requiredFor": [
+        "build",
+        "development",
+        "testing"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "scripts/sync-bymykel-catalog.mjs",
+      "sizeBytes": 4446,
+      "fileType": ".mjs",
+      "sha256": "7c6034e251b56d414e8bf0aa028f1eb4676b843e65c2e89d82122a6cfbd81284",
       "requiredFor": [
         "build",
         "development",

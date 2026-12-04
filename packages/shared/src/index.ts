@@ -66,3 +66,5 @@ export * from './ai/TacticalAIKernel.js';
 export * from './economy/BuyPresets.js';
 export * from './simulation/MatchMvp.js';
 export * from './console/ConVarRegistry.js';
+export * from './economy/InspectLinkCodec.js';
+export * from './economy/LocalGameCoordinator.js';
