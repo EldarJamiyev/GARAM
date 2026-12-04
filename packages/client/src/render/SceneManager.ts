@@ -72,6 +72,7 @@ export class SceneManager {
   public fpsLimit: FpsLimit = 'VSYNC';
   private shadowDirty = true;
   private shadowAccum = 0;
+  public onAfterRenderOverlay?: (renderer: THREE.WebGLRenderer, width: number, height: number) => void;
   private msgChannel: MessageChannel | null = null;
   private pendingFrameCb: ((now: number) => void) | null = null;
   private pacingTargetCb: ((now: number) => void) | null = null;
@@ -871,6 +872,10 @@ export class SceneManager {
     if (this.buyPreview.active) {
       this.renderer.getSize(_renderSizeScratch);
       this.buyPreview.render(this.renderer, _renderSizeScratch.x, _renderSizeScratch.y);
+    }
+    if (this.onAfterRenderOverlay) {
+      this.renderer.getSize(_renderSizeScratch);
+      this.onAfterRenderOverlay(this.renderer, _renderSizeScratch.x, _renderSizeScratch.y);
     }
   }
 

@@ -18,13 +18,13 @@ export interface PlayerLoadoutDecks {
 export const DEFAULT_VANGUARD_DECK: FactionLoadoutDeck = {
   pistols: ['usp-s', 'p2000', 'p250', 'fiveseven', 'desert-eagle'],
   midTier: ['mp9', 'mp5-navy', 'ump45', 'xm1014', 'p90'],
-  rifles: ['famas', 'vanguard-m4', 'm4a4', 'schmidt-scout', 'sovereign-awp'],
+  rifles: ['clarion-famas', 'vanguard-m4', 'm4a4', 'schmidt-scout', 'sovereign-awp'],
 };
 
 export const DEFAULT_SYNDICATE_DECK: FactionLoadoutDeck = {
   pistols: ['glock-18', 'p250', 'dual-elites', 'tec9', 'desert-eagle'],
   midTier: ['mac10', 'mp5-navy', 'ump45', 'xm1014', 'p90'],
-  rifles: ['galil', 'garam-47', 'sg553', 'schmidt-scout', 'sovereign-awp'],
+  rifles: ['defender-galil', 'garam-47', 'sg553', 'schmidt-scout', 'sovereign-awp'],
 };
 
 export function createDefaultLoadoutDecks(): PlayerLoadoutDecks {
@@ -39,6 +39,50 @@ export function createDefaultLoadoutDecks(): PlayerLoadoutDecks {
       midTier: [...DEFAULT_SYNDICATE_DECK.midTier] as FactionLoadoutDeck['midTier'],
       rifles: [...DEFAULT_SYNDICATE_DECK.rifles] as FactionLoadoutDeck['rifles'],
     },
+  };
+}
+
+export function getEligibleDeckWeaponsForTier(
+  faction: DeckFaction,
+  tier: LoadoutTier
+): string[] {
+  const out: string[] = [];
+  for (const def of Object.values(WEAPONS)) {
+    if (classifyWeaponLoadoutTier(def.id) !== tier) continue;
+    if (!canFactionEquipInDeck(faction, def.id)) continue;
+    out.push(def.id);
+  }
+  return out;
+}
+
+export function sanitizeLoadoutDecks(raw?: Partial<PlayerLoadoutDecks> | null): PlayerLoadoutDecks {
+  const defaults = createDefaultLoadoutDecks();
+  const sanitizeFaction = (
+    faction: DeckFaction,
+    candidate?: Partial<FactionLoadoutDeck> | null
+  ): FactionLoadoutDeck => {
+    const base = defaults[faction];
+    if (!candidate) return base;
+    const out: FactionLoadoutDeck = {
+      pistols: [...base.pistols] as FactionLoadoutDeck['pistols'],
+      midTier: [...base.midTier] as FactionLoadoutDeck['midTier'],
+      rifles: [...base.rifles] as FactionLoadoutDeck['rifles'],
+    };
+    for (const tier of ['pistols', 'midTier', 'rifles'] as const) {
+      const row = candidate[tier];
+      if (!Array.isArray(row)) continue;
+      for (let i = 0; i < 5; i++) {
+        const wId = row[i];
+        if (typeof wId === 'string') {
+          equipWeaponInLoadoutDeck(out, faction, tier, i, wId);
+        }
+      }
+    }
+    return out;
+  };
+  return {
+    Vanguard: sanitizeFaction('Vanguard', raw?.Vanguard),
+    Syndicate: sanitizeFaction('Syndicate', raw?.Syndicate),
   };
 }
 

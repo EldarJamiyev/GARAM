@@ -209,13 +209,13 @@ export function purchaseBotLoadout(params: {
     }
     if (eco.ecoState === 'FULL_BUY') {
       if (team === 'Syndicate') {
-        candidates.push('garam-47', 'galil', 'mp9');
+        candidates.push('garam-47', 'defender-galil', 'mp9');
       } else {
-        candidates.push('vanguard-m4', 'm4a4', 'famas', 'mp9');
+        candidates.push('vanguard-m4', 'm4a4', 'clarion-famas', 'mp9');
       }
     } else {
       // FORCE_BUY
-      candidates.push(team === 'Syndicate' ? 'galil' : 'famas', 'mp9', 'mp5');
+      candidates.push(team === 'Syndicate' ? 'defender-galil' : 'clarion-famas', 'mp9', 'mp5-navy');
     }
 
     for (const candidateId of candidates) {

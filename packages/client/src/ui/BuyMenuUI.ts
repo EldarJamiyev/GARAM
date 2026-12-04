@@ -288,8 +288,13 @@ export class BuyMenuUI {
           .map(([k, v]) => `${k}:${v.join('')}`)
           .join(';')
       : '';
+    const activeDeck = settingsStore.settings.loadoutDecks?.[state.faction];
+    const deckSig = activeDeck
+      ? [...activeDeck.pistols, ...activeDeck.midTier, ...activeDeck.rifles].join(',')
+      : '';
     const renderKey = [
       state.faction,
+      deckSig,
       this.selectedColumn ?? '',
       state.cash,
       state.canBuyInZone ? 1 : 0,

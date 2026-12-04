@@ -139,8 +139,10 @@ export class GaramGame {
       player, inventory, economy, droppedWeapons, utilityManager, audio, hud, combatReport, spectator,
       {
         onSyncActiveWeapon: () => this.syncActiveWeapon(),
-        onUtilityThrow: (type, mode, origin, dir, vel) =>
-          ctxRef.networkClient?.sendUtilityThrow(type, mode, origin, dir, vel),
+        onUtilityThrow: (type, mode, origin, dir, vel) => {
+          ctxRef.networkClient?.sendUtilityThrow(type, mode, origin, dir, vel);
+          ctxRef.practiceSuite?.recordGrenadeThrow(type, mode, origin, dir, vel);
+        },
       }
     );
 

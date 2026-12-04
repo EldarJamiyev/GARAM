@@ -1,4 +1,13 @@
-import { WEAPONS, WeaponDef } from '@garam/shared';
+import {
+  WEAPONS,
+  WeaponDef,
+  createDefaultLoadoutDecks,
+  equipWeaponInLoadoutDeck,
+  getEligibleDeckWeaponsForTier,
+  sanitizeLoadoutDecks,
+  type LoadoutTier,
+} from '@garam/shared';
+import { PremierVetoUI } from './PremierVetoUI.js';
 import {
   settingsStore,
   BotDifficulty,
@@ -66,6 +75,7 @@ export type LoadoutCategory =
   | 'smgs'
   | 'heavy'
   | 'pistols'
+  | 'deck'
   | 'knives'
   | 'gloves'
   | 'skins'
@@ -96,7 +106,7 @@ const STUDIO_CUE_CYCLE: readonly MusicCueName[] = [
 ];
 
 export const LOADOUT_CATEGORY_WEAPON_IDS: Record<
-  Exclude<LoadoutCategory, 'knives' | 'gloves' | 'skins' | 'musickits'>,
+  Exclude<LoadoutCategory, 'deck' | 'knives' | 'gloves' | 'skins' | 'musickits'>,
   readonly string[]
 > = {
   rifles: [
@@ -167,6 +177,8 @@ export interface LobbyUICallbacks {
   onOpenSettings?: () => void;
   onQuit?: () => void;
   onUiClick?: () => void;
+  onPremierVetoComplete?: (mapId: ActiveMapId, faction: PlayerFaction) => void;
+  onLoadoutDeckChanged?: () => void;
   musicPlayer?: KitMusicPlayer;
 }
 
@@ -184,6 +196,8 @@ export class LobbyUI {
   private selectedMusicCue: MusicCueName = 'mvp';
   private musicSearchQuery = '';
   private skinSearchQuery = '';
+  private activeDeckFaction: PlayerFaction = settingsStore.settings.faction;
+  private premierVetoUI: PremierVetoUI | null = null;
 
   constructor(callbacks: LobbyUICallbacks) {
     this.callbacks = callbacks;
@@ -945,6 +959,11 @@ export class LobbyUI {
       return;
     }
 
+    if (this.activeLoadoutCategory === 'deck') {
+      this.renderLoadoutDeckEditor(grid, summary);
+      return;
+    }
+
     if (this.activeLoadoutCategory === 'gloves') {
       const equippedGlove = settingsStore.settings.preferredGloveId || '5029_0';
       if (this.glovesCatalog.length === 0 && typeof window !== 'undefined' && typeof fetch === 'function') {
@@ -1259,6 +1278,119 @@ export class LobbyUI {
 
       grid.appendChild(card);
     }
+  }
+
+  private renderLoadoutDeckEditor(grid: HTMLElement, summary: HTMLElement | null): void {
+    const faction = this.activeDeckFaction;
+    const decks = sanitizeLoadoutDecks(settingsStore.settings.loadoutDecks);
+    const factionDeck = decks[faction];
+    if (summary) {
+      summary.textContent = `CS2 5×3 BUY DECK (${faction.toUpperCase()}) · 15 ACTIVE SLOTS`;
+    }
+
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'grid-column:1/-1;display:flex;flex-direction:column;gap:12px;';
+
+    const header = document.createElement('div');
+    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;';
+    const factionRow = document.createElement('div');
+    factionRow.style.cssText = 'display:flex;gap:6px;';
+    for (const f of ['Vanguard', 'Syndicate'] as const) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `lobby-cat-btn${f === faction ? ' active' : ''}`;
+      btn.dataset.deckFaction = f;
+      btn.textContent = f === 'Vanguard' ? 'CT (VANGUARD) DECK' : 'T (SYNDICATE) DECK';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.activeDeckFaction = f;
+        this.callbacks.onUiClick?.();
+        this.renderLoadoutGrid();
+      });
+      factionRow.appendChild(btn);
+    }
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'lobby-cat-btn';
+    resetBtn.id = 'deck-reset-btn';
+    resetBtn.textContent = 'RESET DEFAULT 15 SLOTS';
+    resetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      settingsStore.update('loadoutDecks', createDefaultLoadoutDecks());
+      this.callbacks.onLoadoutDeckChanged?.();
+      this.callbacks.onUiClick?.();
+      this.renderLoadoutGrid();
+    });
+    header.append(factionRow, resetBtn);
+    wrap.appendChild(header);
+
+    const tiers: Array<{ key: LoadoutTier; label: string }> = [
+      { key: 'pistols', label: 'PISTOLS (5 SLOTS)' },
+      { key: 'midTier', label: 'MID-TIER SMGs & HEAVY (5 SLOTS)' },
+      { key: 'rifles', label: 'RIFLES & SNIPERS (5 SLOTS)' },
+    ];
+
+    for (const tier of tiers) {
+      const section = document.createElement('div');
+      section.style.cssText =
+        'background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.2);border-radius:6px;padding:10px;';
+      const title = document.createElement('div');
+      title.style.cssText = 'font-size:11px;font-weight:800;color:#38bdf8;letter-spacing:1px;margin-bottom:8px;';
+      title.textContent = tier.label;
+      section.appendChild(title);
+
+      const slotsRow = document.createElement('div');
+      slotsRow.style.cssText = 'display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;';
+      const eligible = getEligibleDeckWeaponsForTier(faction, tier.key);
+
+      factionDeck[tier.key].forEach((weaponId, slotIndex) => {
+        const slotBox = document.createElement('div');
+        slotBox.style.cssText =
+          'display:flex;flex-direction:column;gap:4px;background:rgba(2,6,23,0.65);border:1px solid rgba(255,255,255,0.1);border-radius:4px;padding:6px;';
+        const slotLbl = document.createElement('div');
+        slotLbl.style.cssText = 'font-size:10px;color:#94a3b8;font-weight:700;';
+        slotLbl.textContent = `SLOT ${slotIndex + 1}`;
+        const select = document.createElement('select');
+        select.dataset.deckTier = tier.key;
+        select.dataset.deckSlot = String(slotIndex);
+        select.style.cssText =
+          'background:#0f172a;color:#f8fafc;border:1px solid rgba(56,189,248,0.35);border-radius:4px;padding:4px;font-size:11px;width:100%;';
+
+        for (const optId of eligible) {
+          const def = WEAPONS[optId];
+          if (!def) continue;
+          const opt = document.createElement('option');
+          opt.value = optId;
+          opt.textContent = `${def.name} ($${def.price})`;
+          select.appendChild(opt);
+        }
+        select.value = weaponId;
+        select.addEventListener('change', (e) => {
+          e.stopPropagation();
+          const current = sanitizeLoadoutDecks(settingsStore.settings.loadoutDecks);
+          equipWeaponInLoadoutDeck(
+            current[faction],
+            faction,
+            tier.key,
+            slotIndex as 0 | 1 | 2 | 3 | 4,
+            select.value
+          );
+          settingsStore.update('loadoutDecks', current);
+          this.callbacks.onLoadoutDeckChanged?.();
+          this.callbacks.onPreviewWeapon?.(select.value);
+          this.renderLoadoutGrid();
+        });
+
+        slotBox.append(slotLbl, select);
+        slotsRow.appendChild(slotBox);
+      });
+
+      section.appendChild(slotsRow);
+      wrap.appendChild(section);
+    }
+
+    grid.appendChild(wrap);
   }
 
   private renderOperatorsGrid(): void {
@@ -1724,6 +1856,32 @@ export class LobbyUI {
         }
       });
     });
+
+    // 3b. Premier 7-Map Pick/Ban Veto Modal
+    const premierVetoBtn = document.getElementById('premier-veto-open-btn');
+    if (premierVetoBtn) {
+      premierVetoBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!this.premierVetoUI) {
+          this.premierVetoUI = new PremierVetoUI({
+            onUiClick: () => this.callbacks.onUiClick?.(),
+            onComplete: (pickedMap, startingFaction) => {
+              settingsStore.update('mapId', pickedMap);
+              settingsStore.update('faction', startingFaction);
+              mapBtns.forEach((b) =>
+                b.classList.toggle('active', b.getAttribute('data-map') === pickedMap)
+              );
+              this.syncFactionButtons(startingFaction);
+              this.callbacks.onMapChanged?.(pickedMap);
+              this.callbacks.onFactionChanged?.(startingFaction);
+              this.callbacks.onPremierVetoComplete?.(pickedMap, startingFaction);
+            },
+          });
+        }
+        this.callbacks.onUiClick?.();
+        this.premierVetoUI.open();
+      });
+    }
 
     // 3b. Graphics Quality Selector
     const qualityBtns = document.querySelectorAll('#quality-selector .lobby-btn');

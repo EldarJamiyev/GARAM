@@ -1,4 +1,5 @@
-import { WEAPONS, ECONOMY } from '@garam/shared';
+import { WEAPONS, ECONOMY, type FactionLoadoutDeck } from '@garam/shared';
+import { settingsStore } from '../core/SettingsStore.js';
 import { hasCsgoWeaponIcon, renderCsgoWeaponIconHtml } from './CsgoWeaponIcons.js';
 
 export type BuyColumnId = 'equipment' | 'pistols' | 'mid-tier' | 'rifles' | 'grenades';
@@ -63,10 +64,13 @@ export const BUY_COLUMNS: readonly BuyColumnDef[] = [
 ];
 
 /**
- * Builds the 5-column CS2-style buy catalog for the active faction while
- * keeping every available weapon, utility, and piece of tactical gear accessible.
+ * Builds the 5-column CS2-style buy catalog driven directly by the player's equipped
+ * 15-slot (5x3) `FactionLoadoutDeck`, plus Equipment and Grenades.
  */
-export function getBuyCatalogForFaction(faction: 'Vanguard' | 'Syndicate'): BuyCatalogItem[] {
+export function getBuyCatalogForFaction(
+  faction: 'Vanguard' | 'Syndicate',
+  deckOverride?: FactionLoadoutDeck
+): BuyCatalogItem[] {
   const equipment: BuyCatalogItem[] =
     faction === 'Vanguard'
       ? [
@@ -162,94 +166,49 @@ export function getBuyCatalogForFaction(faction: 'Vanguard' | 'Syndicate'): BuyC
           },
         ];
 
-  const pistols: BuyCatalogItem[] =
-    faction === 'Vanguard'
-      ? [
-          { id: 'usp-s', name: 'USP-S', price: WEAPONS['usp-s'].price, column: 'pistols', slotKey: 1 },
-          { id: 'p2000', name: 'P2000', price: WEAPONS['p2000'].price, column: 'pistols', slotKey: 2 },
-          { id: 'p250', name: 'P250', price: WEAPONS['p250'].price, column: 'pistols', slotKey: 3 },
-          { id: 'dual-elites', name: 'Dual Berettas', price: WEAPONS['dual-elites'].price, column: 'pistols', slotKey: 4 },
-          { id: 'fiveseven', name: 'Five-SeveN', price: WEAPONS['fiveseven'].price, column: 'pistols', slotKey: 5 },
-          { id: 'cz75a', name: 'CZ75-Auto', price: WEAPONS['cz75a'].price, column: 'pistols', slotKey: 6 },
-          { id: 'desert-eagle', name: 'Desert Eagle', price: WEAPONS['desert-eagle'].price, column: 'pistols', slotKey: 7 },
-          { id: 'r8-revolver', name: 'R8 Revolver', price: WEAPONS['r8-revolver'].price, column: 'pistols', slotKey: 8 },
-          { id: 'glock-18', name: 'Glock-18', price: WEAPONS['glock-18'].price, column: 'pistols', slotKey: 9 },
-          { id: 'tec9', name: 'Tec-9', price: WEAPONS['tec9'].price, column: 'pistols', slotKey: 10 },
-        ]
-      : [
-          { id: 'glock-18', name: 'Glock-18', price: WEAPONS['glock-18'].price, column: 'pistols', slotKey: 1 },
-          { id: 'p250', name: 'P250', price: WEAPONS['p250'].price, column: 'pistols', slotKey: 2 },
-          { id: 'dual-elites', name: 'Dual Berettas', price: WEAPONS['dual-elites'].price, column: 'pistols', slotKey: 3 },
-          { id: 'tec9', name: 'Tec-9', price: WEAPONS['tec9'].price, column: 'pistols', slotKey: 4 },
-          { id: 'cz75a', name: 'CZ75-Auto', price: WEAPONS['cz75a'].price, column: 'pistols', slotKey: 5 },
-          { id: 'desert-eagle', name: 'Desert Eagle', price: WEAPONS['desert-eagle'].price, column: 'pistols', slotKey: 6 },
-          { id: 'r8-revolver', name: 'R8 Revolver', price: WEAPONS['r8-revolver'].price, column: 'pistols', slotKey: 7 },
-          { id: 'usp-s', name: 'USP-S', price: WEAPONS['usp-s'].price, column: 'pistols', slotKey: 8 },
-          { id: 'p2000', name: 'P2000', price: WEAPONS['p2000'].price, column: 'pistols', slotKey: 9 },
-          { id: 'fiveseven', name: 'Five-SeveN', price: WEAPONS['fiveseven'].price, column: 'pistols', slotKey: 10 },
-        ];
+  const activeDeck: FactionLoadoutDeck | undefined =
+    deckOverride ?? settingsStore.settings.loadoutDecks?.[faction];
 
-  const midTier: BuyCatalogItem[] =
-    faction === 'Vanguard'
-      ? [
-          { id: 'mp9', name: 'MP9', price: WEAPONS['mp9'].price, column: 'mid-tier', slotKey: 1 },
-          { id: 'mp7', name: 'MP7', price: WEAPONS['mp7'].price, column: 'mid-tier', slotKey: 2 },
-          { id: 'mp5-navy', name: 'MP5-SD', price: WEAPONS['mp5-navy'].price, column: 'mid-tier', slotKey: 3 },
-          { id: 'ump45', name: 'UMP-45', price: WEAPONS['ump45'].price, column: 'mid-tier', slotKey: 4 },
-          { id: 'p90', name: 'P90', price: WEAPONS['p90'].price, column: 'mid-tier', slotKey: 5 },
-          { id: 'pp-bizon', name: 'PP-Bizon', price: WEAPONS['pp-bizon'].price, column: 'mid-tier', slotKey: 6 },
-          { id: 'mac10', name: 'MAC-10', price: WEAPONS['mac10'].price, column: 'mid-tier', slotKey: 7 },
-          { id: 'leone-m3', name: 'Nova / M3', price: WEAPONS['leone-m3'].price, column: 'mid-tier', slotKey: 8 },
-          { id: 'mag7', name: 'MAG-7', price: WEAPONS['mag7'].price, column: 'mid-tier', slotKey: 9 },
-          { id: 'xm1014', name: 'XM1014', price: WEAPONS['xm1014'].price, column: 'mid-tier', slotKey: 10 },
-          { id: 'sawedoff', name: 'Sawed-Off', price: WEAPONS['sawedoff'].price, column: 'mid-tier', slotKey: 11 },
-          { id: 'negev', name: 'Negev', price: WEAPONS['negev'].price, column: 'mid-tier', slotKey: 12 },
-          { id: 'm249', name: 'M249', price: WEAPONS['m249'].price, column: 'mid-tier', slotKey: 13 },
-        ]
-      : [
-          { id: 'mac10', name: 'MAC-10', price: WEAPONS['mac10'].price, column: 'mid-tier', slotKey: 1 },
-          { id: 'mp7', name: 'MP7', price: WEAPONS['mp7'].price, column: 'mid-tier', slotKey: 2 },
-          { id: 'mp5-navy', name: 'MP5-SD', price: WEAPONS['mp5-navy'].price, column: 'mid-tier', slotKey: 3 },
-          { id: 'ump45', name: 'UMP-45', price: WEAPONS['ump45'].price, column: 'mid-tier', slotKey: 4 },
-          { id: 'p90', name: 'P90', price: WEAPONS['p90'].price, column: 'mid-tier', slotKey: 5 },
-          { id: 'pp-bizon', name: 'PP-Bizon', price: WEAPONS['pp-bizon'].price, column: 'mid-tier', slotKey: 6 },
-          { id: 'mp9', name: 'MP9', price: WEAPONS['mp9'].price, column: 'mid-tier', slotKey: 7 },
-          { id: 'leone-m3', name: 'Nova / M3', price: WEAPONS['leone-m3'].price, column: 'mid-tier', slotKey: 8 },
-          { id: 'sawedoff', name: 'Sawed-Off', price: WEAPONS['sawedoff'].price, column: 'mid-tier', slotKey: 9 },
-          { id: 'xm1014', name: 'XM1014', price: WEAPONS['xm1014'].price, column: 'mid-tier', slotKey: 10 },
-          { id: 'mag7', name: 'MAG-7', price: WEAPONS['mag7'].price, column: 'mid-tier', slotKey: 11 },
-          { id: 'negev', name: 'Negev', price: WEAPONS['negev'].price, column: 'mid-tier', slotKey: 12 },
-          { id: 'm249', name: 'M249', price: WEAPONS['m249'].price, column: 'mid-tier', slotKey: 13 },
-        ];
+  const deckToBuyItems = (
+    ids: readonly string[] | undefined,
+    fallback: readonly string[],
+    column: BuyColumnId,
+  ): BuyCatalogItem[] => {
+    const source = ids && ids.length > 0 ? ids : fallback;
+    const seen = new Set<string>();
+    const items: BuyCatalogItem[] = [];
+    for (const id of source) {
+      if (seen.has(id)) continue;
+      const def = WEAPONS[id];
+      if (!def) continue;
+      seen.add(id);
+      items.push({
+        id,
+        name: def.name,
+        price: def.price,
+        column,
+        slotKey: items.length + 1,
+      });
+    }
+    return items;
+  };
 
-  const rifles: BuyCatalogItem[] =
+  const fallbackPistols =
     faction === 'Vanguard'
-      ? [
-          { id: 'clarion-famas', name: 'FAMAS', price: WEAPONS['clarion-famas'].price, column: 'rifles', slotKey: 1 },
-          { id: 'vanguard-m4', name: 'M4A1-S', price: WEAPONS['vanguard-m4'].price, column: 'rifles', slotKey: 2 },
-          { id: 'm4a4', name: 'M4A4', price: WEAPONS['m4a4'].price, column: 'rifles', slotKey: 3 },
-          { id: 'aug', name: 'AUG', price: WEAPONS['aug'].price, column: 'rifles', slotKey: 4 },
-          { id: 'schmidt-scout', name: 'SSG 08 Scout', price: WEAPONS['schmidt-scout'].price, column: 'rifles', slotKey: 5 },
-          { id: 'sovereign-awp', name: 'AWP', price: WEAPONS['sovereign-awp'].price, column: 'rifles', slotKey: 6 },
-          { id: 'scar20', name: 'SCAR-20', price: WEAPONS['scar20'].price, column: 'rifles', slotKey: 7 },
-          { id: 'garam-47', name: 'AK-47', price: WEAPONS['garam-47'].price, column: 'rifles', slotKey: 8 },
-          { id: 'defender-galil', name: 'Galil AR', price: WEAPONS['defender-galil'].price, column: 'rifles', slotKey: 9 },
-          { id: 'sg553', name: 'SG 553', price: WEAPONS['sg553'].price, column: 'rifles', slotKey: 10 },
-          { id: 'g3sg1', name: 'G3SG1', price: WEAPONS['g3sg1'].price, column: 'rifles', slotKey: 11 },
-        ]
-      : [
-          { id: 'defender-galil', name: 'Galil AR', price: WEAPONS['defender-galil'].price, column: 'rifles', slotKey: 1 },
-          { id: 'garam-47', name: 'AK-47', price: WEAPONS['garam-47'].price, column: 'rifles', slotKey: 2 },
-          { id: 'sg553', name: 'SG 553', price: WEAPONS['sg553'].price, column: 'rifles', slotKey: 3 },
-          { id: 'schmidt-scout', name: 'SSG 08 Scout', price: WEAPONS['schmidt-scout'].price, column: 'rifles', slotKey: 4 },
-          { id: 'sovereign-awp', name: 'AWP', price: WEAPONS['sovereign-awp'].price, column: 'rifles', slotKey: 5 },
-          { id: 'g3sg1', name: 'G3SG1', price: WEAPONS['g3sg1'].price, column: 'rifles', slotKey: 6 },
-          { id: 'vanguard-m4', name: 'M4A1-S', price: WEAPONS['vanguard-m4'].price, column: 'rifles', slotKey: 7 },
-          { id: 'm4a4', name: 'M4A4', price: WEAPONS['m4a4'].price, column: 'rifles', slotKey: 8 },
-          { id: 'clarion-famas', name: 'FAMAS', price: WEAPONS['clarion-famas'].price, column: 'rifles', slotKey: 9 },
-          { id: 'aug', name: 'AUG', price: WEAPONS['aug'].price, column: 'rifles', slotKey: 10 },
-          { id: 'scar20', name: 'SCAR-20', price: WEAPONS['scar20'].price, column: 'rifles', slotKey: 11 },
-        ];
+      ? ['usp-s', 'p250', 'dual-elites', 'fiveseven', 'desert-eagle']
+      : ['glock-18', 'p250', 'tec9', 'cz75a', 'desert-eagle'];
+  const fallbackMidTier =
+    faction === 'Vanguard'
+      ? ['mp9', 'mp7', 'p90', 'leone-m3', 'mag7']
+      : ['mac10', 'mp7', 'p90', 'xm1014', 'sawedoff'];
+  const fallbackRifles =
+    faction === 'Vanguard'
+      ? ['clarion-famas', 'vanguard-m4', 'm4a4', 'schmidt-scout', 'sovereign-awp']
+      : ['defender-galil', 'garam-47', 'sg553', 'schmidt-scout', 'sovereign-awp'];
+
+  const pistols = deckToBuyItems(activeDeck?.pistols, fallbackPistols, 'pistols');
+  const midTier = deckToBuyItems(activeDeck?.midTier, fallbackMidTier, 'mid-tier');
+  const rifles = deckToBuyItems(activeDeck?.rifles, fallbackRifles, 'rifles');
 
   const grenades: BuyCatalogItem[] =
     faction === 'Vanguard'

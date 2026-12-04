@@ -1,4 +1,9 @@
-import { WEAPONS, WeaponDef } from '@garam/shared';
+import {
+  WEAPONS,
+  WeaponDef,
+  encodeCrosshairShareCode,
+  decodeCrosshairShareCode,
+} from '@garam/shared';
 import {
   settingsStore,
   CrosshairConfig,
@@ -6,7 +11,13 @@ import {
   type GraphicsQuality,
 } from '../core/SettingsStore.js';
 import { inspectRendererDiagnostics } from '../render/RendererDiagnostics.js';
-import { SkinBaker, wearConditionLabel, type SkinSelection } from '../render/SkinBaker.js';
+import {
+  SkinBaker,
+  sanitizeNameTag,
+  wearConditionLabel,
+  type SkinSelection,
+  type StickerSlotPlacement,
+} from '../render/SkinBaker.js';
 import {
   KUTUZA_KNIFE_CATALOG,
   KUTUZA_OPERATOR_POOLS,
@@ -39,6 +50,7 @@ export interface CustomizerCallbacks {
   }) => void;
   onKeyBindingsChanged?: (bindings: Record<string, string>) => void;
   onSkinChanged?: (weaponId: string, selection: SkinSelection | null) => void;
+  onCharmChanged?: (charmId: string | null) => void;
   getActiveWeaponId?: () => string;
   getRendererContext?: () => WebGLRenderingContext | WebGL2RenderingContext | null;
   onGrantCash: () => void;
@@ -130,9 +142,14 @@ export class CustomizerUI {
           <div style="display: flex; gap: 24px;">
             <div style="flex: 1; display: flex; flex-direction: column; align-items: center;">
               <canvas id="cust-ch-canvas" width="220" height="220" style="background: #11141a; border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; box-shadow: inset 0 0 20px #000;"></canvas>
-              <div style="margin-top: 14px; display: flex; gap: 8px;">
+              <div style="margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
                 <button class="cust-btn" id="cust-ch-export">COPY JSON</button>
+                <button class="cust-btn" id="cust-ch-copy-code">COPY SHARE CODE</button>
                 <button class="cust-btn" id="cust-ch-reset">RESET</button>
+              </div>
+              <div style="margin-top: 10px; display: flex; gap: 6px; width: 100%; max-width: 280px;">
+                <input type="text" id="cust-ch-share-input" placeholder="CSGO-XXXXX-XXXXX-..." style="flex:1; background:#0d1016; border:1px solid rgba(56,189,248,0.35); color:#f8fafc; padding:5px 8px; border-radius:4px; font-size:11px; font-family:monospace;">
+                <button type="button" class="cust-btn" id="cust-ch-import-code">IMPORT</button>
               </div>
             </div>
 
@@ -328,6 +345,56 @@ export class CustomizerUI {
                     <button type="button" class="cust-btn" id="armory-skin-rng">🎲</button>
                   </div>
                 </label>
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;margin-top:4px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+                <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;">
+                  <span style="color:#94a3b8;font-weight:700;">NAME TAG (MAX 20 CHARS)</span>
+                  <input type="text" id="armory-nametag-input" maxlength="20" placeholder='e.g. "Sovereign // Ace"' style="background:#0d1016;border:1px solid rgba(255,255,255,0.2);color:#fff;padding:5px 8px;border-radius:4px;font-size:12px;">
+                </label>
+                <label style="display:flex;flex-direction:column;gap:4px;font-size:11px;">
+                  <span style="color:#38bdf8;font-weight:700;">WEAPON CHARM (PENDULUM)</span>
+                  <select id="armory-charm-select" style="background:#11141a;border:1px solid rgba(56,189,248,0.4);color:#fff;padding:5px 8px;border-radius:4px;font-size:12px;">
+                    <option value="">None Detached</option>
+                    <option value="tactical_charm_gold">Austin Gold CNC Dogtag</option>
+                    <option value="tactical_charm_titanium">Garam Titanium Keychain</option>
+                    <option value="tactical_charm_obsidian">Sovereign Obsidian Charm</option>
+                    <option value="tactical_charm_carbon">Vanguard Carbon Tag</option>
+                  </select>
+                </label>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-size:11px;font-weight:700;color:#fbbf24;">5-SLOT STICKER CRAFTER (SLOT / POS / ROT / SCRAPE)</span>
+                  <span id="armory-sticker-count" style="font-size:10px;color:#94a3b8;">0 / 5 PLACED</span>
+                </div>
+                <div style="display:grid;grid-template-columns:80px 1fr auto auto;gap:6px;align-items:center;">
+                  <select id="armory-sticker-slot" style="background:#11141a;border:1px solid rgba(255,255,255,0.2);color:#fff;padding:4px 6px;border-radius:4px;font-size:11px;">
+                    <option value="0">Slot 1</option>
+                    <option value="1">Slot 2</option>
+                    <option value="2">Slot 3</option>
+                    <option value="3">Slot 4</option>
+                    <option value="4">Slot 5</option>
+                  </select>
+                  <select id="armory-sticker-id" style="background:#11141a;border:1px solid rgba(255,255,255,0.2);color:#fff;padding:4px 6px;border-radius:4px;font-size:11px;">
+                    <option value="sticker_crown_foil">Crown (Foil)</option>
+                    <option value="sticker_titan_holo">Titan (Holo)</option>
+                    <option value="sticker_ibuypower_holo">iBUYPOWER (Holo)</option>
+                    <option value="sticker_navi_holo">NAVI Copenhagen (Holo)</option>
+                    <option value="sticker_vitality_gold">Team Vitality (Gold)</option>
+                    <option value="sticker_faze_glitter">FaZe Clan (Glitter)</option>
+                    <option value="sticker_headshot_guarantee">Headshot Guarantee</option>
+                  </select>
+                  <button type="button" class="cust-btn" id="armory-sticker-place">STAMP SLOT</button>
+                  <button type="button" class="cust-btn" id="armory-sticker-clear">CLEAR ALL</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:10px;color:#94a3b8;">
+                  <label>U <input type="range" id="armory-sticker-u" min="-0.4" max="0.4" step="0.02" value="0"></label>
+                  <label>V <input type="range" id="armory-sticker-v" min="-0.4" max="0.4" step="0.02" value="0"></label>
+                  <label>ROT° <input type="range" id="armory-sticker-rot" min="0" max="360" step="5" value="0"></label>
+                  <label>SCRAPE <input type="range" id="armory-sticker-scrape" min="0" max="1" step="0.05" value="0"></label>
+                </div>
               </div>
             </div>
           </div>
@@ -754,29 +821,111 @@ export class CustomizerUI {
         .then(() => populateSkins(''));
       skinSearch?.addEventListener('input', () => populateSkins(skinSearch.value));
     }
-    this.modal.querySelector('#armory-skin-apply')?.addEventListener('click', () => {
-      const activeId = this.callbacks.getActiveWeaponId?.() || 'garam-47';
+    const buildSkinSelection = (
+      activeId: string,
+      overrideStickers?: StickerSlotPlacement[]
+    ): {
+      id: string;
+      wear: number;
+      seed: number;
+      stickers?: StickerSlotPlacement[];
+      nameTag?: string;
+    } | null => {
       const id = skinSel?.value || '';
       const wear = parseFloat(skinWear?.value || '0.01') || 0.01;
       const seed = parseInt(skinSeed?.value || '1', 10) || 1;
-      if (!id) {
+      const nameInput = this.modal.querySelector('#armory-nametag-input') as HTMLInputElement | null;
+      const nameTag = sanitizeNameTag(nameInput?.value || '');
+      const existing = settingsStore.settings.equippedSkins[activeId];
+      const stickers = overrideStickers ?? existing?.stickers;
+      if (!id && !nameTag && (!stickers || stickers.length === 0)) return null;
+      return {
+        id: id || 'stock_tactical',
+        wear,
+        seed,
+        ...(nameTag ? { nameTag } : {}),
+        ...(stickers && stickers.length > 0 ? { stickers: stickers.map((s) => ({ ...s })) } : {}),
+      };
+    };
+
+    const updateStickerBadge = (activeId: string) => {
+      const countEl = this.modal.querySelector('#armory-sticker-count');
+      if (!countEl) return;
+      const placed = settingsStore.settings.equippedSkins[activeId]?.stickers?.length ?? 0;
+      countEl.textContent = `${placed} / 5 PLACED`;
+    };
+    updateStickerBadge(this.callbacks.getActiveWeaponId?.() || 'garam-47');
+
+    this.modal.querySelector('#armory-skin-apply')?.addEventListener('click', () => {
+      const activeId = this.callbacks.getActiveWeaponId?.() || 'garam-47';
+      const selection = buildSkinSelection(activeId);
+      if (!selection) {
         this.callbacks.onSkinChanged?.(activeId, null);
         this.showStatusToast(`RESTORED STOCK ${activeId.toUpperCase()}`);
         return;
       }
-      const nextMap = { ...settingsStore.settings.equippedSkins, [activeId]: { id, wear, seed } };
+      const nextMap = { ...settingsStore.settings.equippedSkins, [activeId]: selection };
       settingsStore.update('equippedSkins', nextMap);
-      this.callbacks.onSkinChanged?.(activeId, { id, wear, seed });
-      this.showStatusToast(`EQUIPPED ${skinSel?.selectedOptions[0]?.textContent || id}`);
+      this.callbacks.onSkinChanged?.(activeId, selection);
+      updateStickerBadge(activeId);
+      this.showStatusToast(`EQUIPPED ${skinSel?.selectedOptions[0]?.textContent || selection.id}`);
     });
+
     this.modal.querySelector('#armory-skin-reset')?.addEventListener('click', () => {
       const activeId = this.callbacks.getActiveWeaponId?.() || 'garam-47';
       const nextMap = { ...settingsStore.settings.equippedSkins };
       delete nextMap[activeId];
       settingsStore.update('equippedSkins', nextMap);
       if (skinSel) skinSel.value = '';
+      const nameInput = this.modal.querySelector('#armory-nametag-input') as HTMLInputElement | null;
+      if (nameInput) nameInput.value = '';
       this.callbacks.onSkinChanged?.(activeId, null);
+      updateStickerBadge(activeId);
       this.showStatusToast(`CLEARED FINISH ON ${activeId.toUpperCase()}`);
+    });
+
+    this.modal.querySelector('#armory-sticker-place')?.addEventListener('click', () => {
+      const activeId = this.callbacks.getActiveWeaponId?.() || 'garam-47';
+      const slotSel = this.modal.querySelector('#armory-sticker-slot') as HTMLSelectElement | null;
+      const stickerSel = this.modal.querySelector('#armory-sticker-id') as HTMLSelectElement | null;
+      const uEl = this.modal.querySelector('#armory-sticker-u') as HTMLInputElement | null;
+      const vEl = this.modal.querySelector('#armory-sticker-v') as HTMLInputElement | null;
+      const rotEl = this.modal.querySelector('#armory-sticker-rot') as HTMLInputElement | null;
+      const scrapeEl = this.modal.querySelector('#armory-sticker-scrape') as HTMLInputElement | null;
+      const slot = Math.max(0, Math.min(4, parseInt(slotSel?.value || '0', 10) || 0)) as 0 | 1 | 2 | 3 | 4;
+      const stickerId = stickerSel?.value || 'sticker_crown_foil';
+      const prev = settingsStore.settings.equippedSkins[activeId]?.stickers ?? [];
+      const nextStickers: StickerSlotPlacement[] = prev.filter((s) => s.slot !== slot);
+      nextStickers.push({
+        slot,
+        stickerId,
+        u: parseFloat(uEl?.value || '0') || 0,
+        v: parseFloat(vEl?.value || '0') || 0,
+        rotationDeg: parseFloat(rotEl?.value || '0') || 0,
+        scrape: parseFloat(scrapeEl?.value || '0') || 0,
+      });
+      nextStickers.sort((a, b) => a.slot - b.slot);
+      const selection = buildSkinSelection(activeId, nextStickers)!;
+      settingsStore.update('equippedSkins', { ...settingsStore.settings.equippedSkins, [activeId]: selection });
+      this.callbacks.onSkinChanged?.(activeId, selection);
+      updateStickerBadge(activeId);
+      this.showStatusToast(`STAMPED STICKER SLOT ${slot + 1}`);
+    });
+
+    this.modal.querySelector('#armory-sticker-clear')?.addEventListener('click', () => {
+      const activeId = this.callbacks.getActiveWeaponId?.() || 'garam-47';
+      const selection = buildSkinSelection(activeId, []);
+      const nextMap = { ...settingsStore.settings.equippedSkins };
+      if (selection) {
+        delete selection.stickers;
+        nextMap[activeId] = selection;
+      } else {
+        delete nextMap[activeId];
+      }
+      settingsStore.update('equippedSkins', nextMap);
+      this.callbacks.onSkinChanged?.(activeId, selection);
+      updateStickerBadge(activeId);
+      this.showStatusToast(`CLEARED STICKERS ON ${activeId.toUpperCase()}`);
     });
   }
 
@@ -883,6 +1032,50 @@ export class CustomizerUI {
 
     [lenInput, thickInput, gapInput, colorInput, dotInput, outlineInput, dynInput].forEach((el) => {
       el.addEventListener('input', onChUpdate);
+    });
+
+    // Copy CS2 Crosshair Share Code
+    this.modal.querySelector('#cust-ch-copy-code')?.addEventListener('click', () => {
+      const ch = settingsStore.settings.crosshair;
+      const code = encodeCrosshairShareCode({
+        length: ch.length,
+        thickness: ch.thickness,
+        gap: ch.gap,
+        centerDot: ch.centerDot,
+        outline: ch.outline,
+        dynamicSpread: ch.dynamicSpread,
+        color: ch.color,
+      });
+      const input = this.modal.querySelector('#cust-ch-share-input') as HTMLInputElement | null;
+      if (input) input.value = code;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        void navigator.clipboard.writeText(code).catch(() => {});
+      }
+      this.showStatusToast(`COPIED SHARE CODE: ${code}`);
+    });
+
+    // Import CS2 Crosshair Share Code
+    this.modal.querySelector('#cust-ch-import-code')?.addEventListener('click', () => {
+      const input = this.modal.querySelector('#cust-ch-share-input') as HTMLInputElement | null;
+      const decoded = decodeCrosshairShareCode(input?.value || '');
+      if (!decoded) {
+        this.showStatusToast('INVALID CS2 SHARE CODE', true);
+        return;
+      }
+      const nextCh: CrosshairConfig = {
+        length: decoded.length,
+        thickness: decoded.thickness,
+        gap: decoded.gap,
+        color: decoded.color,
+        centerDot: decoded.centerDot,
+        outline: decoded.outline,
+        dynamicSpread: decoded.dynamicSpread,
+      };
+      settingsStore.update('crosshair', nextCh);
+      syncCrosshairInputs(nextCh);
+      this.callbacks.onCrosshairChanged(nextCh);
+      this.renderCrosshairPreview();
+      this.showStatusToast('IMPORTED CS2 CROSSHAIR SHARE CODE');
     });
 
     // Copy JSON (non-blocking inline toast, no window.alert)
@@ -1061,6 +1254,19 @@ export class CustomizerUI {
         settingsStore.update('statTrakEnabled', statTrakCheck.checked);
         this.callbacks.onStatTrakChanged?.(statTrakCheck.checked);
         this.showStatusToast(`STATTRAK MODULE: ${statTrakCheck.checked ? 'ENABLED' : 'HIDDEN'}`);
+      });
+    }
+
+    const charmSel = this.modal.querySelector('#armory-charm-select') as HTMLSelectElement | null;
+    if (charmSel) {
+      charmSel.value = settingsStore.settings.equippedCharmId || '';
+      charmSel.addEventListener('change', () => {
+        const nextCharm = charmSel.value || null;
+        settingsStore.update('equippedCharmId', nextCharm);
+        this.callbacks.onCharmChanged?.(nextCharm);
+        this.showStatusToast(
+          nextCharm ? `EQUIPPED CHARM: ${charmSel.selectedOptions[0]?.textContent || nextCharm}` : 'DETACHED WEAPON CHARM'
+        );
       });
     }
   }

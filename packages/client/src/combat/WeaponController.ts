@@ -88,6 +88,7 @@ export interface WeaponCombatCallbacks {
   onFire?: (weapon: WeaponDef, isScoped: boolean, rayDir: THREE.Vector3, isSecondaryMelee: boolean) => void;
   onRadioNotice?: (message: string) => void;
   onBreakableHit?: (blockId: string) => void;
+  onBulletImpact?: (point: THREE.Vector3) => void;
   onSecondaryToggle?: (weaponId: string, mode: 'silencer' | 'burst' | 'shield') => void;
   onSyncWeapon?: () => void;
 }
@@ -560,6 +561,7 @@ export class WeaponController {
             _hitNormal.set(hit.normal.x, hit.normal.y, hit.normal.z);
             this.effects.spawnBulletDecal(_hitVec, _hitNormal, hit.material);
             this.effects.spawnImpactBurst(_hitVec, _hitNormal, hit.material);
+            this.callbacks.onBulletImpact?.(_hitVec);
             this.audio.playSurfaceImpact(hit.material as 'CONCRETE' | 'WOOD_THIN' | 'METAL_SHEET', _hitVec, eyePos, blocks);
 
             if (hit.exitPoint) {

@@ -1,4 +1,10 @@
+import {
+  createDefaultLoadoutDecks,
+  sanitizeLoadoutDecks,
+  type PlayerLoadoutDecks,
+} from '@garam/shared';
 import type { SprayEmblemId } from '../combat/SprayManager.js';
+import type { StickerSlotPlacement } from '../render/SkinBaker.js';
 
 export type BotDifficulty = 'Recruit' | 'Veteran' | 'Elite' | 'Sovereign';
 export type PlayerFaction = 'Vanguard' | 'Syndicate';
@@ -58,7 +64,18 @@ export interface UserSettings {
   preferredAgentVanguard: string;
   preferredAgentSyndicate: string;
   statTrakEnabled: boolean;
-  equippedSkins: Record<string, { id: string; wear: number; seed: number }>;
+  equippedSkins: Record<
+    string,
+    {
+      id: string;
+      wear: number;
+      seed: number;
+      stickers?: StickerSlotPlacement[];
+      nameTag?: string;
+    }
+  >;
+  equippedCharmId: string | null;
+  loadoutDecks: PlayerLoadoutDecks;
   viewmodelFov: number;
   viewmodelOffsetX: number;
   viewmodelOffsetY: number;
@@ -132,6 +149,8 @@ const DEFAULT_SETTINGS: UserSettings = {
   preferredAgentSyndicate: 't_phoenix_tm_phoenix',
   statTrakEnabled: true,
   equippedSkins: {},
+  equippedCharmId: null,
+  loadoutDecks: createDefaultLoadoutDecks(),
   viewmodelFov: 60,
   viewmodelOffsetX: 0.0,
   viewmodelOffsetY: 0.0,
@@ -265,6 +284,11 @@ export class SettingsStore {
                 ? rawDp.ragdoll
                 : DEFAULT_SETTINGS.damagePrediction.ragdoll,
           };
+          const loadoutDecks = sanitizeLoadoutDecks(parsed.loadoutDecks);
+          const equippedCharmId =
+            typeof parsed.equippedCharmId === 'string' && parsed.equippedCharmId.trim()
+              ? parsed.equippedCharmId.trim()
+              : null;
           return {
             ...DEFAULT_SETTINGS,
             ...parsed,
@@ -277,6 +301,8 @@ export class SettingsStore {
             competitiveIconStyle,
             boostPlayerContrast,
             damagePrediction,
+            equippedCharmId,
+            loadoutDecks,
             crosshair: { ...DEFAULT_SETTINGS.crosshair, ...(parsed.crosshair ?? {}) },
             keyBindings: { ...DEFAULT_KEY_BINDINGS, ...(parsed.keyBindings ?? {}) },
             equippedSkins: { ...(parsed.equippedSkins ?? {}) },
@@ -289,6 +315,7 @@ export class SettingsStore {
     return {
       ...DEFAULT_SETTINGS,
       damagePrediction: { ...DEFAULT_SETTINGS.damagePrediction },
+      loadoutDecks: createDefaultLoadoutDecks(),
       crosshair: { ...DEFAULT_SETTINGS.crosshair },
       keyBindings: { ...DEFAULT_KEY_BINDINGS },
       equippedSkins: {},

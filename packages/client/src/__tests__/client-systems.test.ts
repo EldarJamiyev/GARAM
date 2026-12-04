@@ -1663,7 +1663,7 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
         expect(els.get('cs2-buy-grid')!.innerHTML).toContain('Mid-Tier');
         expect(els.get('cs2-buy-grid')!.innerHTML).toContain('Rifles');
         expect(els.get('cs2-buy-grid')!.innerHTML).toContain('Grenades');
-        expect(els.get('cs2-buy-grid')!.innerHTML).toContain('data-buy="garam-47"');
+        expect(els.get('cs2-buy-grid')!.innerHTML).toContain('data-buy="vanguard-m4"');
 
         // Two-step buy: press 4 (Rifles), verify Escape cancels selection without closing menu
         buyUI.handleBuyByKey(4, 'FREEZE_TIME', 8);
@@ -1672,20 +1672,20 @@ describe('@garam/client Pure Gameplay & Prediction Systems', () => {
         expect(buyUI.selectedColumn).toBeNull();
         expect(buyUI.isOpen).toBe(true);
 
-        // Two-step buy: press 4 (Rifles) -> press 4 (AUG for Vanguard, $3300)
+        // Two-step buy: press 4 (Rifles) -> press 4 (SSG 08 Scout in slot 4 of Vanguard 5x3 deck, $2750)
         buyUI.handleBuyByKey(4, 'FREEZE_TIME', 8);
         buyUI.handleBuyByKey(4, 'FREEZE_TIME', 8);
         expect(buyUI.selectedColumn).toBeNull();
         const purchasedPrimary = inventory.slots[1] as { weaponId: string } | null;
-        expect(purchasedPrimary?.weaponId).toBe('aug');
+        expect(purchasedPrimary?.weaponId).toBe('schmidt-scout');
         expect(equippedSlot).toBe(1);
-        expect(economy.cash).toBe(12700);
-        expect(els.get('buy-cash-display')!.textContent).toBe('$12700');
-        expect(buyUI.getPreviewWeaponId()).toBe('aug');
+        expect(economy.cash).toBe(13250);
+        expect(els.get('buy-cash-display')!.textContent).toBe('$13250');
+        expect(buyUI.getPreviewWeaponId()).toBe('schmidt-scout');
 
-        // Re-buying already-equipped AUG does not double-spend cash
-        buyUI.executePurchase('aug', 'FREEZE_TIME', 8);
-        expect(economy.cash).toBe(12700);
+        // Re-buying already-equipped SSG 08 Scout does not double-spend cash
+        buyUI.executePurchase('schmidt-scout', 'FREEZE_TIME', 8);
+        expect(economy.cash).toBe(13250);
 
         // Toggle closed
         buyUI.toggle(false);

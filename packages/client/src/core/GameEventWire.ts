@@ -603,6 +603,13 @@ export function initCS16Systems(ctx: GameContext, mapDesc: MapDescriptor): void 
   ctx.hostageManager.configure(false, mapDesc.hostageSpawns, mapDesc.rescueZones);
   ctx.roundManager?.setObjectiveType('bomb');
   ctx.sceneManager?.setLobbyCameraForMap(mapDesc.id, mapDesc);
+  if (ctx.sceneManager) {
+    ctx.sceneManager.onAfterRenderOverlay = (renderer, w, h) =>
+      ctx.practiceSuite?.renderPipOverlay(renderer, w, h);
+  }
+  if (settingsStore.settings.equippedCharmId) {
+    ctx.viewmodel.setWeaponCharm(settingsStore.settings.equippedCharmId);
+  }
 
   if (typeof window !== 'undefined') {
     (window as unknown as Record<string, unknown>).__garamMatchTest = {
@@ -1029,6 +1036,11 @@ export function buildWeaponControllerCallbacks(ctx: GameContext): WeaponCombatCa
     onSyncWeapon: () => ctx.syncActiveWeapon(),
     onUtilityThrown: () => ctx.hud.addRadioMessage('Tactical Smoke Deployed'),
     onHitmarker: (headshot: boolean) => ctx.hud.triggerHitmarker(headshot),
+    onBulletImpact: (point: THREE.Vector3) => {
+      if (ctx.practiceSuite?.showImpacts) {
+        ctx.practiceSuite.spawnImpactPair({ x: point.x, y: point.y, z: point.z });
+      }
+    },
     onRadioNotice: (message: string) => ctx.hud.addRadioMessage(message),
     onBreakableHit: (blockId: string) => ctx.networkClient?.sendBreakableHit(blockId, 100),
     onSecondaryToggle: (weaponId: string, action: 'silencer' | 'burst' | 'shield') => {
@@ -1361,6 +1373,12 @@ export function buildCustomizerCallbacks(ctx: GameContext): CustomizerCallbacks 
           : `Restored Factory Finish on ${weaponId.toUpperCase()}`
       );
     },
+    onCharmChanged: (charmId: string | null) => {
+      ctx.viewmodel.setWeaponCharm(charmId);
+      ctx.hud.addRadioMessage(
+        charmId ? `Armory: Attached charm (${charmId})` : 'Armory: Detached weapon charm'
+      );
+    },
     onAgentChanged: (faction: 'Vanguard' | 'Syndicate', agentId: string) => {
       ctx.sceneManager?.buyPreview.setAgentModel(faction, agentId);
       ctx.hud.addRadioMessage(`Armory: ${faction} Agent updated`);
@@ -1508,9 +1526,22 @@ export function buildInputManagerCallbacks(ctx: GameContext): InputCallbacks {
     },
     onBuyMenuEscape: () => ctx.buyMenuUI?.handleEscape() ?? false,
     onPracticeToggle: () => {
+      if (!ctx.practiceSuite) ctx.practiceSuite = new PracticeSuite(ctx.worldScene);
       ctx.economy.devPracticeMoney();
       ctx.buyMenuUI?.refreshCurrentState();
       ctx.hud.addRadioMessage('Practice Mode: $16,000 Cash + Infinite Utility Granted');
+    },
+    onRethrowLastGrenade: () => {
+      const rec = ctx.practiceSuite?.lastThrownGrenade;
+      if (!rec) {
+        ctx.hud.addRadioMessage('Practice: Throw a grenade first before [Shift+P] rethrow');
+        return;
+      }
+      const origin = new THREE.Vector3(rec.origin.x, rec.origin.y, rec.origin.z);
+      const dir = new THREE.Vector3(rec.direction.x, rec.direction.y, rec.direction.z);
+      const vel = new THREE.Vector3(rec.playerVelocity.x, rec.playerVelocity.y, rec.playerVelocity.z);
+      ctx.utilityManager.throwGrenade(rec.type, origin, dir, vel, rec.mode);
+      ctx.hud.addRadioMessage(`sv_rethrow_last_grenade: Replayed ${rec.type.toUpperCase()}`);
     },
     onInspectWeapon: () => ctx.weaponController?.inspectWeapon(),
     onDropWeapon: () => {
@@ -1923,6 +1954,9 @@ export function buildLobbyCallbacks(ctx: GameContext): LobbyUICallbacks {
     onMapChanged: (mapId: ActiveMapId) => {
       switchActiveMap(ctx, mapId);
       ctx.hud.addRadioMessage(`Arena Loaded: ${mapId.toUpperCase()}`);
+    },
+    onLoadoutDeckChanged: () => {
+      ctx.buyMenuUI?.refreshCurrentState();
     },
     onQualityChanged: (quality: GraphicsQuality) => {
       ctx.applyGraphicsQuality?.(quality);

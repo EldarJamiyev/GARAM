@@ -29,6 +29,7 @@ export interface InputCallbacks {
   onInteractDown: () => void; // E key for plant / defuse
   onInteractUp: () => void;
   onPracticeToggle: () => void; // P key for $16K dev test
+  onRethrowLastGrenade?: () => void; // Shift+P for sv_rethrow_last_grenade
   onInspectWeapon?: () => void; // F key for inspect
   onDropWeapon?: () => void; // G key for drop weapon
   onUtilityQuickSelect?: (type: 'smoke' | 'flash' | 'he' | 'molotov') => void;
@@ -267,10 +268,14 @@ export class InputManager {
         return;
       }
 
-      // Practice Dev Toggle
+      // Practice Dev Toggle (P) or Rethrow Last Grenade (Shift+P)
       if (e.code === 'KeyP') {
         if (e.repeat) return;
-        this.callbacks.onPracticeToggle();
+        if (e.shiftKey) {
+          this.callbacks.onRethrowLastGrenade?.();
+        } else {
+          this.callbacks.onPracticeToggle();
+        }
         return;
       }
 

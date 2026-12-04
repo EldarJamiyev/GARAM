@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12146,
-    "totalWorkspaceBytes": 8235411051,
+    "totalWorkspaceFiles": 12148,
+    "totalWorkspaceBytes": 8235448702,
     "hiddenFilesCount": 21,
-    "gitTrackedTextFilesCount": 3023,
-    "gitTrackedTextBytes": 1731378435,
+    "gitTrackedTextFilesCount": 3025,
+    "gitTrackedTextBytes": 1731412939,
     "gitLfsFilesCount": 6943,
     "gitLfsBytes": 6126277050,
     "excludedSecretFilesCount": 1,
     "excludedBuildOutputFilesCount": 2179,
-    "excludedBuildOutputBytes": 377754674,
+    "excludedBuildOutputBytes": 377757821,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -122485,9 +122485,9 @@
     },
     {
       "path": "packages/client/index.html",
-      "sizeBytes": 154668,
+      "sizeBytes": 154973,
       "fileType": ".html",
-      "sha256": "d81f493f1f075eb2748707494ff61abf028cdc019e959ca367403b0697b2b6f0",
+      "sha256": "2e94d55915d4a69902002cda0424563b956b5b3ddd2265f53c88f76e79918db9",
       "requiredFor": [
         "documentation",
         "development"
@@ -147328,9 +147328,9 @@
     },
     {
       "path": "packages/client/src/__tests__/client-systems.test.ts",
-      "sizeBytes": 86278,
+      "sizeBytes": 86347,
       "fileType": ".ts",
-      "sha256": "a860b7e325c8ad79132d9a6117ca5181390a20572ae09f1d3112d8eddaa90958",
+      "sha256": "45f8472b4df8eed4379e1c7a726f812dc87b5a50e83c123fcbdb6a8e14c6d32f",
       "requiredFor": [
         "testing",
         "development"
@@ -147448,6 +147448,19 @@
       "sizeBytes": 27690,
       "fileType": ".ts",
       "sha256": "fb0bac1ea5f6b26d00bd4fc51a3ee757acf30ab31ea9388d9ec124e49457c97b",
+      "requiredFor": [
+        "testing",
+        "development"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/__tests__/m1-ecosystem-wiring.test.ts",
+      "sizeBytes": 4585,
+      "fileType": ".ts",
+      "sha256": "2ec4de9f84426152e8e39ae9acee135b573c514b637f38d0d459aa0a9ccd013d",
       "requiredFor": [
         "testing",
         "development"
@@ -147754,9 +147767,9 @@
     },
     {
       "path": "packages/client/src/combat/WeaponController.ts",
-      "sizeBytes": 33371,
+      "sizeBytes": 33476,
       "fileType": ".ts",
-      "sha256": "f8f1929502600787d04e811d9dd131c4128342e81e918f0e3424e5b1c0661e32",
+      "sha256": "9de5734af43f4d6a351ec72c3ea01c9b4ebe3983b2fcf826b5099ac00adfd0c4",
       "requiredFor": [
         "development",
         "build",
@@ -147768,9 +147781,9 @@
     },
     {
       "path": "packages/client/src/core/GameEventWire.ts",
-      "sizeBytes": 87243,
+      "sizeBytes": 88790,
       "fileType": ".ts",
-      "sha256": "917c0f013ba8eda98eeb3e3602bb472930b62dd77f02960e87f0aea32ba9c351",
+      "sha256": "a678335e231f9c7eb60d727c001feee1558423e8c16694ca63f84b63af576b74",
       "requiredFor": [
         "development",
         "build",
@@ -147782,9 +147795,9 @@
     },
     {
       "path": "packages/client/src/core/InputManager.ts",
-      "sizeBytes": 22239,
+      "sizeBytes": 22459,
       "fileType": ".ts",
-      "sha256": "47d94aa9de25fd2934d44fe8d8ca6388cb80433347839b4385bbc2184402d4be",
+      "sha256": "550c67c29e162d211e61b2a2517ce809a7f20b190eaa88ae67e79424139875ff",
       "requiredFor": [
         "development",
         "build",
@@ -147810,9 +147823,9 @@
     },
     {
       "path": "packages/client/src/core/SettingsStore.ts",
-      "sizeBytes": 9272,
+      "sizeBytes": 10061,
       "fileType": ".ts",
-      "sha256": "73c4b8d65a718650a0514a8c990ec44b838c4c68ffeca88a0534c8c32cd36d1a",
+      "sha256": "33a939fce779cfa1d53c72abb8c6e02bc1f9ce9a3c754b3a84581089669383f3",
       "requiredFor": [
         "development",
         "build",
@@ -147824,9 +147837,9 @@
     },
     {
       "path": "packages/client/src/main.ts",
-      "sizeBytes": 14174,
+      "sizeBytes": 14269,
       "fileType": ".ts",
-      "sha256": "a49b9dda39683b3b1a60af946b6b71723a2739cd07ea12af4e24208f66c6705f",
+      "sha256": "1b2f939c833e1156365c7f4cb6c4e6ceaa26c758d6ea5a541bb84d5bc05301ed",
       "requiredFor": [
         "development",
         "build",
@@ -148370,9 +148383,9 @@
     },
     {
       "path": "packages/client/src/render/SceneManager.ts",
-      "sizeBytes": 44029,
+      "sizeBytes": 44317,
       "fileType": ".ts",
-      "sha256": "06f1c0a17f5bf52fd1aa5e1b08ccd24dfa94e0cb522cc5c1c76731eee4189443",
+      "sha256": "86d47f4e2e6396d24b65ebdee7e27da6b359be76b816a9d4766e324a8ca82634",
       "requiredFor": [
         "development",
         "build",
@@ -148412,9 +148425,9 @@
     },
     {
       "path": "packages/client/src/ui/BuyMenuCatalog.ts",
-      "sizeBytes": 29302,
+      "sizeBytes": 23178,
       "fileType": ".ts",
-      "sha256": "3627ea0a464256037245648267ae49d2ca5b7d19bee8ee03696e3e361b1872e5",
+      "sha256": "a7f3c994d8a2c804d3244d5b65c20608fd68c3d355b48c34dd452ec5b19c679d",
       "requiredFor": [
         "development",
         "build",
@@ -148426,9 +148439,9 @@
     },
     {
       "path": "packages/client/src/ui/BuyMenuUI.ts",
-      "sizeBytes": 38375,
+      "sizeBytes": 38597,
       "fileType": ".ts",
-      "sha256": "ce8356472084f36ec896972140e4401e7601870a24137f97f615b388ea0e88d1",
+      "sha256": "c5330c46425e73fae5dac7cb4a1076b8000c54d6291cc6a7055b17faca755842",
       "requiredFor": [
         "development",
         "build",
@@ -148496,9 +148509,9 @@
     },
     {
       "path": "packages/client/src/ui/CustomizerUI.ts",
-      "sizeBytes": 55540,
+      "sizeBytes": 66877,
       "fileType": ".ts",
-      "sha256": "381b6f55e39549c5fb0efb86145ccddb00d82fc102dc9a9c10d39590db4431e1",
+      "sha256": "1647d36b306e1a7bc12a2750d4dc4201e8ed30240c941aef0f79a907d687b1e3",
       "requiredFor": [
         "development",
         "build",
@@ -148552,9 +148565,23 @@
     },
     {
       "path": "packages/client/src/ui/LobbyUI.ts",
-      "sizeBytes": 82198,
+      "sizeBytes": 88656,
       "fileType": ".ts",
-      "sha256": "0fb041dc8e36d14252ee69a0a34ecf1804e239cfa23c5c4dce4afa72d9b1a966",
+      "sha256": "52be293a246c76264ddd3840bbeec833d8268d61e7ca53a0fb5fb2b8f305850b",
+      "requiredFor": [
+        "development",
+        "build",
+        "runtime"
+      ],
+      "hidden": false,
+      "gitIgnored": false,
+      "exportDestination": "git"
+    },
+    {
+      "path": "packages/client/src/ui/PremierVetoUI.ts",
+      "sizeBytes": 13103,
+      "fileType": ".ts",
+      "sha256": "3f7fd4c3d6ed82fbbf2a3dc18be8385e74627cc182bd7ce2c7806fdcec6946dc",
       "requiredFor": [
         "development",
         "build",
@@ -149334,7 +149361,7 @@
     },
     {
       "path": "packages/shared/dist/.tsbuildinfo",
-      "sizeBytes": 96094,
+      "sizeBytes": 96092,
       "fileType": "(none)",
       "sha256": null,
       "requiredFor": [
@@ -149658,7 +149685,7 @@
     },
     {
       "path": "packages/shared/dist/ai/TacticalAIKernel.js",
-      "sizeBytes": 63704,
+      "sizeBytes": 63743,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -149670,7 +149697,7 @@
     },
     {
       "path": "packages/shared/dist/ai/TacticalAIKernel.js.map",
-      "sizeBytes": 52531,
+      "sizeBytes": 52535,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -150018,7 +150045,7 @@
     },
     {
       "path": "packages/shared/dist/economy/LoadoutDeck.d.ts",
-      "sizeBytes": 1422,
+      "sizeBytes": 1636,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -150030,7 +150057,7 @@
     },
     {
       "path": "packages/shared/dist/economy/LoadoutDeck.d.ts.map",
-      "sizeBytes": 991,
+      "sizeBytes": 1163,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -150042,7 +150069,7 @@
     },
     {
       "path": "packages/shared/dist/economy/LoadoutDeck.js",
-      "sizeBytes": 3382,
+      "sizeBytes": 4705,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -150054,7 +150081,7 @@
     },
     {
       "path": "packages/shared/dist/economy/LoadoutDeck.js.map",
-      "sizeBytes": 3151,
+      "sizeBytes": 4528,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -152058,7 +152085,7 @@
     },
     {
       "path": "packages/shared/dist/simulation/PremierMode.js",
-      "sizeBytes": 5356,
+      "sizeBytes": 5373,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -152070,7 +152097,7 @@
     },
     {
       "path": "packages/shared/dist/simulation/PremierMode.js.map",
-      "sizeBytes": 5311,
+      "sizeBytes": 5314,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -152761,9 +152788,9 @@
     },
     {
       "path": "packages/shared/src/ai/TacticalAIKernel.ts",
-      "sizeBytes": 61016,
+      "sizeBytes": 61055,
       "fileType": ".ts",
-      "sha256": "d06c9ddcfc98fd055404e6ec5f91541ed30a7565e578372e5c48ac46635fd374",
+      "sha256": "68cc80ba075afe5152f84c71dff530fceb2cca5dc88afb0a7f8e356fda479af8",
       "requiredFor": [
         "development",
         "build",
@@ -152873,9 +152900,9 @@
     },
     {
       "path": "packages/shared/src/economy/LoadoutDeck.ts",
-      "sizeBytes": 4011,
+      "sizeBytes": 5460,
       "fileType": ".ts",
-      "sha256": "9d9c24162467a9c9bb011141ad1ffa27173fb8a74f7a8ac6d57e302766ddc872",
+      "sha256": "93328033cd9415bd57c10694921e89280f59b2075ce5fdc92d04fcbb6989184c",
       "requiredFor": [
         "development",
         "build",
@@ -153461,9 +153488,9 @@
     },
     {
       "path": "packages/shared/src/simulation/PremierMode.ts",
-      "sizeBytes": 6061,
+      "sizeBytes": 6078,
       "fileType": ".ts",
-      "sha256": "8bf0ee1f977fcc7321db6f4b38a8ab89543130b030edc3ed0257b6934a0fd859",
+      "sha256": "5d0000890e303ffe8b80ba8cd1a0379f58e63f0b41e4a012391a3647d89fd8b2",
       "requiredFor": [
         "development",
         "build",
