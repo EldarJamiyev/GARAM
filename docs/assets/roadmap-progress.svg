@@ -15,7 +15,7 @@
   <!-- Header -->
   <g transform="translate(40,42)">
     <text font-family="'Inter',sans-serif" font-size="22" font-weight="900" fill="#FFFFFF" letter-spacing="1">DEVELOPMENT ROADMAP &amp; MILESTONE PROGRESS</text>
-    <text y="24" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="700" fill="#00FF88" letter-spacing="1.5">ALL PHASES COMPLETE &#8226; 245/245 TESTS (39 SUITES) &#8226; SOURCE 2 CS2GO UPGRADE SHIPPED</text>
+    <text y="24" font-family="'JetBrains Mono',monospace" font-size="12" font-weight="700" fill="#00FF88" letter-spacing="1.5">ALL PHASES COMPLETE &#8226; 330/330 TESTS (59 SUITES) &#8226; CS2 1:1 PARITY SHIPPED</text>
   </g>
 
   <!-- Timeline -->
@@ -74,7 +74,7 @@
   <g transform="translate(40,278)">
     <rect width="1020" height="40" rx="6" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.08)"/>
     <text x="24" y="26" font-family="'JetBrains Mono',monospace" font-size="11" fill="rgba(255,255,255,0.7)">
-      SERVER: <tspan fill="#00FF88" font-weight="700">64Hz + /lobbies</tspan>  |  KINEMATICS: <tspan fill="#00FF88" font-weight="700">128Hz SAT</tspan>  |  ARENA: <tspan fill="#00FF88" font-weight="700">DE_DUST2</tspan>  |  SKINS: <tspan fill="#00FF88" font-weight="700">2,005 Finishes</tspan>  |  TESTS: <tspan fill="#00FF88" font-weight="700">245/245 PASSING</tspan>
+      SERVER: <tspan fill="#00FF88" font-weight="700">64Hz + PVS</tspan>  |  KINEMATICS: <tspan fill="#00FF88" font-weight="700">128Hz Sub-Tick</tspan>  |  ARENAS: <tspan fill="#00FF88" font-weight="700">16 Maps</tspan>  |  SKINS: <tspan fill="#00FF88" font-weight="700">2,005 Finishes</tspan>  |  TESTS: <tspan fill="#00FF88" font-weight="700">330/330 PASSING</tspan>
     </text>
   </g>
 </svg>

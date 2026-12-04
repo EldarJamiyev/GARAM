@@ -24,8 +24,8 @@
     <g>
       <rect width="195" height="120" rx="10" fill="rgba(0,255,136,0.06)" stroke="rgba(0,255,136,0.35)" stroke-width="1.2"/>
       <text x="98" y="35" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="11" font-weight="700" fill="rgba(0,255,136,0.8)" letter-spacing="1">TESTS</text>
-      <text x="98" y="72" text-anchor="middle" font-family="'Inter',sans-serif" font-size="38" font-weight="900" fill="#00FF88">245</text>
-      <text x="98" y="94" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="10" fill="rgba(255,255,255,0.6)">39 suites &#8226; 0 failures</text>
+      <text x="98" y="72" text-anchor="middle" font-family="'Inter',sans-serif" font-size="38" font-weight="900" fill="#00FF88">330</text>
+      <text x="98" y="94" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="10" fill="rgba(255,255,255,0.6)">59 suites &#8226; 0 failures</text>
       <text x="98" y="110" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="9" fill="#00FF88">100% PASSING</text>
     </g>
 
@@ -74,25 +74,25 @@
     <!-- Shared bar -->
     <g transform="translate(20,38)">
       <text y="10" font-family="'JetBrains Mono',monospace" font-size="10" fill="rgba(0,240,255,0.8)">@garam/shared</text>
-      <rect x="130" y="0" width="490" height="14" rx="3" fill="rgba(0,240,255,0.15)"/>
-      <rect x="130" y="0" width="490" height="14" rx="3" fill="rgba(0,240,255,0.5)"/>
-      <text x="630" y="11" font-family="'JetBrains Mono',monospace" font-size="10" font-weight="700" fill="#00F0FF"> 22 suites &#8226; 143 tests</text>
+      <rect x="130" y="0" width="520" height="14" rx="3" fill="rgba(0,240,255,0.15)"/>
+      <rect x="130" y="0" width="520" height="14" rx="3" fill="rgba(0,240,255,0.5)"/>
+      <text x="660" y="11" font-family="'JetBrains Mono',monospace" font-size="10" font-weight="700" fill="#00F0FF"> 30 suites &#8226; 190 tests</text>
     </g>
 
     <!-- Server bar -->
     <g transform="translate(20,56)">
       <text y="10" font-family="'JetBrains Mono',monospace" font-size="10" fill="rgba(255,42,85,0.8)">@garam/server</text>
-      <rect x="130" y="0" width="120" height="14" rx="3" fill="rgba(255,42,85,0.15)"/>
-      <rect x="130" y="0" width="120" height="14" rx="3" fill="rgba(255,42,85,0.5)"/>
-      <text x="260" y="11" font-family="'JetBrains Mono',monospace" font-size="10" font-weight="700" fill="#FF2A55"> 4 suites &#8226; 18 tests</text>
+      <rect x="130" y="0" width="135" height="14" rx="3" fill="rgba(255,42,85,0.15)"/>
+      <rect x="130" y="0" width="135" height="14" rx="3" fill="rgba(255,42,85,0.5)"/>
+      <text x="275" y="11" font-family="'JetBrains Mono',monospace" font-size="10" font-weight="700" fill="#FF2A55"> 6 suites &#8226; 23 tests</text>
     </g>
 
     <!-- Client bar -->
     <g transform="translate(20,74)">
       <text y="10" font-family="'JetBrains Mono',monospace" font-size="10" fill="rgba(0,255,136,0.8)">@garam/client</text>
-      <rect x="130" y="0" width="300" height="14" rx="3" fill="rgba(0,255,136,0.15)"/>
-      <rect x="130" y="0" width="300" height="14" rx="3" fill="rgba(0,255,136,0.5)"/>
-      <text x="440" y="11" font-family="'JetBrains Mono',monospace" font-size="10" font-weight="700" fill="#00FF88"> 13 suites &#8226; 84 tests</text>
+      <rect x="130" y="0" width="330" height="14" rx="3" fill="rgba(0,255,136,0.15)"/>
+      <rect x="130" y="0" width="330" height="14" rx="3" fill="rgba(0,255,136,0.5)"/>
+      <text x="470" y="11" font-family="'JetBrains Mono',monospace" font-size="10" font-weight="700" fill="#00FF88"> 23 suites &#8226; 117 tests</text>
     </g>
   </g>
 </svg>

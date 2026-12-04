@@ -70,12 +70,14 @@ flowchart LR
 
 ## Arenas & Match Modes
 
-Fourteen map descriptors are registered in the shared `MapRegistry` (classic GARAM arenas, hostage maps, and CS2 Source 2 GLB arenas with baked PVS visibility):
+Sixteen map descriptors are registered in the shared `MapRegistry` (classic GARAM arenas, hostage maps, CS2 Source 2 GLB arenas with baked PVS visibility, and Blender + Poly Haven CC0 PBR Active Duty arenas):
 
 | Map ID | In-Game Label | Objective | Pipeline |
 | :--- | :--- | :--- | :--- |
 | `de_dust2` | **DE_DUST2 (A-SITE)** | Bomb Defusal | Baked Lightmap GLB |
 | `de_mirage` | **DE_MIRAGE (CS2 GLB)** | Bomb Defusal | CS2GO Source 2 GLB + PVS |
+| `de_anubis` | **DE_ANUBIS (ACTIVE DUTY)** | Bomb Defusal | Blender + Poly Haven CC0 PBR GLB |
+| `de_ancient` | **DE_ANCIENT (ACTIVE DUTY)** | Bomb Defusal | Blender + Poly Haven CC0 PBR GLB |
 | `de_cache` | **DE_CACHE (CS2 GLB)** | Bomb Defusal | CS2GO Source 2 GLB + PVS |
 | `de_inferno` | **DE_INFERNO** | Bomb Defusal | Procedural / CS2 Hybrid |
 | `de_nuke` | **DE_NUKE** | Bomb Defusal | Multi-Level + Lower Radar |
@@ -85,7 +87,9 @@ Fourteen map descriptors are registered in the shared `MapRegistry` (classic GAR
 | `cs_assault` | **CS_ASSAULT** | Hostage Rescue | Imported GLB Colliders |
 | `fy_snow` | **FY_SNOW** | Elimination / Warmup | Fast Aim Arena |
 
-Supported match modes include **Premier 5v5** (Pick/Ban Map Veto, MR12 + Overtime, CS Rating), **Competitive 5v5** (MR12), **Wingman 2v2** (MR8), **Casual 10v10**, **Deathmatch**, **Arms Race** (Golden Knife progression), **Hostage Rescue**, and **Practice Mode** (PiP Grenade Camera, Rethrow Last Grenade, Impact Inspector).
+Supported match modes include **Premier 5v5** (Pick/Ban Map Veto, MR12 + MR3 `\$10,000` Overtime, 4x 30s Tactical Timeouts, CS Rating tiers), **Competitive 5v5** (MR12), **Wingman 2v2** (MR8), **Casual 10v10**, **Deathmatch**, **Arms Race** (16-tier Golden Knife progression + Zeus demotion), **Hostage Rescue**, and **Practice Mode** (PiP Grenade Camera, bounce trajectory preview, Rethrow Last Grenade, Client/Server Impact Inspector).
+
+Additional CS2 1:1 parity systems include sub-tick input/shot evaluation, 2-man boost & run-boost mechanics with anti-totem sliding, 1P legs & self-shadows (`FirstPersonBodyRig`), 3D flood-fill volumetric smokes with caliber bullet-hole carving & HE wall-aware dispersion, 15-slot (`5x3`) faction loadout decks, 30-second rechargeable Zeus x27, CS2 Boost Player Contrast, 5-slot free-placement stickers + engraved Name Tags + CNC Titanium Ordnance Charm pendulum, portal corner acoustic diffraction, CSTV `.cs2dem` replay recording with `ADR`/`KAST%`/`HS%` analytics, and `CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx` Crosshair Share Codes.
 
 ---
 

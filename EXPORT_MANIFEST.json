@@ -16,16 +16,16 @@
     "artifacts"
   ],
   "summary": {
-    "totalWorkspaceFiles": 12143,
-    "totalWorkspaceBytes": 8228104638,
+    "totalWorkspaceFiles": 12146,
+    "totalWorkspaceBytes": 8235411051,
     "hiddenFilesCount": 21,
     "gitTrackedTextFilesCount": 3023,
-    "gitTrackedTextBytes": 1731377446,
+    "gitTrackedTextBytes": 1731378435,
     "gitLfsFilesCount": 6943,
     "gitLfsBytes": 6126277050,
     "excludedSecretFilesCount": 1,
-    "excludedBuildOutputFilesCount": 2176,
-    "excludedBuildOutputBytes": 370449250,
+    "excludedBuildOutputFilesCount": 2179,
+    "excludedBuildOutputBytes": 377754674,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -20762,9 +20762,9 @@
     },
     {
       "path": "docs/assets/architecture-diagram.svg",
-      "sizeBytes": 9898,
+      "sizeBytes": 9907,
       "fileType": ".svg",
-      "sha256": "6f513d3cdc16d692bd7637b0352117732d269c92274ae1f58d132f4b52be4b25",
+      "sha256": "8945850c5ba72c16d12f36b4e7bbaa22aed8adc97bec3eaf5b1ef96eabd7bd69",
       "requiredFor": [
         "documentation"
       ],
@@ -21314,9 +21314,9 @@
     },
     {
       "path": "docs/assets/roadmap-progress.svg",
-      "sizeBytes": 5575,
+      "sizeBytes": 5567,
       "fileType": ".svg",
-      "sha256": "4b454e082e9ca23b57ff087dca2821377d2aa34838a8827082d51a0ff453d6a8",
+      "sha256": "e04957de606d5b660048bf146d2b0881694a46df2cc438bd09ff4cd32f196656",
       "requiredFor": [
         "documentation"
       ],
@@ -21338,9 +21338,9 @@
     },
     {
       "path": "docs/assets/stats-dashboard.svg",
-      "sizeBytes": 7253,
+      "sizeBytes": 7254,
       "fileType": ".svg",
-      "sha256": "fafe949a0eab901ab59202b3c849c86dbfbf475328349ab201ce19791910ebfb",
+      "sha256": "c486843e97446d5f0722fa36b585d607b768293f47698289450ab431dc255449",
       "requiredFor": [
         "documentation"
       ],
@@ -99516,7 +99516,7 @@
       "exportDestination": "git"
     },
     {
-      "path": "packages/client/dist/assets/CustomizerUI-BWAlEroy.js",
+      "path": "packages/client/dist/assets/CustomizerUI-qEx4QABI.js",
       "sizeBytes": 41298,
       "fileType": ".js",
       "sha256": null,
@@ -99528,8 +99528,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/garam-shared-F4BayhLX.js",
-      "sizeBytes": 8636424,
+      "path": "packages/client/dist/assets/garam-shared-DF06vrdU.js",
+      "sizeBytes": 8662036,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -99540,8 +99540,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/index-kbpURP9A.js",
-      "sizeBytes": 932734,
+      "path": "packages/client/dist/assets/index-BYu5Quxg.js",
+      "sizeBytes": 976495,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -99552,7 +99552,7 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/vendor-three-addons-CtHiDf08.js",
+      "path": "packages/client/dist/assets/vendor-three-addons-Cs3EXEIP.js",
       "sizeBytes": 180452,
       "fileType": ".js",
       "sha256": null,
@@ -99564,8 +99564,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/vendor-three-CNfaHMwb.js",
-      "sizeBytes": 552713,
+      "path": "packages/client/dist/assets/vendor-three-iaDOyJZV.js",
+      "sizeBytes": 569767,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -119052,6 +119052,18 @@
       "exportDestination": "excluded-build-output"
     },
     {
+      "path": "packages/client/dist/models/cosmetics/tactical_charm.glb",
+      "sizeBytes": 33496,
+      "fileType": ".glb",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
       "path": "packages/client/dist/models/cs_office.glb",
       "sizeBytes": 15549116,
       "fileType": ".glb",
@@ -119186,6 +119198,30 @@
     {
       "path": "packages/client/dist/models/m4a4.glb",
       "sizeBytes": 5037812,
+      "fileType": ".glb",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/models/maps/de_ancient.glb",
+      "sizeBytes": 4577016,
+      "fileType": ".glb",
+      "sha256": null,
+      "requiredFor": [
+        "generated-build-output"
+      ],
+      "hidden": false,
+      "gitIgnored": true,
+      "exportDestination": "excluded-build-output"
+    },
+    {
+      "path": "packages/client/dist/models/maps/de_anubis.glb",
+      "sizeBytes": 2601344,
       "fileType": ".glb",
       "sha256": null,
       "requiredFor": [
@@ -148932,7 +148968,7 @@
     },
     {
       "path": "packages/server/dist/GameRoom.d.ts",
-      "sizeBytes": 4397,
+      "sizeBytes": 4384,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -148944,7 +148980,7 @@
     },
     {
       "path": "packages/server/dist/GameRoom.d.ts.map",
-      "sizeBytes": 3863,
+      "sizeBytes": 3862,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -148956,7 +148992,7 @@
     },
     {
       "path": "packages/server/dist/GameRoom.js",
-      "sizeBytes": 107289,
+      "sizeBytes": 111080,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -148968,7 +149004,7 @@
     },
     {
       "path": "packages/server/dist/GameRoom.js.map",
-      "sizeBytes": 102822,
+      "sizeBytes": 106192,
       "fileType": ".js.map",
       "sha256": null,
       "requiredFor": [
@@ -149076,7 +149112,7 @@
     },
     {
       "path": "packages/server/dist/RoomRegistry.d.ts",
-      "sizeBytes": 1339,
+      "sizeBytes": 1327,
       "fileType": ".d.ts",
       "sha256": null,
       "requiredFor": [
@@ -149088,7 +149124,7 @@
     },
     {
       "path": "packages/server/dist/RoomRegistry.d.ts.map",
-      "sizeBytes": 1404,
+      "sizeBytes": 1410,
       "fileType": ".d.ts.map",
       "sha256": null,
       "requiredFor": [
@@ -155003,9 +155039,9 @@
     },
     {
       "path": "README.md",
-      "sizeBytes": 8284,
+      "sizeBytes": 9271,
       "fileType": ".md",
-      "sha256": "e8b70208dbaa76dda37845385f45774705c84deaed76d65f704b8db694e9070c",
+      "sha256": "22d8d3af84fa836fa392afb59652a590217f54e59e03206a49fe3037d4365a21",
       "requiredFor": [
         "documentation",
         "development"
