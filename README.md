@@ -1,3 +1,5 @@
+> **TEMPORARY GOOGLE AI STUDIO IMPORT SNAPSHOT** — This branch is intentionally curated to stay below the 1,000-file import limit. `main` remains the complete canonical repository. Read [AI_STUDIO_IMPORT.md](AI_STUDIO_IMPORT.md) before making changes. Do not merge this branch wholesale into `main`; promote only post-bootstrap code changes using the documented procedure.
+
 # GARAM: ZERO HOUR
 
 <p align="center">

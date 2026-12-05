@@ -36,3 +36,17 @@ You are a Principal FPS Gameplay Engineer & Graphics Architect building **GARAM:
 10. **Zero-Idle Agent & Skill Router**:
    - Read `vault/SOP.md` and `vault/CONFIG.yaml` as the single shared context store (`MAX_STEPS=8`, `MAX_SEARCH_CALLS=3`, `MAX_RETRIES_PER_TOOL=2`, `REPEAT_ACTION_HASH_LIMIT=2`).
    - `.agents/skills/` holds auto-discovered GARAM domain invariants; `skills/` holds the lazy-loaded catalog indexed in `skills/INDEX.json`. Use `router/skill_router.ts` to lazy-load at most 1–2 skills per task, route via `router/agent_router.ts` (`agents/{scout,maker,checker}.md`), dispatch via `dispatcher/dispatcher.ts`, verify receipts with `verifier/checker.ts`, and run `node router/build_index.ts` after adding/editing skills in either directory.
+
+
+---
+
+## TEMPORARY GOOGLE AI STUDIO IMPORT BRANCH — SAFETY OVERRIDE
+
+This section supersedes any contradictory autonomous-push or branch-targeting instruction above while working on `temp/google-ai-studio-import`.
+
+- This branch is a temporary, curated snapshot derived from `main`. The full repository on `main` remains authoritative.
+- Make commits and pushes only to the currently checked-out import branch. **Never push directly to `origin/main`**, and never force-push or rewrite `main`.
+- Do not merge this branch directly into `main` or create a normal PR from it. The bootstrap commit intentionally prunes excluded files to satisfy the AI Studio file limit. Follow `AI_STUDIO_IMPORT.md` and promote only the post-bootstrap code changes.
+- The canonical root npm workspace is `packages/client`, `packages/shared`, `packages/server`, and `third_party/cs2-inspect-lib`. Do not recreate excluded modules or assets as substitutes.
+- Large runtime assets resolve through the real main-branch and published-release asset fallbacks. If those sources cannot be reached, report the real limitation; never invent replacement data.
+- Read `AI_STUDIO_IMPORT.md` before making changes. Keep all existing engineering invariants and run real validation before committing.
