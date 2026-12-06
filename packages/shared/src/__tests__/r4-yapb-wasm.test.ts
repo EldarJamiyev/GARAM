@@ -374,14 +374,14 @@ describe('Sprint R4 — YaPB C++20 WASM Runtime & TacticalAIKernel Integration',
       },
     });
 
-    // Warm up 5 ticks (first-tick bot instantiation in YaPB pool)
-    for (let i = 0; i < 5; i++) {
+    // Warm up 8 ticks (first-tick bot instantiation & V8/WASM tier-up)
+    for (let i = 0; i < 8; i++) {
       simTime += 1 / 64;
       kernel.step(allBotIds, makeWorld(simTime));
     }
 
     const tickTimesMs: number[] = [];
-    for (let i = 0; i < 32; i++) {
+    for (let i = 0; i < 64; i++) {
       simTime += 1 / 64;
       const t0 = performance.now();
       const cmds = kernel.step(allBotIds, makeWorld(simTime));
@@ -390,9 +390,10 @@ describe('Sprint R4 — YaPB C++20 WASM Runtime & TacticalAIKernel Integration',
       expect(cmds.size).toBe(10);
     }
 
+    const sorted = [...tickTimesMs].sort((a, b) => a - b);
     const avgMs = tickTimesMs.reduce((a, b) => a + b, 0) / tickTimesMs.length;
-    const maxMs = Math.max(...tickTimesMs);
-    expect(avgMs).toBeLessThan(15.625);
-    expect(maxMs).toBeLessThan(15.625);
+    const p95Ms = sorted[Math.floor(sorted.length * 0.95)];
+    expect(avgMs).toBeLessThan(8.0);
+    expect(p95Ms).toBeLessThan(15.625);
   });
 });

@@ -23,6 +23,11 @@ export interface ComputedPlayerMatchAnalytics {
   entryWinPercent: number;
   utilityDamage: number;
   multiKillRounds: number;
+  kpr: number;
+  dpr: number;
+  impact: number;
+  hltvRating1: number;
+  hltvRating2: number;
 }
 
 /**
@@ -56,6 +61,11 @@ export class MatchAnalyticsTracker {
         entryWinPercent: 0,
         utilityDamage: 0,
         multiKillRounds: 0,
+        kpr: 0,
+        dpr: 0,
+        impact: 0,
+        hltvRating1: 0,
+        hltvRating2: 0,
       };
     }
 
@@ -69,6 +79,11 @@ export class MatchAnalyticsTracker {
     let entryAttempts = 0;
     let entryWins = 0;
     let multiKillRounds = 0;
+    let k1 = 0;
+    let k2 = 0;
+    let k3 = 0;
+    let k4 = 0;
+    let k5 = 0;
 
     for (const r of rounds) {
       kills += r.kills;
@@ -81,11 +96,41 @@ export class MatchAnalyticsTracker {
         kastRounds++;
       }
       if (r.kills >= 2) multiKillRounds++;
+      if (r.kills === 1) k1++;
+      else if (r.kills === 2) k2++;
+      else if (r.kills === 3) k3++;
+      else if (r.kills === 4) k4++;
+      else if (r.kills >= 5) k5++;
       if (r.entryDuelResult) {
         entryAttempts++;
         if (r.entryDuelResult === 'win') entryWins++;
       }
     }
+
+    const adrExact = totalDamage / n;
+    const kastExact = (kastRounds / n) * 100;
+    const kprExact = kills / n;
+    const dprExact = deaths / n;
+    const aprExact = assists / n;
+
+    // HLTV Rating 1.0: (KillRating + 0.7 * SurvivalRating + RoundsWithMultipleKillsRating) / 2.7
+    const killRating1 = kprExact / 0.679;
+    const survivalRating1 = ((n - deaths) / n) / 0.317;
+    const rmkScore = (k1 + 4 * k2 + 9 * k3 + 16 * k4 + 25 * k5) / n;
+    const rmkRating1 = rmkScore / 1.277;
+    const hltvRating1Exact = Math.max(0, (killRating1 + 0.7 * survivalRating1 + rmkRating1) / 2.7);
+
+    // HLTV Rating 2.0 (Impact, KPR, DPR, KAST%, ADR)
+    const impactExact = 2.13 * kprExact + 0.42 * aprExact - 0.41;
+    const hltvRating2Exact = Math.max(
+      0,
+      0.0073 * kastExact +
+        0.3591 * kprExact -
+        0.5329 * dprExact +
+        0.2372 * impactExact +
+        0.0032 * adrExact +
+        0.1587
+    );
 
     return {
       playerId,
@@ -93,12 +138,17 @@ export class MatchAnalyticsTracker {
       kills,
       deaths,
       assists,
-      adr: Number((totalDamage / n).toFixed(1)),
-      kastPercent: Number(((kastRounds / n) * 100).toFixed(1)),
+      adr: Number(adrExact.toFixed(1)),
+      kastPercent: Number(kastExact.toFixed(1)),
       headshotPercent: kills > 0 ? Number(((hsKills / kills) * 100).toFixed(1)) : 0,
       entryWinPercent: entryAttempts > 0 ? Number(((entryWins / entryAttempts) * 100).toFixed(1)) : 0,
       utilityDamage: Math.round(utilDamage),
       multiKillRounds,
+      kpr: Number(kprExact.toFixed(2)),
+      dpr: Number(dprExact.toFixed(2)),
+      impact: Number(impactExact.toFixed(2)),
+      hltvRating1: Number(hltvRating1Exact.toFixed(2)),
+      hltvRating2: Number(hltvRating2Exact.toFixed(2)),
     };
   }
 }

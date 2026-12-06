@@ -1,3 +1,15 @@
+import {
+  parseMatchZyGet5Config,
+  type MatchZyGet5Config,
+  type MatchZyGoingLiveEvent,
+  type MatchZyLiveEvent,
+  type MatchZyMapResultEvent,
+  type MatchZyRoundEndedEvent,
+  type MatchZySeriesStartedEvent,
+  type MatchZyStatsTeam,
+  type MatchZyWinner,
+} from './MatchZyGet5Schema.js';
+
 export type MatchZyStage =
   | 'WARMUP'
   | 'KNIFE_ROUND'
@@ -26,6 +38,22 @@ export interface MatchZyCommandResult {
   restoreSnapshot?: RoundBackupSnapshot;
 }
 
+export interface PracticePlayerPosition {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+}
+
+export interface PracticeModeState {
+  enabled: boolean;
+  dryRun: boolean;
+  noFlashPlayers: string[];
+  savedPositions: Record<string, PracticePlayerPosition>;
+  grenadeHistoryCount: number;
+}
+
 export class MatchZyController {
   public stage: MatchZyStage = 'WARMUP';
   public teamReady: Record<'Vanguard' | 'Syndicate', boolean> = {
@@ -42,7 +70,139 @@ export class MatchZyController {
   };
   public knifeWinner: 'Vanguard' | 'Syndicate' | null = null;
   public coaches = new Map<string, 'Vanguard' | 'Syndicate'>();
+  public loadedConfig: MatchZyGet5Config | null = null;
+  public currentMapNumber = 0;
+  public practiceMode: PracticeModeState = {
+    enabled: false,
+    dryRun: false,
+    noFlashPlayers: [],
+    savedPositions: {},
+    grenadeHistoryCount: 0,
+  };
+  public liveEvents: MatchZyLiveEvent[] = [];
+  private liveEventListeners = new Set<(evt: MatchZyLiveEvent) => void>();
   private backups = new Map<number, RoundBackupSnapshot>();
+
+  public onLiveEvent(listener: (evt: MatchZyLiveEvent) => void): () => void {
+    this.liveEventListeners.add(listener);
+    return () => this.liveEventListeners.delete(listener);
+  }
+
+  public emitLiveEvent<T extends MatchZyLiveEvent>(evt: T): T {
+    this.liveEvents.push(evt);
+    for (const listener of this.liveEventListeners) {
+      listener(evt);
+    }
+    return evt;
+  }
+
+  public loadGet5Config(rawConfig: unknown, rng: () => number = Math.random): MatchZyGet5Config {
+    const parsed = parseMatchZyGet5Config(rawConfig, rng);
+    this.loadedConfig = parsed;
+    this.currentMapNumber = 0;
+    this.stage = 'WARMUP';
+    this.teamReady = { Vanguard: false, Syndicate: false };
+    this.knifeWinner = null;
+    if (parsed.team1.coaches) {
+      for (const id of Object.keys(parsed.team1.coaches)) this.coaches.set(id, 'Vanguard');
+    }
+    if (parsed.team2.coaches) {
+      for (const id of Object.keys(parsed.team2.coaches)) this.coaches.set(id, 'Syndicate');
+    }
+    this.emitSeriesStart();
+    return parsed;
+  }
+
+  public emitSeriesStart(): MatchZySeriesStartedEvent {
+    const cfg = this.loadedConfig;
+    return this.emitLiveEvent({
+      event: 'series_start',
+      matchid: cfg?.matchid ?? 1,
+      team1: { id: cfg?.team1.id ?? 'team1', name: cfg?.team1.name ?? 'Vanguard' },
+      team2: { id: cfg?.team2.id ?? 'team2', name: cfg?.team2.name ?? 'Syndicate' },
+      num_maps: cfg?.num_maps ?? 1,
+    });
+  }
+
+  public emitGoingLive(mapNumber = this.currentMapNumber): MatchZyGoingLiveEvent {
+    return this.emitLiveEvent({
+      event: 'going_live',
+      matchid: this.loadedConfig?.matchid ?? 1,
+      map_number: mapNumber,
+    });
+  }
+
+  public emitRoundEnd(payload: {
+    roundNumber: number;
+    roundTimeMs: number;
+    reason: number;
+    winner: MatchZyWinner;
+    team1: MatchZyStatsTeam;
+    team2: MatchZyStatsTeam;
+    mapNumber?: number;
+  }): MatchZyRoundEndedEvent {
+    return this.emitLiveEvent({
+      event: 'round_end',
+      matchid: this.loadedConfig?.matchid ?? 1,
+      map_number: payload.mapNumber ?? this.currentMapNumber,
+      round_number: payload.roundNumber,
+      round_time: payload.roundTimeMs,
+      reason: payload.reason,
+      winner: payload.winner,
+      team1: payload.team1,
+      team2: payload.team2,
+    });
+  }
+
+  public emitMapResult(payload: {
+    winner: MatchZyWinner;
+    team1: MatchZyStatsTeam;
+    team2: MatchZyStatsTeam;
+    mapNumber?: number;
+  }): MatchZyMapResultEvent {
+    return this.emitLiveEvent({
+      event: 'map_result',
+      matchid: this.loadedConfig?.matchid ?? 1,
+      map_number: payload.mapNumber ?? this.currentMapNumber,
+      winner: payload.winner,
+      team1: payload.team1,
+      team2: payload.team2,
+    });
+  }
+
+  public setPracticeMode(enabled: boolean, options?: { dryRun?: boolean }): void {
+    this.practiceMode.enabled = enabled;
+    if (!enabled) {
+      this.practiceMode.dryRun = false;
+      this.practiceMode.noFlashPlayers = [];
+    } else if (options?.dryRun !== undefined) {
+      this.practiceMode.dryRun = options.dryRun;
+    }
+  }
+
+  public toggleNoFlash(playerId: string): boolean {
+    const idx = this.practiceMode.noFlashPlayers.indexOf(playerId);
+    if (idx >= 0) {
+      this.practiceMode.noFlashPlayers.splice(idx, 1);
+      return false;
+    }
+    this.practiceMode.noFlashPlayers.push(playerId);
+    return true;
+  }
+
+  public savePracticePosition(playerId: string, pos: PracticePlayerPosition): void {
+    this.practiceMode.savedPositions[playerId] = { ...pos };
+  }
+
+  public getPracticePosition(playerId: string): PracticePlayerPosition | undefined {
+    const saved = this.practiceMode.savedPositions[playerId];
+    return saved ? { ...saved } : undefined;
+  }
+
+  public recordPracticeGrenade(): number {
+    this.practiceMode.grenadeHistoryCount++;
+    return this.practiceMode.grenadeHistoryCount;
+  }
 
   public saveRoundBackup(snapshot: RoundBackupSnapshot): void {
     this.backups.set(snapshot.roundNumber, {
@@ -78,6 +238,19 @@ export class MatchZyController {
       case '.ready': {
         this.teamReady[senderTeam] = true;
         if (this.stage === 'WARMUP' && this.teamReady.Vanguard && this.teamReady.Syndicate) {
+          const skipKnife =
+            this.loadedConfig?.side_type === 'never_knife' ||
+            this.loadedConfig?.map_sides[this.currentMapNumber] === 'team1_ct' ||
+            this.loadedConfig?.map_sides[this.currentMapNumber] === 'team1_t';
+          if (skipKnife) {
+            this.stage = 'LIVE';
+            this.emitGoingLive();
+            return {
+              handled: true,
+              notice: 'MatchZy: Both teams READY — Skipping Knife per Get5 config, MATCH IS LIVE!',
+              startLiveMatchRequired: true,
+            };
+          }
           this.stage = 'KNIFE_ROUND';
           return {
             handled: true,
@@ -107,6 +280,7 @@ export class MatchZyController {
           return { handled: true, notice: `MatchZy: Only ${this.knifeWinner} may choose .stay or .switch.` };
         }
         this.stage = 'LIVE';
+        this.emitGoingLive();
         return {
           handled: true,
           notice: `MatchZy: ${senderTeam} chose .stay — MATCH IS LIVE!`,
@@ -124,6 +298,7 @@ export class MatchZyController {
           return { handled: true, notice: `MatchZy: Only ${this.knifeWinner} may choose .stay or .switch.` };
         }
         this.stage = 'LIVE';
+        this.emitGoingLive();
         return {
           handled: true,
           notice: `MatchZy: ${senderTeam} chose .switch — Swapping sides and GOING LIVE!`,
@@ -200,6 +375,38 @@ export class MatchZyController {
         return {
           handled: true,
           notice: `MatchZy: Registered player as tactical COACH for ${targetSide}.`,
+        };
+      }
+
+      case '.prac': {
+        this.setPracticeMode(true);
+        return { handled: true, notice: 'MatchZy: Practice Mode ENABLED (.noflash, .dryrun, .exitprac).' };
+      }
+
+      case '.exitprac': {
+        this.setPracticeMode(false);
+        return { handled: true, notice: 'MatchZy: Practice Mode DISABLED.' };
+      }
+
+      case '.dryrun': {
+        if (!this.practiceMode.enabled) {
+          return { handled: true, notice: 'MatchZy: .dryrun requires Practice Mode (.prac).' };
+        }
+        this.practiceMode.dryRun = !this.practiceMode.dryRun;
+        return {
+          handled: true,
+          notice: `MatchZy: Practice DryRun ${this.practiceMode.dryRun ? 'ENABLED' : 'DISABLED'}.`,
+        };
+      }
+
+      case '.noflash': {
+        if (!this.practiceMode.enabled) {
+          return { handled: true, notice: 'MatchZy: .noflash requires Practice Mode (.prac).' };
+        }
+        const active = this.toggleNoFlash(senderId);
+        return {
+          handled: true,
+          notice: `MatchZy: NoFlash ${active ? 'ENABLED' : 'DISABLED'} for ${senderId}.`,
         };
       }
 

@@ -1,5 +1,10 @@
 import * as THREE from 'three';
+import csgoGrenadesRaw from '../../../../third_party/csgo-grenades/csgo_grenades.json';
 
+/**
+ * Upstream lineup dataset sourced from `third_party/csgo-grenades/csgo_grenades.json`
+ * (sapphyrus/csgo-grenades, MIT License — see `third_party/csgo-grenades/LICENSE`).
+ */
 export interface NadeLineupAnnotation {
   id: string;
   mapId: string;
@@ -83,8 +88,96 @@ export const PRO_NADE_LINEUPS: readonly NadeLineupAnnotation[] = [
   },
 ];
 
+interface RawCsgoGrenadeEntry {
+  id: string;
+  map: string;
+  name: string;
+  description?: string;
+  grenade: string;
+  throwType: string;
+  x: string;
+  y: string;
+  z: string;
+  pitch: string;
+  yaw: string;
+}
+
+const SOURCE_INCHES_TO_METERS = 0.0254;
+
+function mapUpstreamUtilityType(grenade: string): NadeLineupAnnotation['utilityType'] {
+  switch (grenade) {
+    case 'weapon_flashbang':
+      return 'flashbang';
+    case 'weapon_molotov':
+    case 'weapon_incgrenade':
+      return 'molotov';
+    case 'weapon_hegrenade':
+      return 'he-grenade';
+    case 'weapon_smokegrenade':
+    default:
+      return 'smoke-grenade';
+  }
+}
+
+function mapUpstreamThrowMode(throwType: string): NadeLineupAnnotation['throwMode'] {
+  switch (throwType.toUpperCase()) {
+    case 'RUN':
+      return 'long';
+    case 'JUMP':
+      return 'jumpthrow';
+    case 'NORMAL':
+    default:
+      return 'medium';
+  }
+}
+
+export function convertSourceGrenadeEntry(entry: RawCsgoGrenadeEntry): NadeLineupAnnotation {
+  const sx = Number(entry.x) || 0;
+  const sy = Number(entry.y) || 0;
+  const sz = Number(entry.z) || 0;
+  const pitchDeg = Number(entry.pitch) || 0;
+  const yawDeg = Number(entry.yaw) || 0;
+
+  // Source (x, y, z) inches -> GARAM (x*0.0254, z*0.0254, -y*0.0254) meters
+  const standPos = {
+    x: Number((sx * SOURCE_INCHES_TO_METERS).toFixed(3)),
+    y: Number((sz * SOURCE_INCHES_TO_METERS).toFixed(3)),
+    z: Number((-sy * SOURCE_INCHES_TO_METERS).toFixed(3)),
+  };
+
+  const aimPitch = Number(((-pitchDeg * Math.PI) / 180).toFixed(4));
+  const aimYaw = Number((((yawDeg - 90) * Math.PI) / 180).toFixed(4));
+  const throwMode = mapUpstreamThrowMode(entry.throwType);
+  const approxDist = throwMode === 'medium' ? 16 : 24;
+  const dirX = -Math.sin(aimYaw) * Math.cos(aimPitch);
+  const dirZ = -Math.cos(aimYaw) * Math.cos(aimPitch);
+
+  return {
+    id: `csgo_grenades_${entry.id}_${entry.map}`,
+    mapId: entry.map,
+    title: entry.name,
+    utilityType: mapUpstreamUtilityType(entry.grenade),
+    throwMode,
+    standPos,
+    aimYaw,
+    aimPitch,
+    landingPos: {
+      x: Number((standPos.x + dirX * approxDist).toFixed(3)),
+      y: Number(Math.max(0.2, standPos.y).toFixed(3)),
+      z: Number((standPos.z + dirZ * approxDist).toFixed(3)),
+    },
+  };
+}
+
+export const UPSTREAM_CSGO_GRENADES: readonly NadeLineupAnnotation[] = (
+  (csgoGrenadesRaw as { csgo_grenades: RawCsgoGrenadeEntry[] }).csgo_grenades ?? []
+).map(convertSourceGrenadeEntry);
+
 export function getLineupsForMap(mapId: string): NadeLineupAnnotation[] {
-  return PRO_NADE_LINEUPS.filter((l) => l.mapId === mapId);
+  return [
+    ...PRO_NADE_LINEUPS.filter((l) => l.mapId === mapId),
+    ...UPSTREAM_CSGO_GRENADES.filter((l) => l.mapId === mapId),
+  ];
 }
 
 export function gradeNadeLandingAccuracy(

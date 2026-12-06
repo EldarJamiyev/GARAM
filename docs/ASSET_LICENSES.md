@@ -82,3 +82,24 @@ Binary asset packs from `packages/assets/public/` are distributed via split GitH
 - **80 Operators & 115 Music Kits**: `/models/agents/roster/*.glb` and `/audio/music-kits/catalog.json` (115 licensed music kit cues) plus CS2 `.ogg` weapon/utility SFX.
 - **6 Native CS2 Maps**: `mirage`, `vertigo`, `cache`, `dust2`, `inferno`, `nuke` GLBs, PVS visibility maps, HDR skies, doors, breakables, and radar overlays (`packages/assets/public/models/maps/`), plus calibrated local radar PNGs for all 16 `MapRegistry` arenas (`packages/client/public/maps/radars/`).
 - **Blender 5.3 + Poly Haven CC0 Active Duty Upgrades**: `packages/client/public/models/maps/de_anubis.glb` (`sandstone_cracks` CC0 PBR, `2.06 MB`) and `de_ancient.glb` (`mossy_rock` CC0 PBR, `2.22 MB`) via `Poly Haven` (CC0 1.0), plus `packages/client/public/skins/bymykel-normalized.json` (`ByMykel/CSGO-API` metadata).
+
+---
+
+## 7. Direct Open-Source CS2 / CS:GO Integrations (`third_party/` & NPM Workspaces, Audited via `npm run licenses:check`)
+
+| Module / Package | Upstream Project | Verified License | Integration Scope |
+| :--- | :--- | :---: | :--- |
+| `third_party/yapb/` -> `packages/shared/wasm/yapb_bot.wasm` | `yapb/yapb` + `yapb/ystl` | **Unlicense** | Original C++20 YaPB AI compiled to `wasm32-wasi` reactor (`961.2 KB`) with clean-room C ABI bridge (`third_party/yapb/bridge/`); zero GPL/HLSDK headers. |
+| `@unsurf/cs-movement` | `unsurf/cs-movement` | **Apache-2.0** | Headless Source movement physics (`World`, `PlayerController`, `brushFromAABB`) in `UnsurfMovementAdapter.ts`. |
+| `csgo-sharecode` | `akiver/csgo-sharecode` | **MIT** | Authentic CS2/CS:GO crosshair & match share code encoder/decoder in `CrosshairShareCode.ts`. |
+| `third_party/cs2-inspect-lib/` (`@garam/vendor-cs2-inspect`) | `sak0a/cs2-inspect-lib` | **MIT** | Browser-safe protobuf inspect codec (`ProtobufReader`/`ProtobufWriter`/`UrlAnalyzer`) in `InspectLinkCodec.ts`. |
+| `@ianlucas/cs2-lib` | `ianlucas/cs2-lib` | **MIT** | CS2 economy, VDF/KV3 parsers (`CS2KeyValues`, `CS2KeyValues3`), item catalog, and veto logic in `Cs2LibBridge.ts`. |
+| `packages/shared/src/compat/vendor-cs2go-sim.mjs` | Local `@cs2go/simulation` & `@cs2go/protocol` | **MIT** | Verbatim headless ballistics, recoil, accuracy, armor mitigation, and KD-tree bomb damage (`scripts/build-cs2go-pure.mjs`). |
+| `third_party/noclip-source-engine/` | `magcius/noclip.website` | **MIT** | Original TypeScript Valve `.bsp`/`.vpk`/`.vmt`/`.vtf` parsers (`SourceEngineLoaders.ts` + `AssetManager.ts`). |
+| `third_party/source-engine-model-loader/` | `gkjohnson/source-engine-model-loader` | **MIT** | Original Three.js `.mdl`/`.vvd`/`.vtx`/`.vmt`/`.vtf` loader (additive code only; zero Valve sample models bundled). |
+| `resonance-audio` | `resonance-audio/resonance-audio-web-sdk` | **Apache-2.0** | First-order Ambisonic HRTF & room material acoustics in `SpatialAcoustics.ts`. |
+| `third_party/matchzy/` | `shobhit-pathak/MatchZy` | **MIT** | Get5 config/JSON schema, LiveEvents, practice & backup controller parity (`MatchZyGet5Schema.ts`, `MatchZyController.ts`). |
+| `@laihoe/demoparser2` | `LaihoE/demoparser` | **MIT** | Authoritative server CS2 `.dem` (`PBDEMS2`) demo parser (`ServerDemoParser.ts`). |
+| `cs2parser` (`cs2parser/browser`) | `osztenkurden/cs2parser` | **MPL-2.0** (Isolated) | File-level MPL-2.0 isolated npm dependency for browser `.dem` replay & `SmokeDensitySimulation` (`BrowserDemParser.ts`). |
+| `third_party/csgo-grenades/` | `sapphyrus/CSGO-Grenades` | **MIT** | 157 CS:GO/CS2 pro utility lineups converted to meters (`NadeAnnotationCatalog.ts`). |
+| `third_party/cs2-react-hud/` + `csgogsi` | `lexogrine/cs2-react-hud` | **MIT** | Original React CS2 broadcast HUD lazily mounted inside `BroadcastHudOverlay.ts` via `GsiToLexogrineAdapter.ts`. |

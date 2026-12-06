@@ -72,6 +72,18 @@ describe('Sprint R1 Third-Party Governance Gate', () => {
 
     expect(allDeps).not.toHaveProperty('three');
     expect(allDeps).not.toHaveProperty('@types/three');
-    expect(Object.keys(sharedPkg.dependencies ?? {})).toHaveLength(0);
+    expect(allDeps).not.toHaveProperty('react');
+    expect(allDeps).not.toHaveProperty('react-dom');
+    expect(allDeps).not.toHaveProperty('resonance-audio');
+
+    const allowedHeadlessDeps = new Set([
+      '@garam/vendor-cs2-inspect',
+      '@ianlucas/cs2-lib',
+      '@unsurf/cs-movement',
+      'csgo-sharecode',
+    ]);
+    for (const dep of Object.keys(sharedPkg.dependencies ?? {})) {
+      expect(allowedHeadlessDeps.has(dep)).toBe(true);
+    }
   });
 });

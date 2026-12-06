@@ -1,11 +1,15 @@
 import { CstvReplayRecorder, MAP_REGISTRY, type ReplayTickFrame } from '@garam/shared';
+import { BrowserDemParser, type BrowserDemHeaderSummary } from '../match/BrowserDemParser.js';
 
 export class CstvReplayPlayerUI {
   private root: HTMLElement | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private sliderEl: HTMLInputElement | null = null;
   private statusEl: HTMLElement | null = null;
+  private fileInputEl: HTMLInputElement | null = null;
   private recorder: CstvReplayRecorder;
+  private demParser = new BrowserDemParser();
+  private loadedDemHeader: BrowserDemHeaderSummary | null = null;
   private archiveFrames: ReplayTickFrame[] = [];
   private cursor = 0;
   private playing = false;
@@ -19,7 +23,25 @@ export class CstvReplayPlayerUI {
 
   public setRecorder(recorder: CstvReplayRecorder): void {
     this.recorder = recorder;
+    this.loadedDemHeader = null;
     this.refreshArchive();
+  }
+
+  public async loadDemBuffer(buf: ArrayBuffer | Uint8Array | Blob): Promise<{
+    header: BrowserDemHeaderSummary;
+    frameCount: number;
+  }> {
+    const parsed = await this.demParser.parseDemoBuffer(buf);
+    this.loadedDemHeader = parsed.header;
+    this.archiveFrames = parsed.frames;
+    this.cursor = 0;
+    this.setPlaying(false);
+    if (this.sliderEl) {
+      this.sliderEl.max = String(Math.max(0, this.archiveFrames.length - 1));
+      this.sliderEl.value = '0';
+    }
+    this.renderFrame();
+    return { header: parsed.header, frameCount: parsed.frames.length };
   }
 
   public open(): void {
@@ -100,6 +122,8 @@ export class CstvReplayPlayerUI {
           <div style="display:flex;gap:6px;">
             <button type="button" id="cstv-play-btn" class="cust-btn">PLAY / PAUSE</button>
             <button type="button" id="cstv-speed-btn" class="cust-btn">SPEED 1x</button>
+            <label for="cstv-dem-input" class="cust-btn" style="cursor:pointer;display:inline-flex;align-items:center;">LOAD .DEM / .CS2DEM</label>
+            <input type="file" id="cstv-dem-input" accept=".dem,.json,.cs2dem" style="display:none;" />
           </div>
           <button type="button" id="cstv-export-btn" class="cust-btn">EXPORT .CS2DEM JSON</button>
         </div>
@@ -110,6 +134,25 @@ export class CstvReplayPlayerUI {
     this.canvas = el.querySelector('#cstv-minimap-canvas');
     this.sliderEl = el.querySelector('#cstv-scrubber');
     this.statusEl = el.querySelector('#cstv-status-text');
+    this.fileInputEl = el.querySelector('#cstv-dem-input');
+
+    this.fileInputEl?.addEventListener('change', async () => {
+      const file = this.fileInputEl?.files?.[0];
+      if (!file) return;
+      if (file.name.toLowerCase().endsWith('.dem')) {
+        try {
+          await this.loadDemBuffer(file);
+        } catch (err) {
+          if (this.statusEl) {
+            this.statusEl.textContent = `DEM ERROR: ${err instanceof Error ? err.message : String(err)}`;
+          }
+        }
+      } else {
+        const text = await file.text();
+        const rehydrated = CstvReplayRecorder.importDemoJson(text);
+        this.setRecorder(rehydrated);
+      }
+    });
 
     el.querySelector('#cstv-close-btn')?.addEventListener('click', () => this.close());
     el.querySelector('#cstv-play-btn')?.addEventListener('click', () => this.setPlaying(!this.playing));
@@ -150,8 +193,9 @@ export class CstvReplayPlayerUI {
     ctx.fillStyle = '#0b1220';
     ctx.fillRect(0, 0, w, h);
 
+    const mapKey = this.loadedDemHeader?.mapName || this.recorder.mapId;
     const desc =
-      MAP_REGISTRY[this.recorder.mapId as keyof typeof MAP_REGISTRY] ?? MAP_REGISTRY.de_dust2;
+      MAP_REGISTRY[mapKey as keyof typeof MAP_REGISTRY] ?? MAP_REGISTRY.de_dust2;
     const span = Math.max(20, desc.bounds.maxX - desc.bounds.minX, desc.bounds.maxZ - desc.bounds.minZ) + 8;
     const cx = (desc.bounds.minX + desc.bounds.maxX) * 0.5;
     const cz = (desc.bounds.minZ + desc.bounds.maxZ) * 0.5;

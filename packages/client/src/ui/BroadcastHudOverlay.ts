@@ -1,22 +1,65 @@
 import { computeLossBonusDollars, type ValveGsiPayload } from '@garam/shared';
+import {
+  toLexogrineCsgoGame,
+  type ValveGsiWithCountdowns,
+} from './GsiToLexogrineAdapter.js';
+import type { LexogrineHudHandle } from './LexogrineHudRoot.js';
 
 export class BroadcastHudOverlay {
   private root: HTMLElement | null = null;
+  private lexogrineHandle: LexogrineHudHandle | null = null;
+  private lexogrineLoadPromise: Promise<LexogrineHudHandle | null> | null = null;
+  private lastGsi: ValveGsiWithCountdowns | null = null;
+  private disposed = false;
   public isVisible = false;
 
   public toggle(force?: boolean): void {
+    if (this.disposed) return;
     const next = force !== undefined ? force : !this.isVisible;
     this.isVisible = next;
     if (next) {
       this.ensureDom();
       if (this.root) this.root.style.display = 'flex';
-    } else if (this.root) {
-      this.root.style.display = 'none';
+      this.lexogrineHandle?.setVisible(true);
+      void this.mountLexogrineHud();
+    } else {
+      if (this.root) this.root.style.display = 'none';
+      this.lexogrineHandle?.setVisible(false);
     }
   }
 
-  public updateFromGsi(gsi: ValveGsiPayload): void {
-    if (!this.isVisible) return;
+  public async mountLexogrineHud(
+    parent?: HTMLElement | null
+  ): Promise<LexogrineHudHandle | null> {
+    if (this.disposed || typeof document === 'undefined') return null;
+    if (this.lexogrineHandle) {
+      this.lexogrineHandle.setVisible(this.isVisible);
+      return this.lexogrineHandle;
+    }
+    if (this.lexogrineLoadPromise) {
+      return this.lexogrineLoadPromise;
+    }
+
+    this.lexogrineLoadPromise = import('./LexogrineHudRoot.js')
+      .then((mod) => {
+        if (this.disposed) return null;
+        const initialGame = this.lastGsi ? toLexogrineCsgoGame(this.lastGsi) : null;
+        const handle = mod.mountLexogrineHud(parent, initialGame);
+        handle.setVisible(this.isVisible);
+        this.lexogrineHandle = handle;
+        return handle;
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.lexogrineLoadPromise = null;
+      });
+
+    return this.lexogrineLoadPromise;
+  }
+
+  public updateFromGsi(gsi: ValveGsiPayload | ValveGsiWithCountdowns): void {
+    if (this.disposed || !this.isVisible) return;
+    this.lastGsi = gsi;
     this.ensureDom();
     if (!this.root) return;
 
@@ -72,13 +115,33 @@ export class BroadcastHudOverlay {
         ${tPlayers.map((p) => renderPlayerCard(p, false)).join('')}
       </div>
     `;
+
+    if (this.lexogrineHandle) {
+      this.lexogrineHandle.update(toLexogrineCsgoGame(gsi));
+    }
+  }
+
+  public destroy(): void {
+    this.disposed = true;
+    this.isVisible = false;
+    this.lexogrineHandle?.destroy();
+    this.lexogrineHandle = null;
+    this.lexogrineLoadPromise = null;
+    this.lastGsi = null;
+    this.root?.remove();
+    this.root = null;
+  }
+
+  public dispose(): void {
+    this.destroy();
   }
 
   private ensureDom(): void {
     if (this.root || typeof document === 'undefined') return;
     const el = document.createElement('div');
     el.id = 'cs2-broadcast-hud';
-    el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:95;display:none;font-family:\'Barlow Condensed\',Inter,sans-serif;';
+    el.style.cssText =
+      "position:fixed;inset:0;pointer-events:none;z-index:95;display:none;font-family:'Barlow Condensed',Inter,sans-serif;";
     (document.getElementById('ui-overlay') ?? document.body).appendChild(el);
     this.root = el;
   }

@@ -804,10 +804,9 @@ struct ManagerHook {
     Bot *b = bots.FindBotByIndex (slot - 1);
     if (!b || !b->is_alive_) return;
 
-    // Ensure think & command timers fire deterministically on step
-    b->think_timer_.invalidate ();
+    // Preserve YaPB's natural staggered think/heavy intervals across bots to prevent
+    // 10-bot simultaneous A* spikes; keep command output fresh at 64Hz.
     b->command_timer_.invalidate ();
-    b->heavy_timer_.invalidate ();
     b->not_started_ = false;
     b->buying_finished_ = true;
 

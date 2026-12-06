@@ -89,7 +89,9 @@ Sixteen map descriptors are registered in the shared `MapRegistry` (classic GARA
 
 Supported match modes include **Premier 5v5** (interactive 7-map Pick/Ban Map Veto with 7-axis win-rate radar, MR12 + MR3 `\$10,000` Overtime, 4x 30s Tactical Timeouts, CS Rating tiers), **Competitive 5v5** (MR12), **Wingman 2v2** (MR8), **Casual 10v10**, **Deathmatch**, **Arms Race** (16-tier Golden Knife progression + Zeus demotion), **Hostage Rescue**, **MatchZy Tournament Mode** (`.ready`, knife round `.stay`/`.switch`, `.pause`/`.unpause`, `.backup`, `.coach` + authenticated HTTP `/api/rcon` & `/api/gsi`), and **Practice Mode** (PiP Grenade Camera, 3D pro nade lineup annotations with landing accuracy grading, `sv_rethrow_last_grenade`, `bot_mimic_record`/`play`, Client/Server Impact Inspector).
 
-Additional CS2 1:1 parity systems include sub-tick input/shot evaluation, native Source 2 `~` Developer Console (`ConVarRegistry`, `noclip`, `bot_place`, `autoexec.cfg`), `ByMykel/CSGO-API` + `InspectLinkCodec` (`steam://rungame/730/...` & `!gen`) + `LocalGameCoordinator` (StatTrak™, Storage Units, weighted Case Unboxing, 10-item Trade-Up Contracts), full CS2 killfeed modifiers (No-Scope, Airborne, Through-Smoke, Attacker-Flashed, Wallbang, Headshot, `+ FlashAssist`), all-16 calibrated local radar PNGs (with multi-level lower decks for Nuke/Vertigo/Anubis), left-side Panorama `F1`/`F2` Vote UI, Valve-compatible live GSI Emitter + Esports Broadcast Observer HUD (Spectator X-Ray `X` & Grenade Follow Cam `Alt`), Distinct Site A vs. Site B C4 beep pitch, HLTV Bot-Improver (minimum-jerk aim, flash-turn dodge, eco consensus, crossfires), 2-man boost & run-boost mechanics, 1P legs & self-shadows (`FirstPersonBodyRig`), 3D flood-fill volumetric smokes, interactive 15-slot (`5x3`) faction loadout decks, 5-slot free-placement stickers + engraved Name Tags + CNC Titanium Charm pendulum, CSTV `.cs2dem` interactive replay/heatmap scrubber with `ADR`/`KAST%`/`HS%`/`HLTV` ratings, and `CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx` Crosshair Share Codes.
+Additional CS2 1:1 parity & direct open-source reuse systems (`R1`–`R8`) include **YaPB C++20 -> WASM Bot AI** (`packages/shared/wasm/yapb_bot.wasm` compiled cleanly via Zig + WASI bridge with live `SmokeOccluder[]` vision suppression), **Source Movement Physics** (`@unsurf/cs-movement` via `UnsurfMovementAdapter`), **CS2 Codecs & Economy** (`csgo-sharecode`, `sak0a/cs2-inspect-lib`, `@ianlucas/cs2-lib`, `ByMykel/CSGO-API`), **Verbatim CS2GO Ballistics/Recoil** (`scripts/build-cs2go-pure.mjs`), **Native Source `.bsp`/`.vpk`/`.mdl` Loaders** (`magcius/noclip.website` + `gkjohnson/source-engine-model-loader` + `ValveResourceFormat` CLI importer, preserving all 14 existing CS2 `.glb` models), **Resonance Audio Ambisonic HRTF** (`resonance-audio` + `Cs2SoundEventCatalog`), **MatchZy Get5 Parity & Real `.dem` Replays** (`shobhit-pathak/MatchZy`, `@laihoe/demoparser2`, `cs2parser/browser`, `sapphyrus/CSGO-Grenades`, HLTV Rating 1.0/2.0), and **Lexogrine React Broadcast HUD** (`third_party/cs2-react-hud/` lazy-mounted in `BroadcastHudOverlay`).
+
+Custom in-repo gameplay subsystems also include sub-tick input/shot evaluation, native Source 2 `~` Developer Console (`ConVarRegistry`, `noclip`, `bot_place`, `autoexec.cfg`), `LocalGameCoordinator` (StatTrak™, Storage Units, weighted Case Unboxing, 10-item Trade-Up Contracts), full CS2 killfeed modifiers (No-Scope, Airborne, Through-Smoke, Attacker-Flashed, Wallbang, Headshot, `+ FlashAssist`), all-16 calibrated local radar PNGs (with multi-level lower decks for Nuke/Vertigo/Anubis), left-side Panorama `F1`/`F2` Vote UI, Spectator X-Ray `X` & Grenade Follow Cam `Alt`, Distinct Site A vs. Site B C4 beep pitch, 2-man boost & run-boost mechanics, 1P legs & self-shadows (`FirstPersonBodyRig`), 3D flood-fill volumetric smokes, interactive 15-slot (`5x3`) faction loadout decks, 5-slot free-placement stickers + engraved Name Tags + CNC Titanium Charm pendulum, CSTV `.cs2dem` & `.dem` interactive replay/heatmap scrubber, and automated third-party license enforcement (`npm run licenses:check`).
 
 ---
 
@@ -156,9 +158,10 @@ The shared kernel (`packages/shared/src/constants/weapons.ts`) defines all firea
 ```bash
 npm install
 npm run dev          # Starts @garam/server (ws://localhost:2567) + @garam/client (http://localhost:3000)
-npm run typecheck    # Strict TypeScript static analysis across all workspaces
-npm run test         # Deterministic Vitest suite
-npm run build        # Production builds across shared, server, and client
+npm run typecheck      # Strict TypeScript static analysis across all workspaces
+npm run licenses:check # Verifies 4-tier SPDX third-party governance & CS2 GLBs
+npm run test           # Deterministic Vitest suite (npx vitest run --maxWorkers=2)
+npm run build          # Production builds across shared, server, and client
 ```
 
 On Windows, double-click `PLAY_GARAM.bat` for one-click server + browser launch.

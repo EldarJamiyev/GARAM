@@ -1,4 +1,6 @@
 import { defineConfig, type Plugin, type ViteDevServer, type PreviewServer } from 'vite';
+import react from '@vitejs/plugin-react';
+import svgr from 'vite-plugin-svgr';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -543,7 +545,7 @@ export default defineConfig({
   root: '.',
   publicDir: 'public',
   envPrefix: 'VITE_',
-  plugins: [serveCs2goAssetsPlugin()],
+  plugins: [react(), svgr(), serveCs2goAssetsPlugin()],
   server: {
     port: 3000,
     host: '0.0.0.0',
@@ -563,8 +565,12 @@ export default defineConfig({
     dedupe: ['three'],
     alias: {
       '@garam/shared': path.resolve(__dirname, '../shared/src'),
+      '@lexogrine-hud': path.resolve(__dirname, '../../third_party/cs2-react-hud/src'),
       'noclip-rust-support': path.resolve(__dirname, 'src/render/shims/noclip-rust-support.ts'),
       'webm-muxer': path.resolve(__dirname, 'src/render/shims/webm-muxer.ts'),
+      'uuid': path.resolve(__dirname, 'src/ui/shims/uuid-shim.ts'),
+      'socket.io-client': path.resolve(__dirname, 'src/ui/shims/socket-io-shim.ts'),
+      'simple-peer': path.resolve(__dirname, 'src/ui/shims/simple-peer-shim.ts'),
     },
   },
   build: {
@@ -572,13 +578,20 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three/examples')) {
+          const norm = id.replace(/\\/g, '/');
+          if (norm.includes('node_modules/three/examples')) {
             return 'vendor-three-addons';
           }
-          if (id.includes('node_modules/three')) {
+          if (norm.includes('node_modules/three')) {
             return 'vendor-three';
           }
-          if (id.includes('/packages/shared/')) {
+          if (norm.includes('node_modules/react') || norm.includes('node_modules/react-dom')) {
+            return 'vendor-react';
+          }
+          if (norm.includes('third_party/cs2-react-hud') || norm.includes('node_modules/csgogsi')) {
+            return 'lexogrine-hud';
+          }
+          if (norm.includes('/packages/shared/')) {
             return 'garam-shared';
           }
           return undefined;
