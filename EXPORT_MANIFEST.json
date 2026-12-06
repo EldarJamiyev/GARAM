@@ -17,15 +17,15 @@
   ],
   "summary": {
     "totalWorkspaceFiles": 13018,
-    "totalWorkspaceBytes": 8257405586,
+    "totalWorkspaceBytes": 8257407242,
     "hiddenFilesCount": 27,
     "gitTrackedTextFilesCount": 3698,
-    "gitTrackedTextBytes": 1739590642,
+    "gitTrackedTextBytes": 1739591610,
     "gitLfsFilesCount": 7003,
     "gitLfsBytes": 6133985152,
     "excludedSecretFilesCount": 1,
     "excludedBuildOutputFilesCount": 2316,
-    "excludedBuildOutputBytes": 383828900,
+    "excludedBuildOutputBytes": 383829588,
     "excludedRuntimeAssetsCount": 0,
     "largestFilePath": "packages/assets/public/models/maps/cache-lighting/gpu-probes/irradiance.bin.gz",
     "largestFileBytes": 80316963
@@ -99528,7 +99528,7 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/CustomizerUI-BG5ugHnW.js",
+      "path": "packages/client/dist/assets/CustomizerUI-D0-lKYRa.js",
       "sizeBytes": 53195,
       "fileType": ".js",
       "sha256": null,
@@ -99564,8 +99564,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/index-gQS7rQ_J.js",
-      "sizeBytes": 1629708,
+      "path": "packages/client/dist/assets/index-CTAu2acw.js",
+      "sizeBytes": 1629883,
       "fileType": ".js",
       "sha256": null,
       "requiredFor": [
@@ -99600,8 +99600,8 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/LexogrineHudRoot-_cunKvRU.css",
-      "sizeBytes": 317,
+      "path": "packages/client/dist/assets/LexogrineHudRoot-BIBXr5R0.css",
+      "sizeBytes": 854,
       "fileType": ".css",
       "sha256": null,
       "requiredFor": [
@@ -99612,7 +99612,7 @@
       "exportDestination": "excluded-build-output"
     },
     {
-      "path": "packages/client/dist/assets/LexogrineHudRoot-CFZ6RdyZ.js",
+      "path": "packages/client/dist/assets/LexogrineHudRoot-BRwKDGye.js",
       "sizeBytes": 1137,
       "fileType": ".js",
       "sha256": null,
@@ -123049,7 +123049,7 @@
     },
     {
       "path": "packages/client/dist/wasm/yapb_bot.wasm",
-      "sizeBytes": 984273,
+      "sizeBytes": 984249,
       "fileType": ".wasm",
       "sha256": null,
       "requiredFor": [
@@ -149614,9 +149614,9 @@
     },
     {
       "path": "packages/client/src/ui/BroadcastHudOverlay.ts",
-      "sizeBytes": 6155,
+      "sizeBytes": 6430,
       "fileType": ".ts",
-      "sha256": "a5ec8f4c3437dd21213d82725c6fb50c96f6bfd3fe4016083855e92b2ed2c3b6",
+      "sha256": "bb214734e485abe9efe99250b6263bb377a2de6ef1b7e014183a3b007b9ddba8",
       "requiredFor": [
         "development",
         "build",
@@ -149796,9 +149796,9 @@
     },
     {
       "path": "packages/client/src/ui/lexogrine-hud.css",
-      "sizeBytes": 461,
+      "sizeBytes": 1154,
       "fileType": ".css",
-      "sha256": "9f695a436492b5d39619c4263a7d720226f177feda57f95f0b94c8773e999898",
+      "sha256": "1ee4f88829689cde9ab434157b7205cf192ec3764ac28a02bd9a650cb8cfc7f5",
       "requiredFor": [
         "development",
         "build",

@@ -19,9 +19,13 @@ export class BroadcastHudOverlay {
     this.isVisible = next;
     if (next) {
       this.ensureDom();
-      if (this.root) this.root.style.display = 'flex';
-      this.lexogrineHandle?.setVisible(true);
-      void this.mountLexogrineHud();
+      if (this.lexogrineHandle) {
+        if (this.root) this.root.style.display = 'none';
+        this.lexogrineHandle.setVisible(true);
+      } else {
+        if (this.root) this.root.style.display = 'flex';
+        void this.mountLexogrineHud();
+      }
     } else {
       if (this.root) this.root.style.display = 'none';
       this.lexogrineHandle?.setVisible(false);
@@ -47,6 +51,7 @@ export class BroadcastHudOverlay {
         const handle = mod.mountLexogrineHud(parent, initialGame);
         handle.setVisible(this.isVisible);
         this.lexogrineHandle = handle;
+        if (this.root) this.root.style.display = 'none';
         return handle;
       })
       .catch(() => null)
@@ -62,6 +67,13 @@ export class BroadcastHudOverlay {
     this.lastGsi = gsi;
     this.ensureDom();
     if (!this.root) return;
+
+    if (this.lexogrineHandle) {
+      this.root.style.display = 'none';
+      this.lexogrineHandle.setVisible(true);
+      this.lexogrineHandle.update(toLexogrineCsgoGame(gsi));
+      return;
+    }
 
     const players = Object.entries(gsi.allplayers).map(([id, p]) => ({ id, ...p }));
     const ctPlayers = players.filter((p) => p.team === 'CT').slice(0, 5);
@@ -115,10 +127,6 @@ export class BroadcastHudOverlay {
         ${tPlayers.map((p) => renderPlayerCard(p, false)).join('')}
       </div>
     `;
-
-    if (this.lexogrineHandle) {
-      this.lexogrineHandle.update(toLexogrineCsgoGame(gsi));
-    }
   }
 
   public destroy(): void {

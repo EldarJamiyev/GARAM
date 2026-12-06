@@ -1,14 +1,19 @@
-/* Scoped container for lazy-mounted third_party/cs2-react-hud */
+/* Scoped responsive broadcast stage for third_party/cs2-react-hud */
 #cs2-lexogrine-hud {
   position: fixed;
-  top: 98px;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 94;
   overflow: hidden;
   font-family: "Rajdhani", "Montserrat", "Barlow Condensed", "Inter", sans-serif;
+}
+
+@media (max-width: 1600px) {
+  #cs2-lexogrine-hud {
+    zoom: 0.66;
+  }
 }
 
 #cs2-lexogrine-hud *,
@@ -19,5 +24,33 @@
 #cs2-lexogrine-hud .layout {
   width: 100%;
   height: 100%;
-  perspective: 500px;
+  perspective: none !important;
+}
+
+/* Keep clear of GARAM top bar, live radar, chat, and bottom health/ammo footer */
+#cs2-lexogrine-hud #radar_maps_container,
+#cs2-lexogrine-hud .players_alive {
+  display: none !important;
+}
+
+#cs2-lexogrine-hud #matchbar {
+  top: 148px !important;
+  bottom: auto !important;
+}
+
+#cs2-lexogrine-hud .observed {
+  top: auto !important;
+  bottom: 160px !important;
+}
+
+#cs2-lexogrine-hud .teambox.left,
+#cs2-lexogrine-hud .teambox.right {
+  top: auto !important;
+  bottom: 175px !important;
+}
+
+#cs2-lexogrine-hud .boxes.left,
+#cs2-lexogrine-hud .boxes.right {
+  top: auto !important;
+  bottom: 530px !important;
 }
