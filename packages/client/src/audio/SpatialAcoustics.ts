@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { SurfaceMaterial } from '@garam/shared';
-import * as ResonanceAudioPkg from 'resonance-audio';
 import type {
   ResonanceAudio,
   ResonanceAudioOptions,
@@ -565,14 +564,40 @@ interface ResonanceModuleShape {
   default?: ResonanceAudioConstructor | { ResonanceAudio?: ResonanceAudioConstructor };
 }
 
-function resolveResonanceAudioCtor(): ResonanceAudioConstructor | null {
-  const mod = ResonanceAudioPkg as unknown as ResonanceModuleShape;
-  if (typeof mod.ResonanceAudio === 'function') return mod.ResonanceAudio;
-  if (typeof mod.default === 'function') return mod.default;
-  if (mod.default && typeof mod.default === 'object' && typeof mod.default.ResonanceAudio === 'function') {
-    return mod.default.ResonanceAudio;
+let cachedResonanceCtor: ResonanceAudioConstructor | null = null;
+let resonanceLoadPromise: Promise<ResonanceAudioConstructor | null> | null = null;
+
+function extractResonanceAudioCtor(mod: unknown): ResonanceAudioConstructor | null {
+  if (!mod || typeof mod !== 'object') return null;
+  const shape = mod as ResonanceModuleShape;
+  if (typeof shape.ResonanceAudio === 'function') return shape.ResonanceAudio;
+  if (typeof shape.default === 'function') return shape.default;
+  if (shape.default && typeof shape.default === 'object' && typeof shape.default.ResonanceAudio === 'function') {
+    return shape.default.ResonanceAudio;
   }
   return null;
+}
+
+export async function preloadResonanceAudio(): Promise<boolean> {
+  if (cachedResonanceCtor) return true;
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const g = globalThis as unknown as {
+    AudioContext?: unknown;
+    webkitAudioContext?: unknown;
+  };
+  if (typeof g.AudioContext === 'undefined' && typeof g.webkitAudioContext === 'undefined') {
+    return false;
+  }
+  if (!resonanceLoadPromise) {
+    resonanceLoadPromise = import('resonance-audio')
+      .then((mod) => {
+        cachedResonanceCtor = extractResonanceAudioCtor(mod);
+        return cachedResonanceCtor;
+      })
+      .catch(() => null);
+  }
+  const ctor = await resonanceLoadPromise;
+  return ctor !== null;
 }
 
 export function canUseResonanceAudio(context: unknown): context is AudioContext {
@@ -670,7 +695,7 @@ export class SpatialAcousticsEngine {
   }
 
   public initResonance(context: AudioContext, output?: AudioNode): boolean {
-    if (!canUseResonanceAudio(context)) return false;
+    if (typeof window === 'undefined' || !canUseResonanceAudio(context)) return false;
 
     if (this.resonance && this.resonanceContext === context) {
       if (output && this.resonanceOutput !== output) {
@@ -683,9 +708,33 @@ export class SpatialAcousticsEngine {
       return true;
     }
 
-    const Ctor = resolveResonanceAudioCtor();
-    if (!Ctor) return false;
+    if (!cachedResonanceCtor) {
+      void preloadResonanceAudio().then((loaded) => {
+        if (loaded && !this.resonance) {
+          this.initResonance(context, output);
+        }
+      });
+      return false;
+    }
 
+    return this.constructResonanceScene(cachedResonanceCtor, context, output);
+  }
+
+  public async initResonanceAsync(context: AudioContext, output?: AudioNode): Promise<boolean> {
+    if (typeof window === 'undefined' || !canUseResonanceAudio(context)) return false;
+    const loaded = await preloadResonanceAudio();
+    if (!loaded || !cachedResonanceCtor) return false;
+    if (this.resonance && this.resonanceContext === context) {
+      return this.initResonance(context, output);
+    }
+    return this.constructResonanceScene(cachedResonanceCtor, context, output);
+  }
+
+  private constructResonanceScene(
+    Ctor: ResonanceAudioConstructor,
+    context: AudioContext,
+    output?: AudioNode
+  ): boolean {
     this.disposeResonance();
     try {
       const scene = new Ctor(context, {

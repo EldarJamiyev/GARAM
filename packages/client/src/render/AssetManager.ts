@@ -3,6 +3,16 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import {
+  loadSourceMdl,
+  parseSourceBsp,
+  parseSourceVpkDirectory,
+  type ParsedSourceBsp,
+  type ParsedSourceVpkDirectory,
+  type ParseSourceBspOptions,
+  type SourceMdlLoadOptions,
+  type SourceMdlResult,
+} from './SourceEngineLoaders.js';
 
 export function isGzipBuffer(buf: ArrayBuffer | Uint8Array): boolean {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
@@ -574,5 +584,58 @@ export class AssetManager {
     wrapper.userData.anchorBoneFound = meta.anchorBoneFound;
 
     return meta;
+  }
+
+  /**
+   * Additive Source Engine `.mdl` (+ `.vvd` + `.dx90.vtx`) loader entrypoint.
+   * Does not alter or replace any existing CS2 GLB pipelines.
+   */
+  public loadSourceMdl(
+    url: string,
+    options: SourceMdlLoadOptions = {}
+  ): Promise<SourceMdlResult> {
+    return loadSourceMdl(url, {
+      anisotropy: this.maxAnisotropy,
+      ...options,
+    });
+  }
+
+  /**
+   * Fetches and parses a Source Engine `.bsp` map buffer into Three.js meshes,
+   * `MapBlockCollider[]` solids, and `@unsurf/cs-movement` brushes.
+   */
+  public async loadSourceBsp(
+    url: string,
+    mapName?: string,
+    options: ParseSourceBspOptions = {}
+  ): Promise<ParsedSourceBsp> {
+    const buf = await fetchGzipped(url);
+    return parseSourceBsp(buf, mapName, options);
+  }
+
+  /**
+   * Parses an in-memory Source Engine `.bsp` buffer directly.
+   */
+  public parseSourceBspBuffer(
+    buffer: ArrayBuffer,
+    mapName = 'source_map',
+    options: ParseSourceBspOptions = {}
+  ): ParsedSourceBsp {
+    return parseSourceBsp(buffer, mapName, options);
+  }
+
+  /**
+   * Fetches and parses a Valve `.vpk` directory header (`*_dir.vpk`).
+   */
+  public async loadSourceVpkDirectory(url: string): Promise<ParsedSourceVpkDirectory> {
+    const buf = await fetchGzipped(url);
+    return parseSourceVpkDirectory(buf);
+  }
+
+  /**
+   * Parses an in-memory Valve `.vpk` directory buffer directly.
+   */
+  public parseSourceVpkDirectoryBuffer(buffer: ArrayBuffer): ParsedSourceVpkDirectory {
+    return parseSourceVpkDirectory(buffer);
   }
 }

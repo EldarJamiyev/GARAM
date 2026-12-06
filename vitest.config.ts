@@ -5,6 +5,11 @@ export default defineConfig({
   resolve: {
     alias: {
       '@garam/shared': path.resolve(__dirname, 'packages/shared/src'),
+      'noclip-rust-support': path.resolve(
+        __dirname,
+        'packages/client/src/render/shims/noclip-rust-support.ts'
+      ),
+      'webm-muxer': path.resolve(__dirname, 'packages/client/src/render/shims/webm-muxer.ts'),
     },
   },
   test: {

@@ -112,6 +112,7 @@ private:
   ystl::CountdownTimer hold_quota_management_timer_ {}; // prevent from running quota management for some time
 
 protected:
+  friend struct ManagerHook;
   CreateResult Create (ystl::StringRef name, Difficulty difficulty, Personality personality, Team team, Skin skin, bool diff_locked);
 
 public:

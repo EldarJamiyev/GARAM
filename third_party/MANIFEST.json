@@ -25,7 +25,7 @@
         { "repo": "ChetdeJong/cs2-killfeed-generator", "license": "MIT" },
         { "repo": "sapphyrus/CSGO-Grenades", "license": "MIT" },
         { "repo": "ValveResourceFormat/ValveResourceFormat", "license": "MIT" },
-        { "repo": "magcius/noclip.website", "license": "MIT" }
+        { "repo": "magcius/noclip.website", "localDir": "noclip-source-engine", "license": "MIT" }
       ]
     },
     "tier2": {

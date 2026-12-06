@@ -60,10 +60,13 @@ const TEXT_EXTENSIONS = new Set([
 
 const SKIP_DIR_NAMES = new Set(['node_modules', 'dist', '.git']);
 
-function normalizeRepoIdentifiers(repoSpec) {
+function normalizeRepoIdentifiers(entry) {
+  const repoSpec = typeof entry === 'string' ? entry : entry.repo;
+  const localDir = typeof entry === 'string' ? null : (entry.localDir ?? null);
   const [ownerRepo, subPath] = repoSpec.split(':');
   const [owner = '', repoName = ''] = ownerRepo.split('/');
   const candidates = new Set();
+  if (localDir) candidates.add(localDir.toLowerCase());
   if (ownerRepo) candidates.add(ownerRepo.toLowerCase());
   if (repoName) candidates.add(repoName.toLowerCase());
   if (owner && repoName) {
@@ -159,10 +162,10 @@ function main() {
   const allowedRepos = [
     ...(tiers.tier1.repos ?? []),
     ...(tiers.tier2.repos ?? []),
-  ].map((entry) => normalizeRepoIdentifiers(entry.repo));
+  ].map((entry) => normalizeRepoIdentifiers(entry));
 
   const tier4Repos = (tiers.tier4.repos ?? []).map((entry) =>
-    normalizeRepoIdentifiers(entry.repo)
+    normalizeRepoIdentifiers(entry)
   );
 
   // 1. Validate directories inside third_party/

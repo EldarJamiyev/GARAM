@@ -122,7 +122,7 @@ describe('Sprint R4 — YaPB C++20 WASM Runtime & TacticalAIKernel Integration',
 
     const kernel = new TacticalAIKernel({
       navGraph: desc.aiConfig.navGraph,
-      routes: desc.aiConfig.routes,
+      routes: desc.aiConfig.strategyRoutes,
       bombsites: { A: desc.bombsites.A.center, B: desc.bombsites.B.center },
       seed: 4242,
       roundId: 1,
@@ -189,16 +189,16 @@ describe('Sprint R4 — YaPB C++20 WASM Runtime & TacticalAIKernel Integration',
     });
     activeRuntimes.push(runtime);
 
-    // Open CT Spawn sightline on de_dust2
-    const botPos = { x: -2.0, y: 1.625, z: -57.5 };
-    const enemyPos = { x: -9.5, y: 1.625, z: -56.0 };
+    // Open CT Spawn -> A Ramp sightline on de_dust2 (11.1m)
+    const botPos = { x: 2.96, y: 1.625, z: -56.24 };
+    const enemyPos = { x: 14.06, y: 2.0, z: -56.24 };
     expect(
       hasLineOfSight(eyePos(botPos), eyePos(enemyPos), desc.blocks, [], grid)
     ).toBe(true);
 
     const kernel = new TacticalAIKernel({
       navGraph: desc.aiConfig.navGraph,
-      routes: desc.aiConfig.routes,
+      routes: desc.aiConfig.strategyRoutes,
       bombsites: { A: desc.bombsites.A.center, B: desc.bombsites.B.center },
       seed: 1337,
       roundId: 1,
@@ -315,7 +315,7 @@ describe('Sprint R4 — YaPB C++20 WASM Runtime & TacticalAIKernel Integration',
 
     const kernel = new TacticalAIKernel({
       navGraph: desc.aiConfig.navGraph,
-      routes: desc.aiConfig.routes,
+      routes: desc.aiConfig.strategyRoutes,
       bombsites: { A: desc.bombsites.A.center, B: desc.bombsites.B.center },
       seed: 9001,
       roundId: 1,

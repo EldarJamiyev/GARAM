@@ -563,6 +563,8 @@ export default defineConfig({
     dedupe: ['three'],
     alias: {
       '@garam/shared': path.resolve(__dirname, '../shared/src'),
+      'noclip-rust-support': path.resolve(__dirname, 'src/render/shims/noclip-rust-support.ts'),
+      'webm-muxer': path.resolve(__dirname, 'src/render/shims/webm-muxer.ts'),
     },
   },
   build: {

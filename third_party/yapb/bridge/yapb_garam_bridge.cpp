@@ -581,7 +581,7 @@ void initEngineTables () {
   engfuncs.pfngetfilesize = [] (const char *) -> int { return 0; };
   engfuncs.pfnEmitSound = [] (edict_t *, int, const char *, float, float, int, int) {};
   engfuncs.pfnLightStyle = [] (int, const char *) {};
-  engfuncs.pfnDecalIndex = [] (const char *) -> int { return 0; };
+  engfuncs.pfnDecalIndex = [] (const char *) -> int { return 1; };
   engfuncs.pfnChangeLevel = [] (const char *, const char *) {};
   engfuncs.pfnFreeEntPrivateData = [] (edict_t *) {};
   engfuncs.pfnCmd_Args = [] () -> const char * { return ""; };
@@ -707,8 +707,7 @@ struct ManagerHook {
     snprintf (nameBuf, sizeof (nameBuf), "YaPB_%d", slot);
     g_requested_fake_slot = slot;
     g_edicts[slot].free = 1;
-    bots.Addbot (nameBuf, difficulty, Personality::Normal, Team::Invalid, Skin::Random, true);
-    bots.Frame ();
+    bots.Create (nameBuf, difficulty, Personality::Normal, Team::Invalid, Skin::Random, true);
     g_requested_fake_slot = 0;
 
     Bot *raw = bots.FindBotByIndex (slot - 1);
@@ -742,11 +741,21 @@ struct ManagerHook {
     if (teamInt == 1) team = Team::CT;
     else if (teamInt == 2) team = Team::Spectator;
 
+    Bot *botPtr = nullptr;
+    if (isBot) {
+      auto diff = static_cast<Difficulty> (ystl::clamp (difficultyInt, 0, 4));
+      botPtr = ensureBotAtSlot (slot, team, diff);
+    }
+
     edict_t *ent = &g_edicts[slot];
     ent->free = 0;
     ent->v.pContainingEntity = ent;
     ent->v.classname = "player";
-    ent->v.origin = toGoldSrc (gx, gy, gz);
+    char playerNetName[32] {};
+    snprintf (playerNetName, sizeof (playerNetName), "%s_%d", isBot ? "YaPB" : "Player", slot);
+    ent->v.netname = engfuncs.pfnAllocString (playerNetName);
+    // GoldSrc pev->origin is the center of the 72-unit standing hull (+0.9144m above feet)
+    ent->v.origin = toGoldSrc (gx, gy + 0.9144f, gz);
     ent->v.velocity = toGoldSrc (gvx, gvy, gvz);
     ent->v.v_angle = ystl::Vector (garamPitchToGoldSrcDeg (garamPitchRad), garamYawToGoldSrcDeg (garamYawRad), 0.0f);
     ent->v.angles = ystl::Vector (-ent->v.v_angle.x * (1.0f / 3.0f), ent->v.v_angle.y, 0.0f);
@@ -771,21 +780,19 @@ struct ManagerHook {
     if (alive) cl.flags |= ClientFlags::Alive;
     if (isBot) cl.flags |= ClientFlags::Bot;
 
-    if (isBot) {
-      auto diff = static_cast<Difficulty> (ystl::clamp (difficultyInt, 0, 4));
-      if (auto *b = ensureBotAtSlot (slot, team, diff)) {
-        b->not_started_ = false;
-        b->buying_finished_ = true;
-        b->is_alive_ = (alive != 0);
-        b->team_ = team;
-        b->money_amount_ = cash;
-        if (activeWeaponId > 0 && activeWeaponId < kMaxWeapons) {
-          b->current_weapon_ = static_cast<Weapon> (activeWeaponId);
-          b->pev->weapons |= ystl::bit (b->current_weapon_) | ystl::bit (Weapon::Knife);
-          b->ammo_in_clip_[activeWeaponId] = clip;
-          b->ammo_[activeWeaponId] = reserve;
-        }
+    if (botPtr) {
+      botPtr->not_started_ = false;
+      botPtr->buying_finished_ = true;
+      botPtr->is_alive_ = (alive != 0);
+      botPtr->team_ = team;
+      botPtr->money_amount_ = cash;
+      if (activeWeaponId > 0 && activeWeaponId < kMaxWeapons) {
+        botPtr->current_weapon_ = static_cast<Weapon> (activeWeaponId);
+        botPtr->pev->weapons |= ystl::bit (botPtr->current_weapon_) | ystl::bit (Weapon::Knife);
+        botPtr->ammo_in_clip_[activeWeaponId] = clip;
+        botPtr->ammo_[activeWeaponId] = reserve;
       }
+      botPtr->UpdateBodyAngles ();
     }
   }
 
@@ -954,6 +961,9 @@ int32_t yapb_init (int32_t maxClients, int32_t difficulty) {
   bot::cv_difficulty.Set (difficulty >= 0 && difficulty <= 4 ? difficulty : 2);
   bot::cv_smoke_grenade_checks.Set (2);
   bot::cv_quota.Set (0);
+  bot::bstor.CheckInstallLocation ();
+  bot::conf.InitWeapons ();
+  bot::conf.LoadLogosConfig ();
   bot::conf.LoadDifficultyConfig ();
   bot::game.ClearGameFlag (bot::GameFlags::HasStudioModels);
   bot::game.AddGameFlag (bot::GameFlags::Modern);

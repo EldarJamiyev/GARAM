@@ -317,6 +317,9 @@ export class YapbWasmRuntime {
   private cmdScratchPtr = 0;
   private initialized = false;
   private disposed = false;
+  private cachedMemBuffer: ArrayBuffer | null = null;
+  private cachedView: DataView | null = null;
+  private cachedBytes: Uint8Array | null = null;
 
   private readonly nodeKeyToId = new Map<string, number>();
   private readonly nodeIdToKey: string[] = [];
@@ -344,14 +347,25 @@ export class YapbWasmRuntime {
   ): Promise<YapbWasmRuntime> {
     let runtimeRef: YapbWasmRuntime | null = null;
     let boundMemory: WasmMemoryLike | null = null;
+    let cachedBuf: ArrayBuffer | null = null;
+    let cachedView: DataView | null = null;
+    let cachedBytes: Uint8Array | null = null;
 
-    const getView = (): DataView => {
+    const syncBuffer = (): void => {
       if (!boundMemory) throw new Error('WASM memory not bound yet');
-      return new DataView(boundMemory.buffer);
+      if (boundMemory.buffer !== cachedBuf) {
+        cachedBuf = boundMemory.buffer;
+        cachedView = new DataView(cachedBuf);
+        cachedBytes = new Uint8Array(cachedBuf);
+      }
+    };
+    const getView = (): DataView => {
+      syncBuffer();
+      return cachedView!;
     };
     const getBytes = (): Uint8Array => {
-      if (!boundMemory) throw new Error('WASM memory not bound yet');
-      return new Uint8Array(boundMemory.buffer);
+      syncBuffer();
+      return cachedBytes!;
     };
 
     const wasiImports = {
@@ -670,7 +684,8 @@ export class YapbWasmRuntime {
     if (!ptr) {
       throw new Error(`yapb_alloc failed for C-string of length ${encoded.length + 1}`);
     }
-    const mem = new Uint8Array(this.exports.memory.buffer);
+    this.getMemoryView();
+    const mem = this.cachedBytes!;
     mem.set(encoded, ptr);
     mem[ptr + encoded.length] = 0;
     return ptr;
@@ -836,7 +851,7 @@ export class YapbWasmRuntime {
     const ok = this.exports.yapb_get_bot_command(slot, this.cmdScratchPtr);
     if (ok === 0) return null;
 
-    const view = new DataView(this.exports.memory.buffer);
+    const view = this.getMemoryView();
     const p = this.cmdScratchPtr;
     const goalNodeId = view.getInt32(p + 32, true);
     const currentNodeId = view.getInt32(p + 36, true);
@@ -876,6 +891,16 @@ export class YapbWasmRuntime {
     this.disposed = true;
   }
 
+  private getMemoryView(): DataView {
+    const buf = this.exports.memory.buffer;
+    if (buf !== this.cachedMemBuffer || !this.cachedView) {
+      this.cachedMemBuffer = buf;
+      this.cachedView = new DataView(buf);
+      this.cachedBytes = new Uint8Array(buf);
+    }
+    return this.cachedView;
+  }
+
   private ensureAlive(): void {
     if (this.disposed) {
       throw new Error('YapbWasmRuntime has been disposed');
@@ -903,7 +928,7 @@ export class YapbWasmRuntime {
     outStartSolidPtr: number,
     outAllSolidPtr: number
   ): void {
-    const view = new DataView(this.exports.memory.buffer);
+    const view = this.getMemoryView();
     const dx = ex - sx;
     const dy = ey - sy;
     const dz = ez - sz;
@@ -972,6 +997,14 @@ export class YapbWasmRuntime {
 
       if (grid && hullNum === 0) {
         grid.queryRay(ray, dist, (idx) => {
+          testBlock(blocks[idx]);
+        });
+      } else if (grid) {
+        const minX = (sx < ex ? sx : ex) - hx;
+        const maxX = (sx > ex ? sx : ex) + hx;
+        const minZ = (sz < ez ? sz : ez) - hz;
+        const maxZ = (sz > ez ? sz : ez) + hz;
+        grid.queryAABB(minX, maxX, minZ, maxZ, (idx) => {
           testBlock(blocks[idx]);
         });
       } else {

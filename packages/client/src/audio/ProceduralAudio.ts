@@ -18,6 +18,7 @@ import {
   SpatialAcousticsEngine,
   SoundRange,
   classifyCalloutAcousticZone,
+  preloadResonanceAudio,
 } from './SpatialAcoustics.js';
 import { KitMusicPlayer, MusicCueName } from './KitMusicPlayer.js';
 import { fetchGzipped } from '../render/AssetManager.js';
@@ -119,6 +120,9 @@ export class ProceduralAudio {
     this.preloadWeaponAudio('vanguard-m4');
     this.preloadWeaponAudio('usp-s');
     this.preloadWeaponAudio('glock-18');
+    if (typeof window !== 'undefined') {
+      void preloadResonanceAudio();
+    }
   }
 
   public preloadWeaponAudio(weaponId: string): void {
@@ -377,6 +381,7 @@ export class ProceduralAudio {
           [],
           this.acousticsGrid
         );
+      this.spatialEngine.initResonance(this.ctx, this.effectsGain ?? this.masterGain ?? undefined);
 
       // Pre-allocate a single shared 2.0s white noise buffer for zero-allocation audio synthesis
       const noiseRate = this.ctx.sampleRate;
@@ -408,6 +413,7 @@ export class ProceduralAudio {
 
   public setAcousticCalloutZone(callout: string): void {
     const profile = classifyCalloutAcousticZone(callout);
+    this.spatialEngine.setRoomZone(callout);
     if (this.ctx && this.reverbGain) {
       const targetSend = Math.min(0.48, profile.shortSend + profile.longSend * 0.5);
       this.reverbGain.gain.setTargetAtTime(targetSend, this.ctx.currentTime, 0.16);
@@ -495,6 +501,7 @@ export class ProceduralAudio {
       listener.setOrientation(_listenerForward.x, _listenerForward.y, _listenerForward.z, up.x, up.y, up.z);
     }
 
+    this.spatialEngine.setListenerPose(p, _listenerForward, up);
     this.spatialEngine.stepFrame(this.ctx, p);
 
     const now = this.ctx.currentTime;
@@ -604,9 +611,23 @@ export class ProceduralAudio {
 
     const effectsOutput = this.effectsGain ?? this.masterGain!;
     filter.connect(gain);
-    gain.connect(panner);
-    panner.connect(effectsOutput);
-    this.spatialEngine.connectRoom(ctx, panner, effectsOutput);
+
+    const resonanceSource = this.spatialEngine.isResonanceActive
+      ? this.spatialEngine.createResonanceSource({
+          position: [worldPos.x, worldPos.y, worldPos.z],
+          minDistance: range.refDistance,
+          maxDistance: range.maxDistance,
+          rolloff: range.curve ? 'none' : 'logarithmic',
+        })
+      : null;
+
+    if (resonanceSource) {
+      gain.connect(resonanceSource.input);
+    } else {
+      gain.connect(panner);
+      panner.connect(effectsOutput);
+      this.spatialEngine.connectRoom(ctx, panner, effectsOutput);
+    }
 
     const unregister = this.spatialEngine.registerVoice({
       position: worldPos.clone(),
@@ -619,6 +640,7 @@ export class ProceduralAudio {
         : -1,
       range,
       protectedVoice: options.protectedVoice,
+      resonanceSource,
     });
 
     const voiceEntry = {
