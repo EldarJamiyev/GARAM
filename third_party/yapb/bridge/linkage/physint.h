@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: Unlicense
+// Clean-room PlayerMove physics ABI definitions for GARAM WASM YaPB bridge.
+#pragma once
+
+#include <linkage/goldsrc.h>
+
+struct physent_t {
+  char name[32] {};
+  int player {};
+  vec3_t origin {};
+  model_t *model {};
+  model_t *studiomodel {};
+  vec3_t mins {};
+  vec3_t maxs {};
+  int info {};
+  vec3_t angles {};
+  int solid {};
+  int skin {};
+  int rendermode {};
+  float frame {};
+  int sequence {};
+  byte controller[4] {};
+  byte blending[2] {};
+  int movetype {};
+  int takedamage {};
+  int blooddecal {};
+  int team {};
+  int classnumber {};
+  int iuser1 {};
+  int iuser2 {};
+  int iuser3 {};
+  int iuser4 {};
+  float fuser1 {};
+  float fuser2 {};
+  float fuser3 {};
+  float fuser4 {};
+  vec3_t vuser1 {};
+  vec3_t vuser2 {};
+  vec3_t vuser3 {};
+  vec3_t vuser4 {};
+};
+
+struct playermove_t {
+  int player_index {};
+  qboolean server {};
+  qboolean multiplayer {};
+  float time {};
+  float frametime {};
+  vec3_t forward {};
+  vec3_t right {};
+  vec3_t up {};
+  vec3_t origin {};
+  vec3_t angles {};
+  vec3_t oldangles {};
+  vec3_t velocity {};
+  vec3_t movedir {};
+  vec3_t basevelocity {};
+  vec3_t view_ofs {};
+  float flDuckTime {};
+  qboolean bInDuck {};
+  int flTimeStepSound {};
+  int iStepLeft {};
+  float flFallVelocity {};
+  vec3_t punchangle {};
+  float flSwimTime {};
+  float flNextPrimaryAttack {};
+  int effects {};
+  int flags {};
+  int usehull {};
+  float gravity {};
+  float friction {};
+  int oldbuttons {};
+  float waterjumptime {};
+  qboolean dead {};
+  int deadflag {};
+  int spectator {};
+  int movetype {};
+  int onground {};
+  int waterlevel {};
+  int watertype {};
+  int oldwaterlevel {};
+  char sztexturename[256] {};
+  char chtexturetype {};
+  float maxspeed {};
+  float clientmaxspeed {};
+  int iuser1 {};
+  int iuser2 {};
+  int iuser3 {};
+  int iuser4 {};
+  float fuser1 {};
+  float fuser2 {};
+  float fuser3 {};
+  float fuser4 {};
+  vec3_t vuser1 {};
+  vec3_t vuser2 {};
+  vec3_t vuser3 {};
+  vec3_t vuser4 {};
+  int numphysent {};
+  physent_t physents[MAX_PHYSENTS] {};
+};

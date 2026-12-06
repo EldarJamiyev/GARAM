@@ -12,11 +12,17 @@
   },
   "dependencies": {
     "@garam/shared": "*",
+    "cs2parser": "^3.1.0",
     "n8ao": "^2.1.0",
     "postprocessing": "^6.39.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "resonance-audio": "^1.0.0",
     "three": "^0.174.0"
   },
   "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@types/three": "^0.174.0",
     "typescript": "^5.7.3",
     "vite": "^6.2.0"

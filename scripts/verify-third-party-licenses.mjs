@@ -206,8 +206,14 @@ function main() {
     for (const fileAbs of files) {
       if (path.resolve(fileAbs) === path.resolve(MANIFEST_PATH)) continue;
 
+      const relFile = path.relative(ROOT, fileAbs).replace(/\\/g, '/');
       const ext = path.extname(fileAbs).toLowerCase();
       const base = path.basename(fileAbs).toLowerCase();
+      if (relFile.startsWith('third_party/') && ext === '.pwf') {
+        errors.push(`Forbidden waypoint database (.pwf) found in third_party/: ${relFile}`);
+        continue;
+      }
+
       const isText =
         TEXT_EXTENSIONS.has(ext) ||
         base.startsWith('license') ||
@@ -216,20 +222,32 @@ function main() {
       if (!isText) continue;
 
       filesScanned++;
-      const relFile = path.relative(ROOT, fileAbs).replace(/\\/g, '/');
       const content = fs.readFileSync(fileAbs, 'utf8');
 
       if (gplRegex.test(content)) {
         errors.push(`Forbidden GPL/AGPL license text detected in ${relFile}`);
       }
 
+      // Exempt only exact upstream URL constants in vendored third_party/yapb/ metadata & test fixtures
+      // while blocking all Tier 4 refs/imports in packages/ and everywhere else.
+      let tier4ScanContent = content;
+      if (
+        relFile === 'third_party/yapb/inc/graph.h' ||
+        relFile === 'third_party/yapb/inc/product.h' ||
+        relFile === 'third_party/yapb/ext/ystl/tests/test_http.cpp'
+      ) {
+        tier4ScanContent = tier4ScanContent
+          .replaceAll('https://raw.githubusercontent.com/yapb/graph/refs/heads/master', '')
+          .replaceAll('https://sourcecraft.dev/api/file/yapb/graph', '');
+      }
+
       // Check literal owner/repo references & subpath references from Tier 4
       for (const t4 of tier4Repos) {
         const ownerRepoRegex = new RegExp(`\\b${escapeRegex(t4.ownerRepo)}\\b`, 'i');
-        if (ownerRepoRegex.test(content)) {
+        if (ownerRepoRegex.test(tier4ScanContent)) {
           errors.push(`Forbidden Tier 4 repo reference (${t4.ownerRepo}) in ${relFile}`);
         }
-        if (t4.subPath && content.toLowerCase().includes(t4.subPath.toLowerCase())) {
+        if (t4.subPath && tier4ScanContent.toLowerCase().includes(t4.subPath.toLowerCase())) {
           errors.push(`Forbidden Tier 4 file reference (${t4.subPath}) in ${relFile}`);
         }
       }
