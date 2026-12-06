@@ -56,6 +56,7 @@ import {
   type BTNode,
   type TacticalBTContext,
 } from './TacticalBehaviorTree.js';
+import type { YapbWasmRuntime } from './YapbWasmRuntime.js';
 
 /**
  * Deterministic mulberry32 PRNG for reproducible AI simulations.
@@ -435,6 +436,10 @@ export class TacticalAIKernel {
   private lastStrategyTickSec = -999;
   private processedAcousticIds = new Set<string>();
   private tickCounter = 0;
+  private yapbRuntime: YapbWasmRuntime | null = null;
+  private yapbMapName = 'de_dust2';
+  private readonly yapbEntityToSlot = new Map<string, number>();
+  private readonly yapbSlotToEntity = new Map<number, string>();
 
   constructor(params: {
     navGraph: Record<string, NavNode>;
@@ -482,6 +487,20 @@ export class TacticalAIKernel {
     };
   }
 
+  public attachYapbRuntime(runtime: YapbWasmRuntime | null, mapName = 'de_dust2'): void {
+    this.yapbRuntime = runtime;
+    this.yapbMapName = mapName;
+    this.yapbEntityToSlot.clear();
+    this.yapbSlotToEntity.clear();
+    if (runtime) {
+      runtime.syncNavGraph(this.navGraph, mapName);
+    }
+  }
+
+  public getYapbRuntime(): YapbWasmRuntime | null {
+    return this.yapbRuntime;
+  }
+
   public resetForRound(
     roundId: number,
     seed: number,
@@ -493,6 +512,11 @@ export class TacticalAIKernel {
     this.agents.clear();
     this.processedAcousticIds.clear();
     this.lastStrategyTickSec = -999;
+    this.yapbEntityToSlot.clear();
+    this.yapbSlotToEntity.clear();
+    if (this.yapbRuntime) {
+      this.yapbRuntime.syncNavGraph(this.navGraph, this.yapbMapName);
+    }
   }
 
   private getOrCreateAgent(entity: BotEntitySnapshot, ordinal: number): InternalBotAgent {
@@ -579,6 +603,11 @@ export class TacticalAIKernel {
       const e = world.entities[i];
       entityById.set(e.id, e);
       byTeam[e.team].push(e);
+    }
+
+    const botIdSet = new Set<string>(botIds);
+    if (this.yapbRuntime) {
+      this.syncYapbWorldState(botIds, botIdSet, world, entityById);
     }
 
     // 1. 10 Hz Team Strategy / Blackboard Coordinator
@@ -1574,6 +1603,86 @@ export class TacticalAIKernel {
         shouldBrake
       );
 
+      // Optional YaPB WASM tactical decision consultation with strict live SmokeOccluder[] gating
+      if (this.yapbRuntime) {
+        const botSlot = this.yapbEntityToSlot.get(botId);
+        if (botSlot !== undefined) {
+          this.yapbRuntime.stepBot(botSlot, world.dt, world.simTimeSec);
+          const wasmCmd = this.yapbRuntime.getBotCommand(botSlot);
+          if (wasmCmd) {
+            const targetIdFromWasm =
+              wasmCmd.targetSlot > 0 ? this.yapbSlotToEntity.get(wasmCmd.targetSlot) ?? null : null;
+            const wasmTarget = targetIdFromWasm ? entityById.get(targetIdFromWasm) : undefined;
+            let wasmTargetClearLos = false;
+            if (
+              wasmCmd.hasLosToTarget === 1 &&
+              wasmTarget &&
+              wasmTarget.isAlive &&
+              wasmTarget.team !== bot.team
+            ) {
+              const targetEye: Vec3 = {
+                x: wasmTarget.position.x,
+                y:
+                  wasmTarget.position.y +
+                  (wasmTarget.isCrouching ? KINEMATICS.EYE_HEIGHT_CROUCH : KINEMATICS.EYE_HEIGHT_STAND),
+                z: wasmTarget.position.z,
+              };
+              wasmTargetClearLos = hasLineOfSight(
+                botEye,
+                targetEye,
+                world.blocks,
+                world.activeSmokes as SmokeOccluder[],
+                world.spatialGrid
+              );
+            }
+
+            if (wasmTargetClearLos && wasmTarget) {
+              agent.activeTargetId = wasmTarget.id;
+              agent.activeTargetVisible = true;
+              if (
+                !world.isFreezeTime &&
+                !plantBomb &&
+                !defuseBomb &&
+                agent.firingPolicy !== 'harmless' &&
+                bot.blindTimerSec <= 0.35 &&
+                bot.ammoInMag > 0 &&
+                !bot.isReloading &&
+                wasmCmd.isShooting === 1
+              ) {
+                shouldFire = true;
+                agent.aimState.currentYaw = wasmCmd.aimYawRad;
+                agent.aimState.currentPitch = Math.max(-1.15, Math.min(1.15, wasmCmd.aimPitchRad));
+              }
+            } else if (shouldFire && agent.activeTargetPoint) {
+              // Strictly gate any cached TS firing decision against live smoke/wall LOS
+              const liveClear = hasLineOfSight(
+                botEye,
+                agent.activeTargetPoint,
+                world.blocks,
+                world.activeSmokes as SmokeOccluder[],
+                world.spatialGrid
+              );
+              if (!liveClear) {
+                shouldFire = false;
+                agent.activeTargetVisible = false;
+              }
+            }
+
+            if (!world.isFreezeTime && !plantBomb && !defuseBomb) {
+              if (wasmCmd.isDucking === 1 && agent.activeTargetVisible) {
+                shouldCrouch = true;
+              }
+              if (wasmCmd.isJumping === 1 && agent.stuckMonitor.accumSec < 0.35) {
+                shouldJump = true;
+              }
+              if (wasmCmd.isReloading === 1 && !agent.activeTargetVisible && bot.reserveAmmo > 0) {
+                shouldReload = true;
+              }
+            }
+          }
+        }
+      }
+
       const cosP = Math.cos(agent.aimState.currentPitch);
       const aimDir: Vec3 = {
         x: -Math.sin(agent.aimState.currentYaw) * cosP,
@@ -1614,5 +1723,74 @@ export class TacticalAIKernel {
     }
 
     return commands;
+  }
+
+  private syncYapbWorldState(
+    botIds: readonly string[],
+    botIdSet: ReadonlySet<string>,
+    world: TacticalKernelWorldInput,
+    entityById: ReadonlyMap<string, BotEntitySnapshot>
+  ): void {
+    const runtime = this.yapbRuntime;
+    if (!runtime) return;
+
+    runtime.setWorldEnvironment({
+      blocks: world.blocks,
+      spatialGrid: world.spatialGrid,
+      activeSmokes: world.activeSmokes,
+    });
+    runtime.syncSmokes(world.activeSmokes);
+
+    // Prune stale slots for entities no longer present
+    for (const [eid, slot] of this.yapbEntityToSlot) {
+      if (!entityById.has(eid)) {
+        this.yapbEntityToSlot.delete(eid);
+        this.yapbSlotToEntity.delete(slot);
+      }
+    }
+
+    const assignSlot = (entityId: string): number | undefined => {
+      const existing = this.yapbEntityToSlot.get(entityId);
+      if (existing !== undefined) return existing;
+      for (let slot = 1; slot <= 32; slot++) {
+        if (!this.yapbSlotToEntity.has(slot)) {
+          this.yapbEntityToSlot.set(entityId, slot);
+          this.yapbSlotToEntity.set(slot, entityId);
+          return slot;
+        }
+      }
+      return undefined;
+    };
+
+    for (let i = 0; i < botIds.length; i++) {
+      if (entityById.has(botIds[i])) assignSlot(botIds[i]);
+    }
+    for (let i = 0; i < world.entities.length; i++) {
+      assignSlot(world.entities[i].id);
+    }
+
+    for (let i = 0; i < world.entities.length; i++) {
+      const ent = world.entities[i];
+      const slot = this.yapbEntityToSlot.get(ent.id);
+      if (slot === undefined) continue;
+      const inv = world.botInventories?.get(ent.id);
+      runtime.syncPlayerState(slot, {
+        alive: ent.isAlive,
+        team: ent.team,
+        position: ent.position,
+        velocity: ent.velocity,
+        yawRad: ent.yaw,
+        pitchRad: ent.pitch,
+        health: ent.health,
+        armor: ent.armor,
+        activeWeaponId: ent.activeWeaponId,
+        clip: ent.ammoInMag,
+        reserve: ent.reserveAmmo,
+        cash: inv?.cash ?? 4000,
+        isBot: botIdSet.has(ent.id),
+        difficulty: ent.difficulty ?? 'VETERAN',
+        isCrouching: ent.isCrouching,
+      });
+    }
   }
 }

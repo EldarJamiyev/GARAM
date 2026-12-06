@@ -1,4 +1,15 @@
 import * as THREE from 'three';
+import type { SurfaceMaterial } from '@garam/shared';
+import * as ResonanceAudioPkg from 'resonance-audio';
+import type {
+  ResonanceAudio,
+  ResonanceAudioOptions,
+  ResonanceMaterialName,
+  ResonanceRoomDimensions,
+  ResonanceRoomMaterials,
+  ResonanceSource,
+  ResonanceSourceOptions,
+} from 'resonance-audio';
 
 const ROOM_DIRECTIONS = [
   [0, 4, 0],
@@ -16,38 +27,267 @@ export interface SoundRange {
   maxDistance: number;
   curve?: readonly (readonly [number, number])[];
   occlusion?: number;
+  /** C4 csgo_mega sends occlusion intensity to an EQ dry/wet mix. */
   occlusionMix?: number;
 }
+
+export type MapBlockMaterial = 'concrete' | 'wood' | 'metal' | 'glass';
 
 export type AcousticZoneKind =
   | 'open_courtyard'
   | 'stone_corridor'
   | 'concrete_bunker'
   | 'metallic_silo'
-  | 'water_canal';
+  | 'water_canal'
+  | 'outdoor'
+  | 'tunnel'
+  | 'bombsite'
+  | 'room'
+  | 'alley';
+
+export interface ResonanceRoomConfig {
+  dimensions: ResonanceRoomDimensions;
+  materials: ResonanceRoomMaterials;
+}
 
 export interface ZoneReverbProfile {
   kind: AcousticZoneKind;
   shortSend: number;
   longSend: number;
   hfDampingHz: number;
+  resonance: ResonanceRoomConfig;
+}
+
+const ZONE_RESONANCE_PRESETS: Record<AcousticZoneKind, ResonanceRoomConfig> = {
+  open_courtyard: {
+    dimensions: { width: 32, height: 18, depth: 36 },
+    materials: {
+      left: 'brick-bare',
+      right: 'brick-bare',
+      front: 'brick-bare',
+      back: 'brick-bare',
+      down: 'grass',
+      up: 'transparent',
+    },
+  },
+  outdoor: {
+    dimensions: { width: 32, height: 18, depth: 36 },
+    materials: {
+      left: 'brick-bare',
+      right: 'brick-bare',
+      front: 'brick-bare',
+      back: 'brick-bare',
+      down: 'grass',
+      up: 'transparent',
+    },
+  },
+  stone_corridor: {
+    dimensions: { width: 8, height: 5.5, depth: 20 },
+    materials: {
+      left: 'brick-bare',
+      right: 'brick-bare',
+      front: 'brick-bare',
+      back: 'brick-bare',
+      down: 'concrete-block-coarse',
+      up: 'transparent',
+    },
+  },
+  alley: {
+    dimensions: { width: 6.5, height: 6, depth: 22 },
+    materials: {
+      left: 'brick-bare',
+      right: 'brick-bare',
+      front: 'concrete-block-coarse',
+      back: 'concrete-block-coarse',
+      down: 'concrete-block-coarse',
+      up: 'transparent',
+    },
+  },
+  concrete_bunker: {
+    dimensions: { width: 6, height: 3.4, depth: 18 },
+    materials: {
+      left: 'concrete-block-coarse',
+      right: 'concrete-block-coarse',
+      front: 'concrete-block-coarse',
+      back: 'concrete-block-coarse',
+      down: 'concrete-block-coarse',
+      up: 'concrete-block-coarse',
+    },
+  },
+  tunnel: {
+    dimensions: { width: 5.5, height: 3.2, depth: 20 },
+    materials: {
+      left: 'concrete-block-coarse',
+      right: 'concrete-block-coarse',
+      front: 'concrete-block-coarse',
+      back: 'concrete-block-coarse',
+      down: 'concrete-block-coarse',
+      up: 'concrete-block-coarse',
+    },
+  },
+  bombsite: {
+    dimensions: { width: 22, height: 9, depth: 22 },
+    materials: {
+      left: 'brick-bare',
+      right: 'concrete-block-coarse',
+      front: 'brick-bare',
+      back: 'wood-ceiling',
+      down: 'concrete-block-coarse',
+      up: 'transparent',
+    },
+  },
+  room: {
+    dimensions: { width: 9, height: 3.6, depth: 10 },
+    materials: {
+      left: 'concrete-block-coarse',
+      right: 'wood-ceiling',
+      front: 'concrete-block-coarse',
+      back: 'glass-thin',
+      down: 'wood-ceiling',
+      up: 'wood-ceiling',
+    },
+  },
+  metallic_silo: {
+    dimensions: { width: 14, height: 10, depth: 14 },
+    materials: {
+      left: 'metal',
+      right: 'metal',
+      front: 'concrete-block-coarse',
+      back: 'metal',
+      down: 'concrete-block-coarse',
+      up: 'metal',
+    },
+  },
+  water_canal: {
+    dimensions: { width: 10, height: 6, depth: 24 },
+    materials: {
+      left: 'brick-bare',
+      right: 'brick-bare',
+      front: 'concrete-block-coarse',
+      back: 'concrete-block-coarse',
+      down: 'water-or-ice-surface',
+      up: 'transparent',
+    },
+  },
+};
+
+export function mapBlockMaterialToResonanceMaterial(
+  material: MapBlockMaterial | SurfaceMaterial | string
+): ResonanceMaterialName {
+  switch (material.toLowerCase()) {
+    case 'wood':
+    case 'wood_thin':
+      return 'wood-ceiling';
+    case 'metal':
+    case 'metal_sheet':
+    case 'vent_duct':
+      return 'metal';
+    case 'glass':
+      return 'glass-thin';
+    case 'dirt':
+    case 'snow':
+      return 'grass';
+    case 'tile':
+      return 'polished-concrete-or-tile';
+    case 'drywall':
+      return 'sheet-rock';
+    case 'sky':
+    case 'outdoor':
+    case 'transparent':
+      return 'transparent';
+    case 'brick':
+      return 'brick-bare';
+    case 'concrete':
+    default:
+      return 'concrete-block-coarse';
+  }
+}
+
+export function getResonanceRoomConfigForZone(
+  zone: AcousticZoneKind,
+  dominantMaterial?: MapBlockMaterial | SurfaceMaterial
+): ResonanceRoomConfig {
+  const base = ZONE_RESONANCE_PRESETS[zone] ?? ZONE_RESONANCE_PRESETS.open_courtyard;
+  const materials: ResonanceRoomMaterials = { ...base.materials };
+  if (dominantMaterial) {
+    const mapped = mapBlockMaterialToResonanceMaterial(dominantMaterial);
+    materials.left = mapped;
+    materials.right = mapped;
+    materials.front = mapped;
+    materials.back = mapped;
+    if (materials.up !== 'transparent') {
+      materials.up = mapped;
+    }
+  }
+  return {
+    dimensions: { ...base.dimensions },
+    materials,
+  };
 }
 
 export function classifyCalloutAcousticZone(callout: string): ZoneReverbProfile {
   const upper = (callout || '').toUpperCase();
   if (/CANAL|WATER|SEWER/.test(upper)) {
-    return { kind: 'water_canal', shortSend: 0.24, longSend: 0.16, hfDampingHz: 6200 };
+    return {
+      kind: 'water_canal',
+      shortSend: 0.24,
+      longSend: 0.16,
+      hfDampingHz: 6200,
+      resonance: getResonanceRoomConfigForZone('water_canal'),
+    };
   }
   if (/SILO|VENT|LOBBY|HEAVEN|NUKE|RAMP|HUT/.test(upper)) {
-    return { kind: 'metallic_silo', shortSend: 0.28, longSend: 0.19, hfDampingHz: 7800 };
+    return {
+      kind: 'metallic_silo',
+      shortSend: 0.28,
+      longSend: 0.19,
+      hfDampingHz: 7800,
+      resonance: getResonanceRoomConfigForZone('metallic_silo'),
+    };
   }
   if (/TUNNEL|CAVE|UNDERPASS|APARTMENTS|PALACE|OFFICE|HALL|DONUT/.test(upper)) {
-    return { kind: 'concrete_bunker', shortSend: 0.34, longSend: 0.14, hfDampingHz: 4800 };
+    return {
+      kind: 'concrete_bunker',
+      shortSend: 0.34,
+      longSend: 0.14,
+      hfDampingHz: 4800,
+      resonance: getResonanceRoomConfigForZone('concrete_bunker'),
+    };
   }
-  if (/SHORT|CONNECTOR|BANANA|MAIN|ARCH|DOORS/.test(upper)) {
-    return { kind: 'stone_corridor', shortSend: 0.18, longSend: 0.08, hfDampingHz: 9600 };
+  if (/BOMBSITE|SITE [AB]|[AB] SITE/.test(upper)) {
+    return {
+      kind: 'bombsite',
+      shortSend: 0.16,
+      longSend: 0.09,
+      hfDampingHz: 11200,
+      resonance: getResonanceRoomConfigForZone('bombsite'),
+    };
   }
-  return { kind: 'open_courtyard', shortSend: 0.05, longSend: 0.04, hfDampingHz: 16000 };
+  if (/\bROOM\b/.test(upper)) {
+    return {
+      kind: 'room',
+      shortSend: 0.26,
+      longSend: 0.12,
+      hfDampingHz: 6800,
+      resonance: getResonanceRoomConfigForZone('room'),
+    };
+  }
+  if (/SHORT|CONNECTOR|BANANA|MAIN|ARCH|DOORS|ALLEY/.test(upper)) {
+    return {
+      kind: 'stone_corridor',
+      shortSend: 0.18,
+      longSend: 0.08,
+      hfDampingHz: 9600,
+      resonance: getResonanceRoomConfigForZone('stone_corridor'),
+    };
+  }
+  return {
+    kind: 'open_courtyard',
+    shortSend: 0.05,
+    longSend: 0.04,
+    hfDampingHz: 16000,
+    resonance: getResonanceRoomConfigForZone('open_courtyard'),
+  };
 }
 
 export interface CornerDiffractionSolution {
@@ -293,6 +533,14 @@ export function roomImpulse(context: BaseAudioContext, large: boolean): AudioBuf
   return buffer;
 }
 
+export interface ResonanceManagedSource {
+  readonly source: ResonanceSource;
+  readonly input: AudioNode;
+  setPosition(x: number, y: number, z: number): void;
+  setGain(gain: number): void;
+  dispose(): void;
+}
+
 export interface SpatialAcousticsVoice {
   position: THREE.Vector3;
   filter: BiquadFilterNode;
@@ -304,12 +552,65 @@ export interface SpatialAcousticsVoice {
   protectedVoice?: boolean;
   dry?: GainNode;
   wet?: GainNode;
+  resonanceSource?: ResonanceManagedSource | null;
 }
 
+type ResonanceAudioConstructor = new (
+  context: AudioContext,
+  options?: ResonanceAudioOptions
+) => ResonanceAudio;
+
+interface ResonanceModuleShape {
+  ResonanceAudio?: ResonanceAudioConstructor;
+  default?: ResonanceAudioConstructor | { ResonanceAudio?: ResonanceAudioConstructor };
+}
+
+function resolveResonanceAudioCtor(): ResonanceAudioConstructor | null {
+  const mod = ResonanceAudioPkg as unknown as ResonanceModuleShape;
+  if (typeof mod.ResonanceAudio === 'function') return mod.ResonanceAudio;
+  if (typeof mod.default === 'function') return mod.default;
+  if (mod.default && typeof mod.default === 'object' && typeof mod.default.ResonanceAudio === 'function') {
+    return mod.default.ResonanceAudio;
+  }
+  return null;
+}
+
+export function canUseResonanceAudio(context: unknown): context is AudioContext {
+  if (!context || typeof context !== 'object') return false;
+  const ctx = context as Partial<AudioContext>;
+  return (
+    typeof ctx.sampleRate === 'number' &&
+    ctx.sampleRate > 0 &&
+    typeof ctx.createGain === 'function' &&
+    typeof ctx.createBiquadFilter === 'function' &&
+    typeof ctx.createDelay === 'function' &&
+    typeof ctx.createConvolver === 'function' &&
+    typeof ctx.createChannelMerger === 'function' &&
+    typeof ctx.createChannelSplitter === 'function' &&
+    typeof ctx.createBuffer === 'function' &&
+    typeof ctx.decodeAudioData === 'function'
+  );
+}
+
+const KNOWN_ACOUSTIC_ZONES = new Set<AcousticZoneKind>([
+  'open_courtyard',
+  'stone_corridor',
+  'concrete_bunker',
+  'metallic_silo',
+  'water_canal',
+  'outdoor',
+  'tunnel',
+  'bombsite',
+  'room',
+  'alley',
+]);
+
 /**
- * Spatial Acoustics Engine (ported from 3kh0/cs2go SpatialAudio):
+ * Spatial Acoustics Engine (Resonance Audio Ambisonic FOA HRTF + CS2GO room/probe occlusion):
+ * - Genuine `resonance-audio` FOA Ambisonic HRTF binaural scene, room acoustics, and source management
  * - 6-ray staggered enclosure probe (every 60ms) driving dual short/long room convolvers
- * - 11-ray/frame budget corner/doorway diffraction (+/-2m, +/-5m lateral bends)
+ * - 11-ray/frame budget corner/doorway diffraction (+/-2m, +/-4.5m, +/-7.5m lateral bends)
+ * - NativeAcoustics probe attenuation (`dust2-pathing.bin.gz`) and `audibleGain` range curves
  * - Protected voice flag preventing priority cues (bomb beep/defuse) from ambient eviction
  */
 export class SpatialAcousticsEngine {
@@ -318,12 +619,22 @@ export class SpatialAcousticsEngine {
   public useNativeProbes = false;
   public obstructed?: (from: THREE.Vector3, to: THREE.Vector3) => boolean;
 
+  public resonance: ResonanceAudio | null = null;
+  public currentZone: AcousticZoneKind = 'open_courtyard';
+  public currentRoomConfig: ResonanceRoomConfig = getResonanceRoomConfigForZone('open_courtyard');
+
+  private resonanceContext?: AudioContext;
+  private resonanceOutput?: AudioNode;
+  private resonanceSources = new Set<ResonanceManagedSource>();
+
   private listenerProbe = -1;
   private nextProbe = 0;
   private probeIdx = 0;
   private enclosure = [false, false, false, false, false, false];
   private probeEnd = new THREE.Vector3();
   private bend = new THREE.Vector3();
+  private forward = new THREE.Vector3(0, 0, -1);
+  private up = new THREE.Vector3(0, 1, 0);
   private voices = new Set<SpatialAcousticsVoice>();
   private rooms?: {
     context: AudioContext;
@@ -331,6 +642,18 @@ export class SpatialAcousticsEngine {
     sends: GainNode[];
     convolvers: ConvolverNode[];
   };
+
+  public get isResonanceActive(): boolean {
+    return this.resonance !== null;
+  }
+
+  public get resonanceSourceCount(): number {
+    return this.resonanceSources.size;
+  }
+
+  public get convolverCount(): number {
+    return this.rooms?.convolvers.length ?? 0;
+  }
 
   public get roomState(): { short: number; long: number } {
     const walls = this.enclosure.slice(2).filter(Boolean).length / 4;
@@ -344,6 +667,138 @@ export class SpatialAcousticsEngine {
 
   public get voiceCount(): number {
     return this.voices.size;
+  }
+
+  public initResonance(context: AudioContext, output?: AudioNode): boolean {
+    if (!canUseResonanceAudio(context)) return false;
+
+    if (this.resonance && this.resonanceContext === context) {
+      if (output && this.resonanceOutput !== output) {
+        try {
+          if (this.resonanceOutput) this.resonance.output.disconnect(this.resonanceOutput);
+        } catch {}
+        this.resonance.output.connect(output);
+        this.resonanceOutput = output;
+      }
+      return true;
+    }
+
+    const Ctor = resolveResonanceAudioCtor();
+    if (!Ctor) return false;
+
+    this.disposeResonance();
+    try {
+      const scene = new Ctor(context, {
+        ambisonicOrder: 1,
+        listenerPosition: [this.position.x, this.position.y, this.position.z],
+        listenerForward: [this.forward.x, this.forward.y, this.forward.z],
+        listenerUp: [this.up.x, this.up.y, this.up.z],
+        dimensions: this.currentRoomConfig.dimensions,
+        materials: this.currentRoomConfig.materials,
+      });
+      scene.setRoomProperties(this.currentRoomConfig.dimensions, this.currentRoomConfig.materials);
+      if (output) {
+        scene.output.connect(output);
+      }
+      this.resonance = scene;
+      this.resonanceContext = context;
+      this.resonanceOutput = output;
+      return true;
+    } catch {
+      this.resonance = null;
+      this.resonanceContext = undefined;
+      this.resonanceOutput = undefined;
+      return false;
+    }
+  }
+
+  public disposeResonance(): void {
+    for (const managed of Array.from(this.resonanceSources)) {
+      managed.dispose();
+    }
+    this.resonanceSources.clear();
+    if (this.resonance) {
+      try {
+        this.resonance.output.disconnect();
+      } catch {}
+    }
+    this.resonance = null;
+    this.resonanceContext = undefined;
+    this.resonanceOutput = undefined;
+  }
+
+  public setRoomZone(
+    zoneOrCallout: AcousticZoneKind | string,
+    dominantMaterial?: MapBlockMaterial | SurfaceMaterial
+  ): ResonanceRoomConfig {
+    const zone = KNOWN_ACOUSTIC_ZONES.has(zoneOrCallout as AcousticZoneKind)
+      ? (zoneOrCallout as AcousticZoneKind)
+      : classifyCalloutAcousticZone(zoneOrCallout).kind;
+    const config = getResonanceRoomConfigForZone(zone, dominantMaterial);
+    this.currentZone = zone;
+    this.currentRoomConfig = config;
+    this.resonance?.setRoomProperties(config.dimensions, config.materials);
+    return config;
+  }
+
+  public setRoomProperties(
+    dimensions: ResonanceRoomDimensions,
+    materials: ResonanceRoomMaterials
+  ): void {
+    this.currentRoomConfig = {
+      dimensions: { ...dimensions },
+      materials: { ...materials },
+    };
+    this.resonance?.setRoomProperties(dimensions, materials);
+  }
+
+  public setListenerPose(
+    position: THREE.Vector3,
+    forward?: THREE.Vector3,
+    up?: THREE.Vector3
+  ): void {
+    this.position.copy(position);
+    if (forward) this.forward.copy(forward).normalize();
+    if (up) this.up.copy(up).normalize();
+    if (this.resonance) {
+      this.resonance.setListenerPosition(this.position.x, this.position.y, this.position.z);
+      this.resonance.setListenerOrientation(
+        this.forward.x,
+        this.forward.y,
+        this.forward.z,
+        this.up.x,
+        this.up.y,
+        this.up.z
+      );
+    }
+  }
+
+  public setListenerFromMatrix(matrix: THREE.Matrix4): void {
+    this.position.setFromMatrixPosition(matrix);
+    this.resonance?.setListenerFromMatrix(matrix);
+  }
+
+  public createResonanceSource(options?: ResonanceSourceOptions): ResonanceManagedSource | null {
+    if (!this.resonance) return null;
+    const source = this.resonance.createSource(options);
+    const managed: ResonanceManagedSource = {
+      source,
+      input: source.input,
+      setPosition: (x: number, y: number, z: number) => {
+        source.setPosition(x, y, z);
+      },
+      setGain: (gain: number) => {
+        source.setGain(gain);
+      },
+      dispose: () => {
+        this.resonanceSources.delete(managed);
+        try {
+          source.input.disconnect();
+        } catch {}
+      },
+    };
+    this.resonanceSources.add(managed);
+    return managed;
   }
 
   public connectRoom(context: AudioContext, input: AudioNode, output: AudioNode): void {
@@ -397,8 +852,131 @@ export class SpatialAcousticsEngine {
     );
   }
 
+  public update(context: AudioContext, camera: THREE.Camera): void {
+    camera.updateWorldMatrix(true, false);
+    this.position.setFromMatrixPosition(camera.matrixWorld);
+    this.forward.setFromMatrixColumn(camera.matrixWorld, 2).normalize().negate();
+    this.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+
+    const listener = context.listener;
+    if (listener) {
+      if (listener.positionX) {
+        for (const [parameter, value] of [
+          [listener.positionX, this.position.x],
+          [listener.positionY, this.position.y],
+          [listener.positionZ, this.position.z],
+          [listener.forwardX, this.forward.x],
+          [listener.forwardY, this.forward.y],
+          [listener.forwardZ, this.forward.z],
+          [listener.upX, this.up.x],
+          [listener.upY, this.up.y],
+          [listener.upZ, this.up.z],
+        ] as const) {
+          if (parameter) parameter.value = value;
+        }
+      } else if (typeof listener.setPosition === 'function' && typeof listener.setOrientation === 'function') {
+        listener.setPosition(this.position.x, this.position.y, this.position.z);
+        listener.setOrientation(
+          this.forward.x,
+          this.forward.y,
+          this.forward.z,
+          this.up.x,
+          this.up.y,
+          this.up.z
+        );
+      }
+    }
+
+    if (this.resonance) {
+      this.resonance.setListenerFromMatrix(camera.matrixWorld);
+    }
+
+    this.stepFrame(context, this.position);
+  }
+
+  public connect(
+    context: AudioContext,
+    input: AudioNode,
+    output: AudioNode,
+    position: THREE.Vector3,
+    loud: boolean | SoundRange = false
+  ): () => void {
+    const panner = context.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    const range: SoundRange =
+      typeof loud === 'object'
+        ? loud
+        : { refDistance: loud ? 5 : 1.5, maxDistance: loud ? 150 : 35 };
+    panner.refDistance = range.refDistance;
+    panner.maxDistance = range.maxDistance;
+    panner.rolloffFactor = range.curve ? 0 : 1;
+    if (panner.positionX) {
+      panner.positionX.value = position.x;
+      panner.positionY.value = position.y;
+      panner.positionZ.value = position.z;
+    }
+
+    const filter = context.createBiquadFilter();
+    filter.type = 'lowpass';
+    const attenuation = audibleGain(this.position.distanceTo(position), range);
+    const blocked = attenuation > 0 && (this.obstructed?.(this.position, position) ?? false);
+    filter.frequency.value = blocked ? 700 : 18000;
+
+    const gain = context.createGain();
+    gain.gain.value = (blocked && range.occlusionMix === undefined ? 0.065 : 1) * attenuation;
+
+    const dry = range.occlusionMix === undefined ? undefined : context.createGain();
+    const wet = dry ? context.createGain() : undefined;
+    if (dry && wet) {
+      dry.gain.value = 1 - (range.occlusionMix ?? 0);
+      wet.gain.value = range.occlusionMix ?? 0;
+      input.connect(dry);
+      dry.connect(gain);
+      input.connect(filter);
+      filter.connect(wet);
+      wet.connect(gain);
+    } else {
+      input.connect(filter);
+      filter.connect(gain);
+    }
+
+    let resonanceSource: ResonanceManagedSource | null = null;
+    if (this.resonance || this.initResonance(context, output)) {
+      resonanceSource = this.createResonanceSource({
+        position: [position.x, position.y, position.z],
+        minDistance: range.refDistance,
+        maxDistance: range.maxDistance,
+        rolloff: range.curve ? 'none' : 'logarithmic',
+      });
+    }
+
+    if (resonanceSource) {
+      gain.connect(resonanceSource.input);
+    } else {
+      gain.connect(panner);
+      panner.connect(output);
+      this.connectRoom(context, panner, output);
+    }
+
+    const voice: SpatialAcousticsVoice = {
+      position: position.clone(),
+      range,
+      filter,
+      gain,
+      panner,
+      dry,
+      wet,
+      nextCheck: 0,
+      sourceProbe: this.useNativeProbes ? (this.native?.nearest(position) ?? -1) : -1,
+      resonanceSource,
+    };
+    return this.registerVoice(voice);
+  }
+
   public stepFrame(context: AudioContext, listenerPos: THREE.Vector3): void {
     this.position.copy(listenerPos);
+    this.resonance?.setListenerPosition(listenerPos.x, listenerPos.y, listenerPos.z);
     this.updateRoom(context);
 
     let budget = 11;
@@ -442,6 +1020,9 @@ export class SpatialAcousticsEngine {
         }
       }
 
+      if (voice.resonanceSource) {
+        voice.resonanceSource.setPosition(apparent.x, apparent.y, apparent.z);
+      }
       if (voice.panner.positionX) {
         voice.panner.positionX.setTargetAtTime(apparent.x, context.currentTime, 0.04);
         voice.panner.positionY.setTargetAtTime(apparent.y, context.currentTime, 0.04);
@@ -466,6 +1047,7 @@ export class SpatialAcousticsEngine {
         voice.wet?.disconnect();
         voice.gain.disconnect();
         voice.panner.disconnect();
+        voice.resonanceSource?.dispose();
       } catch {}
     };
   }

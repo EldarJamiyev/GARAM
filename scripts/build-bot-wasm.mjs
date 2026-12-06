@@ -144,6 +144,11 @@ function main() {
   if (stat.size > 2 * 1024 * 1024) {
     throw new Error(`yapb_bot.wasm exceeded 2 MB budget (${stat.size} bytes)`);
   }
+
+  const clientWasm = path.join(ROOT, 'packages', 'client', 'public', 'wasm', 'yapb_bot.wasm');
+  fs.mkdirSync(path.dirname(clientWasm), { recursive: true });
+  fs.copyFileSync(outWasm, clientWasm);
+  console.log(`[build:bot-wasm] Copied to ${path.relative(ROOT, clientWasm)}`);
 }
 
 main();
